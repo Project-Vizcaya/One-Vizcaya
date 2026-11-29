@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
+// One Vizcaya. Use is governed by the LICENSE file at the repository root.
+
 "use strict";
 
 // Integration test for the server-side DOST-PAGASA source against the

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
+// One Vizcaya. Use is governed by the LICENSE file at the repository root.
+
 import { describe, expect, it } from "vitest";
 import { ageText, compatibleCategory, distanceM, etaDue, etaRange, etaSeconds, freshness, possibleDuplicates, shouldSend } from "./geo";
 import { incidentCode, INCIDENT_CODE_RE, TOWN_CODES, townCode } from "./incidentId";

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
+// One Vizcaya. Use is governed by the LICENSE file at the repository root.
+
 /// Release notes shown to citizens in the "What's New" dialog after they update
 /// the app. Add a new [ReleaseNote] at the TOP of [kReleaseNotes] for every
 /// build that has user-facing changes, keyed by the pubspec build number

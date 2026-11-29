@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
+// One Vizcaya. Use is governed by the LICENSE file at the repository root.
+
 // Feature flags (handoff §2.4). On unless set to "0".
 const on = (v: string | undefined) => v !== "0";
 

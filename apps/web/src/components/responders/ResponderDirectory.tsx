@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
+// One Vizcaya. Use is governed by the LICENSE file at the repository root.
+
 import { useState } from "react";
 import { Search, Phone, MessageSquare, Plus, Edit, Trash2, Loader2, Shield, Siren, BadgeCheck, Flame, Hospital, Stethoscope, HardHat, Building2, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";

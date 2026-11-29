@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
+// One Vizcaya. Use is governed by the LICENSE file at the repository root.
+
 // Pure-Dart unit tests for the report QR payload parser. No Firebase needed.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:one_vizcaya/presentation/screens/qr_scanner_screen.dart';

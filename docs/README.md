@@ -6,7 +6,7 @@
 2. [`2-fill-in/Fill-In-Checklist.md`](2-fill-in/Fill-In-Checklist.md) — everything to fill in, where, and who.
 3. [`1-build-and-test/Computer-Shop-Runbook.md`](1-build-and-test/Computer-Shop-Runbook.md) — background when something in the build fails (secret files, phone sign-in, APK).
 
-Repository root: [`../README.md`](../README.md) (project overview), [`../PRIVACY.md`](../PRIVACY.md)
+Repository root: [`../README.md`](../README.md) (project overview), [`../LICENSE`](../LICENSE) (ownership: the Project Vizcaya Team until a MOA or contract transfers it to the PLGU), [`../PRIVACY.md`](../PRIVACY.md)
 (the Data Privacy Notice; the website's `/privacy` page reads this file, so it stays at the root).
 
 ## Folders
@@ -51,7 +51,7 @@ rather than rewritten.
 | [Architecture-Governance-Design.md](3-agencies-and-legal/Architecture-Governance-Design.md) | Committee (PA, PDRRMO, PPDO, PITD) | Jun–Aug 2026 (draft v0.1) | "Municipal Dispatcher" and "System Steward" roles were not built; the Command Hub is a separate prototype; the console now has a Privacy Requests page |
 | [Governance-Architecture.md](3-agencies-and-legal/Governance-Architecture.md) | PA, PITD, committee (short version of the above) | Aug 2026 | Provincial admins can **read** every report in the province (only acting on escalations is gated); newer audited actions not listed |
 | [Cost-and-Value-Statement.md](3-agencies-and-legal/Cost-and-Value-Statement.md) | PA, Budget Office, BAC, Legal Office | Aug 2026 | Service-fee figure and procurement route still to be agreed; small arithmetic inconsistencies in the hour and fee tables |
-| [Cost-Analysis.md](3-agencies-and-legal/Cost-Analysis.md) | PA, PITD, budget readers (detailed Firebase cost model) | Aug 2026 | Re-check prices against current Firebase pricing before procurement; reports are also deleted 24 months after filing |
+| [Cost-Analysis.md](3-agencies-and-legal/Cost-Analysis.md) | PA, PITD, budget readers (detailed Firebase cost model) | Aug 2026 | Re-check prices against current Firebase pricing before procurement; reports are also deleted 24 months after filing. §9's code handover happens when the MOA or contract is signed; until then the team owns the code ([`../LICENSE`](../LICENSE)) |
 
 ### 4-app-and-website
 | Document | What it is | Status |

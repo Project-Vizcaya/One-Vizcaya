@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
+// One Vizcaya. Use is governed by the LICENSE file at the repository root.
+
 import { useState } from "react";
 import { Plus, Trash2, Megaphone, AlertTriangle, Loader2, Wand2, Lock, Building2 } from "lucide-react";
 import { httpsCallable } from "firebase/functions";

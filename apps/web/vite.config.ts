@@ -32,6 +32,25 @@ const preloadFonts = (): Plugin => ({
   },
 });
 
+// Ownership mark at the top of the shipped entry JavaScript (see LICENSE). Added
+// after minification, which would otherwise strip it. No source maps are built,
+// so the extra first line shifts nothing.
+const ownershipBanner = (): Plugin => ({
+  name: "ownership-banner",
+  apply: "build",
+  enforce: "post",
+  generateBundle(_options, bundle) {
+    for (const chunk of Object.values(bundle)) {
+      if (chunk.type === "chunk" && chunk.isEntry) {
+        chunk.code =
+          "/*! One Vizcaya (c) 2026 Project Vizcaya Team (A. A. Gano II, S. G. Reyes, D. Acosta). " +
+          "All rights reserved. See LICENSE. one-vizcaya/project-vizcaya-team/gano-reyes-acosta/2026 */\n" +
+          chunk.code;
+      }
+    }
+  },
+});
+
 export default defineConfig({
   define: {
     __APK_AVAILABLE__: JSON.stringify(apkAvailable),
@@ -44,6 +63,7 @@ export default defineConfig({
     TanStackRouterVite({ routesDirectory: "./src/routes", generatedRouteTree: "./src/routeTree.gen.ts", autoCodeSplitting: true }),
     react(),
     preloadFonts(),
+    ownershipBanner(),
   ],
   resolve: {
     alias: {

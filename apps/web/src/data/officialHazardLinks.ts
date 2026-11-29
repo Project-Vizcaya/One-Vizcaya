@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
+// One Vizcaya. Use is governed by the LICENSE file at the repository root.
+
 // Official disaster and hazard services (docs/4-app-and-website/flood-control.md). Links go to
 // the agencies themselves. The app has the same list in
 // apps/mobile/lib/core/constants/official_hazard_links.dart.

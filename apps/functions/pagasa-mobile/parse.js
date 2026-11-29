@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
+// One Vizcaya. Use is governed by the LICENSE file at the repository root.
+
 "use strict";
 
 // Parsers for the DOST-PAGASA mobile API (api.mobile.panahon.gov.ph/api/v1),

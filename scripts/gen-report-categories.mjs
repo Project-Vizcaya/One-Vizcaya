@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
+// One Vizcaya. Use is governed by the LICENSE file at the repository root.
+
 // Single source of truth for report categories: the mobile app's enum
 // (apps/mobile/lib/domain/enums/report_category.dart). This script generates
 // the web console's copy from it.

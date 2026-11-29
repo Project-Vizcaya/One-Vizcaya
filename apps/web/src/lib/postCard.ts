@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
+// One Vizcaya. Use is governed by the LICENSE file at the repository root.
+
 // Post Maker card renderer (docs/4-app-and-website/post-maker.md). Draws a branded post image
 // for an LGU announcement on a <canvas>, entirely in the browser: nothing is
 // uploaded, and no AI is involved in the picture.

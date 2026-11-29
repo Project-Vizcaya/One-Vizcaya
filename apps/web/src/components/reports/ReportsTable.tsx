@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
+// One Vizcaya. Use is governed by the LICENSE file at the repository root.
+
 import { useState, useMemo, useCallback, useEffect } from "react";
 import { format } from "date-fns";
 import { Download, Search, Filter, AlertCircle, Clock, User, ChevronRight } from "lucide-react";

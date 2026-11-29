@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
+// One Vizcaya. Use is governed by the LICENSE file at the repository root.
+
 // Barangay boundary polygons for all 15 Nueva Vizcaya municipalities (N9).
 // Source: faeldon/philippines-json-maps (2023 PSGC, lowres / 0.1% simplification),
 // stripped to {barangay, municipality} with coordinates rounded to 5 decimals

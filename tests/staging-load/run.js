@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
+// One Vizcaya. Use is governed by the LICENSE file at the repository root.
+
 "use strict";
 
 // Load test for a STAGING Firebase project (P2, PDRRMO §12). Measures what the

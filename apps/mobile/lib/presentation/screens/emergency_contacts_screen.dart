@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
+// One Vizcaya. Use is governed by the LICENSE file at the repository root.
+
 import '../../features/weather/presentation/pagasa_alerts_live.dart';
 import '../../features/weather/presentation/recent_quakes.dart';
 import 'package:flutter/material.dart';

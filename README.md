@@ -484,7 +484,7 @@ Firebase cost is driven by **activity, not population** — reads, writes, and s
 One Vizcaya is offered as a **managed service**, not a one-time code dump. The team builds, hosts, maintains, and improves the platform under a service agreement, while the LGU retains full control of its data.
 
 ### Who owns what
-* **Software & IP:** retained by the development team; the LGU receives a **non-exclusive license to use** the platform for the province.
+* **Software & IP:** owned by the **Project Vizcaya Team** (Aaron Anthony A. Gano II, Sean Godric Reyes, Darius Acosta) until a Memorandum of Agreement or contract with the Provincial Government is signed. Until then the PLGU and its LGUs have a **non-exclusive license to use** the platform for the province. When the MOA or contract is signed, ownership is **transferred to the PLGU** on its terms. See [`LICENSE`](LICENSE).
 * **Government data:** owned entirely by the LGU — all citizen reports, media, and records belong to the Provincial Government and are exportable at any time.
 
 ### Continuity (not dependency)
@@ -495,6 +495,16 @@ One Vizcaya is offered as a **managed service**, not a one-time code dump. The t
 Hosting setup, ongoing maintenance & security updates, feature development, staff training & support, and transparently-billed cloud infrastructure.
 
 > *Engagement terms (period, scope, fees) are defined jointly with the Provincial Government under applicable government procurement rules.*
+
+---
+
+## ⚖️ License
+
+**Not open source. All rights reserved.** Copyright © 2026 Project Vizcaya Team. Seeing or
+downloading this repository does not give permission to copy, modify or reuse it; the
+Provincial Government of Nueva Vizcaya is licensed to use it until ownership is transferred
+under a signed MOA or contract. Full terms: [`LICENSE`](LICENSE). Third-party libraries,
+fonts and data keep their own licenses.
 
 ---
 

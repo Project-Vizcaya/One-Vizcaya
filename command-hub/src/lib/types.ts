@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
+// One Vizcaya. Use is governed by the LICENSE file at the repository root.
+
 // Shapes follow the Command Hub data model in the handoff (§3), field for
 // field, so the in-memory prototype store can be swapped for the database
 // co-dev's Supabase tables without changing the pages. The responder,

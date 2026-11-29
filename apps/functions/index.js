@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
+// One Vizcaya. Use is governed by the LICENSE file at the repository root.
+
 // DEPLOYMENT: requires Firebase Blaze (pay-as-you-go) plan.
 // Run: cd functions && npm install && firebase deploy --only functions
 const { onDocumentCreated, onDocumentUpdated, onDocumentDeleted } = require("firebase-functions/v2/firestore");

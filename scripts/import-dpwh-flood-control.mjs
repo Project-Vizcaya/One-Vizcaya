@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
+// One Vizcaya. Use is governed by the LICENSE file at the repository root.
+
 // Imports Nueva Vizcaya's DPWH flood-control projects (docs/4-app-and-website/flood-control.md).
 //
 // Source: BetterGov.ph's copy of the DPWH Flood Control Information System,

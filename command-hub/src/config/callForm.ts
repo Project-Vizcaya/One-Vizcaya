@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
+// One Vizcaya. Use is governed by the LICENSE file at the repository root.
+
 // Hotline call form, extra fields (handoff §6). Edit this list to match
 // PDRRMO's paper call form once they send it: answers are stored in
 // call_logs.form_extra, so no database change is needed. Keys: lowercase

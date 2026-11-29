@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
+// One Vizcaya. Use is governed by the LICENSE file at the repository root.
+
 // GPS replay simulator (handoff §9): posts a recorded track to the Hub as a
 // fake unit, at real time or faster. For demos and tests without driving.
 //

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
+// One Vizcaya. Use is governed by the LICENSE file at the repository root.
+
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { DEMO_ACCOUNTS, encodeSession, SESSION_COOKIE } from "@/lib/session";

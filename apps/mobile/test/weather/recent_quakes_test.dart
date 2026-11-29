@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
+// One Vizcaya. Use is governed by the LICENSE file at the repository root.
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:one_vizcaya/features/weather/presentation/recent_quakes.dart';
 

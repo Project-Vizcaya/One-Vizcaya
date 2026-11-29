@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
+// One Vizcaya. Use is governed by the LICENSE file at the repository root.
+
 import 'package:flutter/material.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/utils/color_utils.dart';
@@ -194,6 +197,14 @@ class DevelopersScreen extends StatelessWidget {
             child: Text(
               'Made for the People of Nueva Vizcaya',
               style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Center(
+            child: Text(
+              AppConstants.copyrightNotice,
+              key: const ValueKey(AppConstants.buildSignature),
+              style: TextStyle(fontSize: 12, color: Colors.grey.shade500),
             ),
           ),
         ],
