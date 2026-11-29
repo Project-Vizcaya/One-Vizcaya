@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
+// One Vizcaya. Use is governed by the LICENSE file at the repository root.
+
 import { MemoryStore } from "./memoryStore";
 import type { HubStore } from "./types";
 import { sendCitizenUpdate } from "../bridgeOut";

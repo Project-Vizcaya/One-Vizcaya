@@ -114,6 +114,13 @@ flutter build apk --release --dart-define=FORCE_RECAPTCHA=true
 #   DO NOT pass FORCE_RECAPTCHA here — Play builds should use Play Integrity.
 flutter build appbundle --release
 #  → build/app/outputs/bundle/release/app-release.aab
+
+# ▶ PUBLIC RELEASES (website download, Google Play): add obfuscation, so the
+#   installed app is much harder to decompile and copy. Keep the symbols folder
+#   (never commit it): you need it to read crash reports. Try an obfuscated
+#   build on a test phone once before the first real release.
+flutter build apk --release --obfuscate --split-debug-info=build/symbols --dart-define=FORCE_RECAPTCHA=true
+flutter build appbundle --release --obfuscate --split-debug-info=build/symbols
 ```
 
 > **Why the flag matters:** without `FORCE_RECAPTCHA=true`, a sideloaded APK

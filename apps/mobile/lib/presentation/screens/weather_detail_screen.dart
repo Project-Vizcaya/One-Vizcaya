@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
+// One Vizcaya. Use is governed by the LICENSE file at the repository root.
+
 import '../../features/weather/data/international/openweather_source.dart';
 import '../../features/weather/data/pagasa/firebase_pagasa_source.dart';
 import '../../features/weather/data/weather_repository.dart';

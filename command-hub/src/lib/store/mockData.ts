@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
+// One Vizcaya. Use is governed by the LICENSE file at the repository root.
+
 // MOCK DATA ONLY (handoff §10): no real responder names, certificates or
 // citizen data. Call signs and incidents are invented for demos.
 

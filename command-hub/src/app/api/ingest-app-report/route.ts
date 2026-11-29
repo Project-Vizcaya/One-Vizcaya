@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
+// One Vizcaya. Use is governed by the LICENSE file at the repository root.
+
 import { handle } from "@/lib/api";
 import { getStore, HubError } from "@/lib/store";
 import { SIGNATURE_HEADER, verify } from "@/lib/signature";

@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
+// One Vizcaya. Use is governed by the LICENSE file at the repository root.
+
 // The legacy 'admin' role is RETIRED (N13). It is no longer a member of this
 // enum, so it can't be assigned anywhere in the app. Any legacy Firestore
 // document that still says role:'admin' is read as provincialAdmin (the same

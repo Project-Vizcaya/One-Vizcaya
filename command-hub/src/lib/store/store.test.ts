@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
+// One Vizcaya. Use is governed by the LICENSE file at the repository root.
+
 import { beforeEach, describe, expect, it } from "vitest";
 import { MemoryStore } from "./memoryStore";
 import type { CitizenUpdate } from "./types";

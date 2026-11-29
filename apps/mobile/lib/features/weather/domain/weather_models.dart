@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
+// One Vizcaya. Use is governed by the LICENSE file at the repository root.
+
 /// Source-neutral weather models (docs/4-app-and-website/weather.md). Every value carries the
 /// source it came from; the two sources are never averaged or blended.
 library;

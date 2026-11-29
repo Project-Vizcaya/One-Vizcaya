@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
+// One Vizcaya. Use is governed by the LICENSE file at the repository root.
+
 "use strict";
 
 // Earthquake feeds for Hazard Watch (docs/4-app-and-website/hazards.md).

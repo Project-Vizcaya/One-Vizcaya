@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
+// One Vizcaya. Use is governed by the LICENSE file at the repository root.
+
 // Nueva Vizcaya municipalities with REAL administrative boundaries.
 // Boundary polygons are sourced from faeldon/philippines-json-maps
 // (PSGC 2023, medium-resolution geojson) — coordinates are [lng, lat] rings,

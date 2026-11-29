@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
+// One Vizcaya. Use is governed by the LICENSE file at the repository root.
+
 // Captions for Post Maker (docs/4-app-and-website/post-maker.md): built from fixed phrases, no AI.
 // The Tagalog and Ilocano phrases are in docs/2-fill-in/translation-review.md (C1) for a
 // native speaker to check.

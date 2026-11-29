@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
+// One Vizcaya. Use is governed by the LICENSE file at the repository root.
+
 import '../../domain/weather_models.dart';
 
 /// Maps the normalized documents written by the server (apps/functions/

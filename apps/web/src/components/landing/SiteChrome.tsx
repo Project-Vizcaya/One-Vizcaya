@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
+// One Vizcaya. Use is governed by the LICENSE file at the repository root.
+
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Download, Menu, Phone as PhoneIcon, X } from "lucide-react";
@@ -104,7 +107,7 @@ export function SiteFooter() {
       <div className="mx-auto max-w-6xl px-4">
         <div className="border-t border-[var(--site-line)] py-6 text-sm text-[var(--site-muted)]">
           <p>Developed by Aaron Anthony A. Gano II, Sean Godric Reyes and Darius Acosta (Project: Vizcaya Team).</p>
-          <p className="mt-1">© 2026 One Vizcaya · Made for the people of Nueva Vizcaya.</p>
+          <p className="mt-1">© 2026 Project Vizcaya Team. All rights reserved. · Made for the people of Nueva Vizcaya.</p>
         </div>
       </div>
     </footer>

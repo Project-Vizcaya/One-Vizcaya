@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
+// One Vizcaya. Use is governed by the LICENSE file at the repository root.
+
 import 'report_priority.dart';
 
 /// Each category carries a [basePriority] that represents the inherent urgency

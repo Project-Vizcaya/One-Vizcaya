@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
+// One Vizcaya. Use is governed by the LICENSE file at the repository root.
+
 /// The PDRRMO Command Hub's progress on a report, as the reporter may see it
 /// (docs/4-app-and-website/command-hub.md). Written only by the incidentStatusUpdate function.
 /// It holds the stage, a ROUNDED arrival time and the agency's name, never

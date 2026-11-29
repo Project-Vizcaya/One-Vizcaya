@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
+// One Vizcaya. Use is governed by the LICENSE file at the repository root.
+
 // Simple translation helper. Supports 'English', 'Tagalog', and 'Ilocano'.
 class AppStrings {
   static const Map<String, Map<String, String>> _t = {

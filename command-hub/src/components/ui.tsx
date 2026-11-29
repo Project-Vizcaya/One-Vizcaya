@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
+// One Vizcaya. Use is governed by the LICENSE file at the repository root.
+
 import { BellRing, Check, MapPin, Moon, Navigation, Undo2, type LucideIcon } from "lucide-react";
 import type { IncidentStatus, UnitStatus } from "@/lib/types";
 

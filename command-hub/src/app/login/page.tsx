@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
+// One Vizcaya. Use is governed by the LICENSE file at the repository root.
+
 import Image from "next/image";
 import { DEMO_ACCOUNTS } from "@/lib/session";
 import { LoginButtons } from "@/components/LoginButtons";

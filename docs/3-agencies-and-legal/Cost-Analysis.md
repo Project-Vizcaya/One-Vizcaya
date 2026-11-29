@@ -143,6 +143,7 @@ We disclose these so there are no surprises:
 This system is **not dependent on its original developer**.
 
 - **Source code ownership:** The full repository and documentation are turned over to the LGU. The LGU owns the code outright.
+  > *Note (Nov 2026): this handover happens when the MOA or contract is signed. Until then the code is owned by the Project Vizcaya Team and the PLGU uses it under the license in [`LICENSE`](../../LICENSE).*
 - **Billing account:** Created under the LGU / Provincial IT Office's own Google Cloud billing, so the province controls and sees every peso of spend directly.
 - **Maintenance:** During the pilot, **two LGU IT staff will be trained** to deploy, monitor, and maintain the system, so it outlives any single person's involvement.
 - **Technology choice:** Flutter and Firebase were chosen precisely because they are mainstream, well-documented, and maintainable by any competent developer the LGU hires in the future — no vendor lock-in to a custom platform.

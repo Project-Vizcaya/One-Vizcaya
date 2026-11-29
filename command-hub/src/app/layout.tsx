@@ -1,9 +1,14 @@
+// Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
+// One Vizcaya. Use is governed by the LICENSE file at the repository root.
+
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
   title: "PDRRMO Command Hub",
   description: "Prototype: live responder map, incidents, dispatch and hotline call log for Nueva Vizcaya. Mock data only.",
+  authors: [{ name: "Project Vizcaya Team" }],
+  other: { copyright: "© 2026 Project Vizcaya Team. All rights reserved." },
 };
 export const viewport: Viewport = { width: "device-width", initialScale: 1 };
 
