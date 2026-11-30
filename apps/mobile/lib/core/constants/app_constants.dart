@@ -10,8 +10,8 @@ const kAdminAlertOpensReportKey = 'admin_alert_opens_report';
 
 class AppConstants {
   /// Update this whenever you bump the version in pubspec.yaml.
-  static const String appVersion = '1.8.0';
-  static const int buildNumber = 30;
+  static const String appVersion = '1.9.0';
+  static const int buildNumber = 31;
   static const String appVersionDisplay = '$appVersion (Build $buildNumber)';
 
   /// Ownership notice (see LICENSE at the repository root).
