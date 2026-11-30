@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
+// One Vizcaya. Use is governed by the LICENSE file at the repository root.
+
 import { useEffect, useState } from "react";
 import {
   collectionGroup, query, orderBy, where,
@@ -65,6 +68,7 @@ function toReport(d: {
     resolutionBy:      data.resolutionBy as string | undefined,
     onBehalfOf:        data.onBehalfOf && typeof data.onBehalfOf === "object"
       ? (data.onBehalfOf as Report["onBehalfOf"]) : undefined,
+    incidentId:        typeof data.incidentId === "string" ? data.incidentId : undefined,
   };
 }
 

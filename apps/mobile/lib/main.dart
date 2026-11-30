@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
+// One Vizcaya. Use is governed by the LICENSE file at the repository root.
+
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart'; // Added for kIsWeb and kReleaseMode
@@ -78,12 +81,13 @@ void main() async {
   if (!kIsWeb) {
     FirebaseAppCheck.instance
         .activate(
-          androidProvider: kReleaseMode
-              ? AndroidProvider.playIntegrity
-              : AndroidProvider.debug,
-          appleProvider: kReleaseMode
-              ? AppleProvider.deviceCheck
-              : AppleProvider.debug,
+          // firebase_app_check 0.5: provider objects replace the old enums.
+          providerAndroid: kReleaseMode
+              ? const AndroidPlayIntegrityProvider()
+              : const AndroidDebugProvider(),
+          providerApple: kReleaseMode
+              ? const AppleDeviceCheckProvider()
+              : const AppleDebugProvider(),
         )
         .catchError((e) => debugPrint('App Check error: $e'));
   }

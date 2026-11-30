@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
+// One Vizcaya. Use is governed by the LICENSE file at the repository root.
+
 import type { AdminRole } from "@/lib/firebase";
 
 // "closed" = closed WITHOUT action, always with a ReportDisposition (§8).
@@ -77,6 +80,8 @@ export interface Report {
   resolutionNote?: string;
   resolutionBy?: string;
   onBehalfOf?: { name: string; contact?: string; relationship?: string };
+  /** NV-<TOWN>-<YYYYMMDD>-<hex>, set by onReportCreated (docs/4-app-and-website/command-hub.md). */
+  incidentId?: string;
 }
 
 export interface Responder {

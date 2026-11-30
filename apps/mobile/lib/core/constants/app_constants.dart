@@ -1,11 +1,27 @@
+// Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
+// One Vizcaya. Use is governed by the LICENSE file at the repository root.
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+
+/// SharedPreferences key (admins): when true, tapping an overdue-report alert
+/// opens that report; when false (default), the Admin Dashboard.
+const kAdminAlertOpensReportKey = 'admin_alert_opens_report';
 
 class AppConstants {
   /// Update this whenever you bump the version in pubspec.yaml.
   static const String appVersion = '1.8.0';
   static const int buildNumber = 30;
   static const String appVersionDisplay = '$appVersion (Build $buildNumber)';
+
+  /// Ownership notice (see LICENSE at the repository root).
+  static const String copyrightNotice =
+      '© 2026 Project Vizcaya Team. All rights reserved.';
+
+  /// Provenance mark compiled into every build (used as a widget key on the
+  /// Developers screen, so it is never stripped). Inert: it does nothing.
+  static const String buildSignature =
+      'one-vizcaya/project-vizcaya-team/gano-reyes-acosta/2026';
 
   /// Web-based admin portal (Firebase Hosting). Admins can jump to it from the
   /// in-app admin dashboard. Update this if the hosting domain changes.

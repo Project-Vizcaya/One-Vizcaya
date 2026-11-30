@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
+// One Vizcaya. Use is governed by the LICENSE file at the repository root.
+
 // Nueva Vizcaya province boundary (official PSGC-2023 outline, low-res, from
 // faeldon/philippines-json-maps). Used to verify a user is physically inside
 // the province during registration (GPS fast-path of the residency check).

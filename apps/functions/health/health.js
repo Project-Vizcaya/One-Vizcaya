@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
+// One Vizcaya. Use is governed by the LICENSE file at the repository root.
+
 "use strict";
 
 // Health assessment for the public `health` endpoint (P2, PDRRMO uptime).
@@ -15,6 +18,8 @@ const MIN = 60e3;
 const JOB_INTERVAL_MIN = {
   escalateOverdueReports: 15,
   pagasaRegionalWatch: 60,
+  pagasaMobileWatch: 5,
+  hazardWatch: 10,
   rainfallWatch: 180,
   windyWindWatch: 180,
   resetRateLimits: 1440,

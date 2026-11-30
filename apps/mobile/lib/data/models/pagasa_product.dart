@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
+// One Vizcaya. Use is governed by the LICENSE file at the repository root.
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 /// Official PAGASA products for Nueva Vizcaya, as written to

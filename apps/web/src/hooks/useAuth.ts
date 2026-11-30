@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
+// One Vizcaya. Use is governed by the LICENSE file at the repository root.
+
 import { useEffect, useRef } from "react";
 import { onAuthStateChanged, signOut as firebaseSignOut } from "firebase/auth";
 import { doc, getDoc } from "firebase/firestore";
@@ -66,8 +69,12 @@ export function useAuth() {
     });
 
     const events = ["mousedown", "keydown", "touchstart", "scroll"];
+    // Read the store, not `user`: this listener is created once, when `user`
+    // was still null, so checking the closure never reset the timer and staff
+    // were signed out 30 minutes after sign-in even while working.
     const handleActivity = () => {
-      if (user) resetTimer();
+      const { user: current, sessionExpired: expired } = useAuthStore.getState();
+      if (current && !expired) resetTimer();
     };
     events.forEach((e) => window.addEventListener(e, handleActivity, { passive: true }));
 

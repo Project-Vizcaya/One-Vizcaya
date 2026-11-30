@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
+// One Vizcaya. Use is governed by the LICENSE file at the repository root.
+
 // Pure-Dart unit tests for the trilingual string table. These run without
 // Firebase, so they give a fast, reliable green baseline for `flutter test`.
 import 'package:flutter_test/flutter_test.dart';

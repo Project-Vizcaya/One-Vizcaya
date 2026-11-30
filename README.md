@@ -64,7 +64,17 @@ One-Vizcaya/
 ├── firebase.json          # Firebase project config (hosting, functions, rules)
 ├── turbo.json             # Turborepo task pipeline
 ├── package.json           # Workspace root (build/dev/deploy scripts)
-└── docs/                  # Governance, integration briefs, runbooks
+├── command-hub/           # PDRRMO Command Hub + responder site prototype (Next.js, mock data)
+├── tests/                 # Emulator rules/function tests and load tests
+├── PRIVACY.md             # Data Privacy Notice (also shown at /privacy)
+├── render.yaml            # Render hosting for the Command Hub demo
+├── vercel.json            # Vercel hosting for the website
+└── docs/                  # Start at docs/README.md
+    ├── 1-build-and-test/      # Build, install and test guides
+    ├── 2-fill-in/             # What to fill in and where; sheets for others to complete
+    ├── 3-agencies-and-legal/  # Documents for PDRRMO, PA, PITD, PPDO and the legal office
+    ├── 4-app-and-website/     # How the app, console, website and Command Hub work
+    └── archive/               # Older documents kept for history
 ```
 
 ---
@@ -126,7 +136,7 @@ One Vizcaya is a unified, bidirectional data ecosystem with three runtime compon
 
 ## 🏛️ Governance & Authority Architecture (Government Hierarchy)
 
-One Vizcaya is deliberately modelled on the **real chain of governance** under the Local Government Code — **Barangay → City/Municipality → Province → Region II** — so authority, accountability, and data ownership line up one-to-one with how the Provincial Government of Nueva Vizcaya operates. Full treatment in **[`docs/Architecture-Governance-Design.md`](docs/Architecture-Governance-Design.md)** and **[`docs/Governance-Architecture.md`](docs/Governance-Architecture.md)**.
+One Vizcaya is deliberately modelled on the **real chain of governance** under the Local Government Code — **Barangay → City/Municipality → Province → Region II** — so authority, accountability, and data ownership line up one-to-one with how the Provincial Government of Nueva Vizcaya operates. Full treatment in **[`docs/3-agencies-and-legal/Architecture-Governance-Design.md`](docs/3-agencies-and-legal/Architecture-Governance-Design.md)** and **[`docs/3-agencies-and-legal/Governance-Architecture.md`](docs/3-agencies-and-legal/Governance-Architecture.md)**.
 
 ### The four-tier hierarchy
 
@@ -332,7 +342,7 @@ firebase deploy --only functions   # from the repo root
 | Web console (build + hosting) | `npm run build:web && firebase deploy --only hosting` |
 | Mobile | `cd apps/mobile && flutter build apk --release` (then distribute / Play) |
 
-Some administrative one-shots run as callable functions by a super admin (e.g. `seedResponders`, `migrateLegacyAdmins`). Full build/deploy/phone-auth steps — including the Google Play Internal Testing route that fixes real-number login — are in [`docs/Computer-Shop-Runbook.md`](docs/Computer-Shop-Runbook.md). Day-to-day use of the admin console (alerts and approvals, referrals, SLA targets, the health check) is in [`docs/Operator-Guide.md`](docs/Operator-Guide.md).
+Some administrative one-shots run as callable functions by a super admin (e.g. `seedResponders`, `migrateLegacyAdmins`). Full build/deploy/phone-auth steps — including the Google Play Internal Testing route that fixes real-number login — are in [`docs/1-build-and-test/Computer-Shop-Runbook.md`](docs/1-build-and-test/Computer-Shop-Runbook.md). Day-to-day use of the admin console (alerts and approvals, referrals, SLA targets, the health check) is in [`docs/4-app-and-website/Operator-Guide.md`](docs/4-app-and-website/Operator-Guide.md).
 
 ---
 
@@ -380,7 +390,7 @@ does today rather than on intent. Each item is tracked for the pre-pilot work.
 - Connectivity is detected by a real reachability probe, not by the OS network state, so detection can lag by up to a minute.
 
 **Report workflow**
-- The status lifecycle is enforced in `firestore.rules` at its key step: a report becomes `solved` **only from `ongoing`, with a resolution note** attributed to the admin. Earlier steps may be skipped. Super admins' general rules override is not bound by this check.
+- The status lifecycle is enforced in `firestore.rules` at its key step: a report becomes `solved` **only from `ongoing`, with a resolution note** attributed to the admin. Earlier steps may be skipped. This binds every admin, super admins included.
 - Routing targets an administrative **tier**; separately, the web console can record a **referral to a named office** (MDRRMO, BDRRMC, BFP, PNP and others), attributed and audited. Recording a referral **does not notify the office**. Referrals can be recorded from the web console and the mobile admin app.
 - Reports can be deleted only through a server function that requires a reason and records **who deleted** the report; direct deletes are refused by `firestore.rules`. Closing a report *without action* remains the recommended route for false, duplicate, incomplete or unverifiable reports.
 
@@ -391,7 +401,7 @@ does today rather than on intent. Each item is tracked for the pre-pilot work.
 
 **Positioning**
 - The "supplements rather than replaces 911 / hotlines / radio" notice is shown on the report screen but **not yet on the SOS screen**.
-- Its Tagalog and Ilocano wording, and several newer citizen messages, **await native-speaker review** — see `docs/translation-review.md`.
+- Its Tagalog and Ilocano wording, and several newer citizen messages, **await native-speaker review** — see `docs/2-fill-in/translation-review.md`.
 - **Proxy reporting** exists: barangay and municipal officials (in their own area), provincial admins (anywhere) and residents with **certified** residency (for example for a family member) can file for a resident without a smartphone. The report is filed under the filer's account, so status updates go to the filer to pass on; the resident gets no notification of their own.
 
 **Measurement**
@@ -414,7 +424,7 @@ Planned enhancements beyond the current build:
 - **Two-way SOS chat** — operator ↔ citizen text thread on an active beacon for callers who can type but not speak.
 - **Reverse-geocoded street address** on the photo stamp and SOS card (Google Geocoding API) and an optional **static-map thumbnail** on the stamp.
 - **Responder mobile app / role** — field responders receive assignments and update status from their own device; ETA + arrival confirmation.
-- **DPWH / PDRRMO system integration** — a direct pipeline into provincial emergency systems (see [`docs/PDRRMO-Integration-Brief.md`](docs/PDRRMO-Integration-Brief.md)).
+- **DPWH / PDRRMO system integration** — a direct pipeline into provincial emergency systems (see [`docs/3-agencies-and-legal/PDRRMO-Integration-Brief.md`](docs/3-agencies-and-legal/PDRRMO-Integration-Brief.md)).
 
 ### Trust, security & access
 - **Admin 2FA (TOTP)** — authenticator second factor for admin accounts via Firebase Identity Platform.
@@ -474,7 +484,7 @@ Firebase cost is driven by **activity, not population** — reads, writes, and s
 One Vizcaya is offered as a **managed service**, not a one-time code dump. The team builds, hosts, maintains, and improves the platform under a service agreement, while the LGU retains full control of its data.
 
 ### Who owns what
-* **Software & IP:** retained by the development team; the LGU receives a **non-exclusive license to use** the platform for the province.
+* **Software & IP:** owned by the **Project Vizcaya Team** (Aaron Anthony A. Gano II, Sean Godric Reyes, Darius Acosta) until a Memorandum of Agreement or contract with the Provincial Government is signed. Until then the PLGU and its LGUs have a **non-exclusive license to use** the platform for the province. When the MOA or contract is signed, ownership is **transferred to the PLGU** on its terms. See [`LICENSE`](LICENSE).
 * **Government data:** owned entirely by the LGU — all citizen reports, media, and records belong to the Provincial Government and are exportable at any time.
 
 ### Continuity (not dependency)
@@ -485,6 +495,16 @@ One Vizcaya is offered as a **managed service**, not a one-time code dump. The t
 Hosting setup, ongoing maintenance & security updates, feature development, staff training & support, and transparently-billed cloud infrastructure.
 
 > *Engagement terms (period, scope, fees) are defined jointly with the Provincial Government under applicable government procurement rules.*
+
+---
+
+## ⚖️ License
+
+**Not open source. All rights reserved.** Copyright © 2026 Project Vizcaya Team. Seeing or
+downloading this repository does not give permission to copy, modify or reuse it; the
+Provincial Government of Nueva Vizcaya is licensed to use it until ownership is transferred
+under a signed MOA or contract. Full terms: [`LICENSE`](LICENSE). Third-party libraries,
+fonts and data keep their own licenses.
 
 ---
 

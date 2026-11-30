@@ -1,0 +1,44 @@
+One Vizcaya — Proprietary License
+
+Copyright (c) 2026 Project Vizcaya Team: Aaron Anthony A. Gano II, Sean Godric Reyes
+and Darius Acosta. All rights reserved.
+
+1. Ownership. The source code, documentation, designs and other materials in this
+   repository (the "Software") are owned by the Project Vizcaya Team, except the
+   third-party components described in section 6.
+
+2. No use without written permission. No part of the Software may be copied,
+   modified, published, distributed, sublicensed or sold, in whole or in part, by
+   anyone other than the Project Vizcaya Team without the team's prior written
+   permission. Being able to see or download this repository does not grant any
+   permission to use it.
+
+3. License to the Provincial Government of Nueva Vizcaya. Until a Memorandum of
+   Agreement (MOA) or contract between the Project Vizcaya Team and the Provincial
+   Government of Nueva Vizcaya (the "PLGU") is signed, the PLGU, its offices and its
+   component municipal and barangay LGUs are granted a non-exclusive,
+   non-transferable, royalty-free license to use, deploy and operate the Software
+   for the province's public service, including its evaluation and pilot.
+
+4. Transfer to the Province. Ownership of the Software is to be transferred to the
+   PLGU when that MOA or contract is signed, on the terms it sets. From then on, the
+   signed agreement governs wherever it differs from this license.
+
+5. Government data. Reports, photos, records and all other data that residents and
+   LGUs create through the Software belong to the PLGU and its LGUs, whatever this
+   license says about the Software itself.
+
+6. Third-party components. Libraries, frameworks, fonts and data sets included in or
+   used by the Software remain under their own licenses, for example: Flutter,
+   Firebase, React, Next.js and other packages listed in the package manifests; the
+   shadcn/ui components in apps/web/src/components/ui (MIT); the Atkinson Hyperlegible
+   and Inter fonts (SIL Open Font License); and the DPWH flood-control data from
+   BetterGov.ph (CC0). Nothing in this license limits the rights those licenses give.
+
+7. No warranty. The Software is provided "as is", without warranty of any kind,
+   express or implied. In no event shall the Project Vizcaya Team be liable for any
+   claim, damages or other liability arising from the use of the Software, except
+   as a signed agreement with the PLGU provides.
+
+Requests for permission: contact the Project Vizcaya Team through the owners of
+the Project-Vizcaya organization on GitHub.

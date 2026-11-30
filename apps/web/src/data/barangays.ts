@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
+// One Vizcaya. Use is governed by the LICENSE file at the repository root.
+
 // Barangays per Nueva Vizcaya municipality (PSGC 2023).
 // Mirrors apps/mobile lib/core/constants/app_constants.dart municipalityBarangays
 // so the web admin can scope a Barangay admin to their exact barangay.

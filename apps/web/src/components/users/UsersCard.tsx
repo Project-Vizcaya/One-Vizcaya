@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
+// One Vizcaya. Use is governed by the LICENSE file at the repository root.
+
 import { useMemo, useState } from "react";
 import { Save, Loader2, Users, UserPlus, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
