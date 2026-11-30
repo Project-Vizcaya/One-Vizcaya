@@ -10,6 +10,7 @@ import {
 import { auth, db, functions } from "@/lib/firebase";
 import { httpsCallable } from "firebase/functions";
 import { useAuthStore } from "@/stores/authStore";
+import { actorStamp } from "@/lib/actorStamp";
 import type { Report, ReportNote, ReportStatus, HandlingLevel, ReportDisposition, Referral, ReferralOfficeType } from "@/types";
 
 function toDate(val: unknown): Date {
@@ -165,11 +166,17 @@ export async function reopenReport(userId: string, reportId: string) {
 
 // Lifecycle (P3): firestore.rules allow 'solved' only from 'ongoing', with a
 // resolution note (10-1000 chars) attributed to the acting admin.
-export async function updateReportStatus(userId: string, reportId: string, status: ReportStatus, resolutionNote?: string) {
+// `bulk` marks one report of a bulk change, so the audit log says so.
+export async function updateReportStatus(
+  userId: string, reportId: string, status: ReportStatus, resolutionNote?: string,
+  bulk?: { id: string; count: number },
+) {
   const uid = auth.currentUser?.uid;
   await updateDoc(doc(db, "users", userId, "reports", reportId), {
     status,
     ...(status === "solved" ? { resolutionNote: (resolutionNote ?? "").trim(), resolutionBy: uid ?? null } : {}),
+    ...actorStamp(),
+    ...(bulk ? { bulkId: bulk.id, bulkCount: bulk.count } : {}),
     lastModified: Timestamp.now(),
   });
 }
@@ -220,6 +227,7 @@ export async function referReport(
 export async function assignResponder(userId: string, reportId: string, responder: string) {
   await updateDoc(doc(db, "users", userId, "reports", reportId), {
     assignedResponder: responder,
+    ...actorStamp(),
     lastModified: Timestamp.now(),
   });
 }

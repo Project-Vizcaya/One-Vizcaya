@@ -684,3 +684,71 @@ test("privacy requests: a citizen cannot list other residents' requests", async 
   const { collectionGroup } = require("firebase/firestore");
   await assertFails(getDocs(collectionGroup(as("citizen"), "dataRequests")));
 });
+
+// ─── Actor stamps for the audit log (D7.1) ────────────────────────────────────
+// The console stamps updatedBy/updatedAt (handledBy/handledAt, decidedBy/
+// decidedAt) and the audit triggers name that admin. Writes without a stamp
+// still work; a stamp naming someone else, or a client-chosen time, is refused.
+
+const stamp = (uid) => ({ updatedBy: uid, updatedAt: serverTimestamp() });
+
+test("report updates: an own stamp is accepted, a forged or back-dated one is refused", async () => {
+  await assertSucceeds(updateDoc(doc(as("muni"), REPORT), { status: "acknowledged", ...stamp("muni") }));
+  await assertSucceeds(updateDoc(doc(as("muni"), REPORT), { assignedResponder: "BFP Bambang", ...stamp("muni") }));
+  await assertSucceeds(updateDoc(doc(as("prov"), REPORT), { status: "under_review", ...stamp("prov"), bulkId: "b1", bulkCount: 3 }));
+  await assertFails(updateDoc(doc(as("muni"), REPORT), { status: "ongoing", ...stamp("prov") }));
+  await assertFails(updateDoc(doc(as("muni"), REPORT), { status: "ongoing", updatedBy: "muni", updatedAt: Timestamp.now() }));
+  // A new time on someone else's stamp (here prov's, from the line above) is refused too.
+  await assertFails(updateDoc(doc(as("muni"), REPORT), { status: "ongoing", updatedAt: serverTimestamp() }));
+  // Report updates are not covered by the super-admin bypass.
+  await assertFails(updateDoc(doc(as("super"), REPORT), { status: "ongoing", ...stamp("muni") }));
+  // Unstamped updates (older app versions) still work.
+  await assertSucceeds(updateDoc(doc(as("muni"), REPORT), { status: "ongoing" }));
+});
+
+test("announcements: post, edit and stamp-then-delete with an own stamp; forged stamps refused", async () => {
+  const A = "announcements/a1";
+  const post = { title: "Road closed", body: "Bridge repair", municipality: "Bambang", urgent: false };
+  await assertSucceeds(setDoc(doc(as("muni"), A), { ...post, ...stamp("muni") }));
+  await assertFails(setDoc(doc(as("muni"), "announcements/a2"), { ...post, ...stamp("prov") }));
+  await assertFails(updateDoc(doc(as("muni"), A), { body: "Open again", ...stamp("prov") }));
+  await assertSucceeds(updateDoc(doc(as("prov"), A), stamp("prov")));
+  await assertSucceeds(deleteDoc(doc(as("prov"), A)));
+  // Unstamped posts (the app) still work.
+  await assertSucceeds(setDoc(doc(as("muni"), "announcements/a3"), post));
+});
+
+test("responders: add and edit with an own stamp; forged stamps refused", async () => {
+  const R = "responders/r1";
+  const r = { name: "BFP Bambang", type: "fire", municipality: "Bambang", phone: "0917" };
+  await assertSucceeds(setDoc(doc(as("muni"), R), { ...r, ...stamp("muni") }));
+  await assertFails(updateDoc(doc(as("muni"), R), { phone: "0918", ...stamp("prov") }));
+  await assertSucceeds(updateDoc(doc(as("muni"), R), { phone: "0918", ...stamp("muni") }));
+  await assertSucceeds(updateDoc(doc(as("prov"), R), stamp("prov")));
+  await assertSucceeds(deleteDoc(doc(as("prov"), R)));
+});
+
+test("public settings: the DPWH switch with an own stamp; a forged stamp is refused", async () => {
+  const P = "public_settings/transparency";
+  await assertSucceeds(setDoc(doc(as("prov"), P), { floodControlPublic: true, ...stamp("prov") }, { merge: true }));
+  await assertFails(setDoc(doc(as("prov"), P), { floodControlPublic: false, ...stamp("muni") }, { merge: true }));
+  await assertFails(setDoc(doc(as("muni"), P), { floodControlPublic: false, ...stamp("muni") }, { merge: true }));
+});
+
+test("privacy requests: the decision must be stamped with the acting admin and the server time", async () => {
+  await env.withSecurityRulesDisabled((ctx) =>
+    setDoc(doc(ctx.firestore(), "users/citizen/dataRequests/q2"), { type: "reqAccess", status: "pending", userId: "citizen" }));
+  const Q = "users/citizen/dataRequests/q2";
+  await assertFails(updateDoc(doc(as("prov"), Q), { status: "in_review", handledBy: "muni", handledAt: serverTimestamp() }));
+  await assertFails(updateDoc(doc(as("prov"), Q), { status: "in_review", handledBy: "prov", handledAt: Timestamp.now() }));
+  await assertSucceeds(updateDoc(doc(as("prov"), Q), { status: "in_review", handledBy: "prov", handledByName: "DPO", handledAt: serverTimestamp() }));
+});
+
+test("residency decisions must be stamped with the deciding admin", async () => {
+  const V = "verificationRequests/v1";
+  await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), V),
+    { uid: "citizen", status: "pending", municipality: "Bambang", barangay: "Poblacion" }));
+  await assertFails(updateDoc(doc(as("muni"), V), { status: "approved", decidedBy: "prov", decidedAt: serverTimestamp() }));
+  await assertFails(updateDoc(doc(as("muniOther"), V), { status: "approved", decidedBy: "muniOther", decidedAt: serverTimestamp() }));
+  await assertSucceeds(updateDoc(doc(as("muni"), V), { status: "approved", decidedBy: "muni", decidedByName: "Ben", decidedAt: serverTimestamp() }));
+});

@@ -23,6 +23,7 @@ import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "@/hooks/useToast";
 import { cn, timeAgo } from "@/lib/utils";
+import { actorStamp } from "@/lib/actorStamp";
 
 export const Route = createFileRoute("/dashboard/hazards")({ component: HazardWatchPage });
 
@@ -82,7 +83,7 @@ function HazardWatchPage() {
   const setResidentList = async (on: boolean) => {
     setSavingSwitch(true);
     try {
-      await setDoc(doc(db, "public_settings/transparency"), { floodControlPublic: on }, { merge: true });
+      await setDoc(doc(db, "public_settings/transparency"), { floodControlPublic: on, ...actorStamp() }, { merge: true });
       toast({ title: on ? "Residents can now see the flood-control list" : "Flood-control list hidden from residents" });
     } catch {
       toast({ title: "Could not change the setting", variant: "destructive" });

@@ -3130,10 +3130,15 @@ class _AnnouncementsTab extends StatelessWidget {
       ),
     );
     if (confirmed == true) {
-      await FirebaseFirestore.instance
-          .collection('announcements')
-          .doc(docId)
-          .delete();
+      final ref =
+          FirebaseFirestore.instance.collection('announcements').doc(docId);
+      // Stamped first so the audit log can name who deleted it (D7.1).
+      final uid = FirebaseAuth.instance.currentUser?.uid;
+      if (uid != null) {
+        await ref.update(
+            {'updatedBy': uid, 'updatedAt': FieldValue.serverTimestamp()});
+      }
+      await ref.delete();
       ToastUtils.showSuccess('Announcement deleted');
     }
   }
@@ -3534,6 +3539,11 @@ class _AddAnnouncementSheetState
         'postedBy': _postedByController.text.trim(),
         'imageUrl': '',
         'timestamp': FieldValue.serverTimestamp(),
+        // Names this admin in the audit log (D7.1).
+        if (FirebaseAuth.instance.currentUser != null) ...{
+          'updatedBy': FirebaseAuth.instance.currentUser!.uid,
+          'updatedAt': FieldValue.serverTimestamp(),
+        },
       });
       if (mounted) {
         Navigator.pop(context);

@@ -136,8 +136,10 @@ export function ReportsTable({ reports, loading, initialFilter = "all" }: Report
   const applyBulkStatus = async () => {
     if (!bulkStatus) return;
     const toUpdate = filtered.filter((r) => selected.has(r.id));
+    // One id for this bulk change, so the audit log shows the reports together.
+    const bulk = { id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`, count: toUpdate.length };
     try {
-      await Promise.all(toUpdate.map((r) => updateReportStatus(r.userId, r.id, bulkStatus)));
+      await Promise.all(toUpdate.map((r) => updateReportStatus(r.userId, r.id, bulkStatus, undefined, bulk)));
       toast({ title: `Updated ${toUpdate.length} report${toUpdate.length !== 1 ? "s" : ""}`, variant: "success" as never });
       setSelected(new Set());
       setBulkConfirm(false);

@@ -225,6 +225,24 @@ service cloud.firestore {
                        .data.get('residencyStatus', '') == 'certified'));
     }
 
+    // Who made a change (D7.1, audit log). The console and the app stamp the
+    // acting admin on a write (e.g. updatedBy + updatedAt) and the audit
+    // triggers name that admin. Not required: older apps don't send it, and
+    // the entry then says the actor is unknown. But when a write sets either
+    // field, it must name the caller at the server's time, so nobody can put
+    // a change on someone else.
+    function stampedBy(byField, atField) {
+      let d = request.resource.data;
+      let changed = resource == null ? d.keys() : d.diff(resource.data).affectedKeys();
+      return !changed.hasAny([byField, atField])
+          || (d.get(byField, '') == request.auth.uid
+              && d.get(atField, null) == request.time);
+    }
+
+    function validActorStamp() {
+      return stampedBy('updatedBy', 'updatedAt');
+    }
+
     // ─── Super admin bypass ─────────────────────────────────────────────────
     // super_admin can read everything and write almost everything — EXCEPT the
     // collections only the server may write. Rules are OR-ed, so an
@@ -363,6 +381,7 @@ service cloud.firestore {
                          && validDisposition()
                          && validReferral()
                          && validLifecycle()
+                         && validActorStamp()
                          && !request.resource.data.diff(resource.data).affectedKeys()
                               .hasAny(serverReportFields())
                       // The reporter never edits a filed report (ratings go
@@ -398,7 +417,9 @@ service cloud.firestore {
       // Citizens file and read their own; admins (the DPO) read and update status.
       match /dataRequests/{requestId} {
         allow read, create: if isOwner(userId);
-        allow read, update: if isAdmin();
+        allow read:         if isAdmin();
+        // handledBy/handledAt name the admin in the audit log (D7.1).
+        allow update:       if isAdmin() && stampedBy('handledBy', 'handledAt');
         allow delete:       if isProvincialAdmin();
       }
     }
@@ -406,7 +427,9 @@ service cloud.firestore {
     // ─── Data-subject requests (collectionGroup) ─────────────────────────────
     // Lets the DPO / admins list every privacy request across all users.
     match /{path=**}/dataRequests/{requestId} {
-      allow read, update: if isAdmin();
+      allow read:   if isAdmin();
+      // Also matches users/{uid}/dataRequests, so the same check as there.
+      allow update: if isAdmin() && stampedBy('handledBy', 'handledAt');
     }
 
     // ─── Citizen feedback (collectionGroup) ──────────────────────────────────
@@ -437,6 +460,7 @@ service cloud.firestore {
                        && validDisposition()
                        && validReferral()
                        && validLifecycle()
+                       && validActorStamp()
                        && !request.resource.data.diff(resource.data).affectedKeys()
                             .hasAny(serverReportFields());
       allow delete: if false; // see the nested reports rule
@@ -457,14 +481,15 @@ service cloud.firestore {
                                 && request.resource.data.get('municipality', '')
                                    == actorMunicipality()))
                             && request.resource.data.get('delivery', null)
-                               == (resource == null ? null : resource.data.get('delivery', null));
+                               == (resource == null ? null : resource.data.get('delivery', null))
+                            && validActorStamp();
       allow delete:        if isProvincialAdmin();
     }
 
     // ─── Emergency responders ────────────────────────────────────────────────
     match /responders/{responderId} {
       allow read:          if isAuth();
-      allow create, update: if isMunicipalAdmin();
+      allow create, update: if isMunicipalAdmin() && validActorStamp();
       allow delete:        if isProvincialAdmin();
     }
 
@@ -568,7 +593,8 @@ service cloud.firestore {
     // nothing private: any signed-in user may read; provincial admins set.
     match /public_settings/{docId} {
       allow read:  if isAuth();
-      allow write: if isProvincialAdmin();
+      allow create, update: if isProvincialAdmin() && validActorStamp();
+      allow delete: if isProvincialAdmin();
     }
 
     // ─── Rate limit counters ─────────────────────────────────────────────────
@@ -604,13 +630,15 @@ service cloud.firestore {
                         && actorBarangay() == resource.data.barangay);
       // Same scoping for deciding (approve/reject): provincial+ anywhere, a
       // Municipal admin within their town, a Barangay admin ONLY within their
-      // own barangay. Every decision is stamped + audited server-side.
-      allow update: if isProvincialAdmin()
+      // own barangay. Every decision is stamped + audited server-side; the
+      // stamp (decidedBy/decidedAt) must be the deciding admin (D7.1).
+      allow update: if (isProvincialAdmin()
                     || (isMunicipalAdmin()
                         && actorMunicipality() == resource.data.municipality)
                     || (role() == 'barangay_admin'
                         && actorMunicipality() == resource.data.municipality
-                        && actorBarangay() == resource.data.barangay);
+                        && actorBarangay() == resource.data.barangay))
+                    && stampedBy('decidedBy', 'decidedAt');
       allow delete: if isProvincialAdmin();
     }
 
