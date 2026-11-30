@@ -910,6 +910,9 @@ exports.onNewAnnouncement = onDocumentCreated(
 // admin of the caller's town, and the barangay admin of the caller's barangay —
 // so dispatch starts immediately instead of waiting for someone to be watching
 // a screen. The push carries the coordinates so it can deep-link to the map.
+const sosLifecycle = require("./lib/sos");
+const sosAudit = require("./lib/audit");
+
 exports.onSosAlertCreated = onDocumentCreated(
   "sos_alerts/{alertId}",
   async (event) => {
@@ -966,6 +969,19 @@ exports.onSosAlertCreated = onDocumentCreated(
       await alertRef.set({ flagged: true, flagReason }, { merge: true })
         .catch((e) => console.error("SOS flag write failed:", e));
     }
+
+    // Audit Log (D7): every SOS, attributed to the resident who sent it.
+    await sosAudit.writeAudit(db, {
+      action: "sos_opened",
+      actorUid: uid || null,
+      municipality: municipality || null,
+      targetType: "sos",
+      targetId: event.params.alertId,
+      summary: sosLifecycle.openedSummary(data, flagReason),
+      after: { status: data.status || "active" },
+      source: "app",
+      extra: flagReason ? { flagReason } : undefined,
+    }).catch((e) => console.error("SOS audit failed:", e));
 
     // Admin roles are held by very few users, so query by role and filter scope
     // in memory — avoids scanning a whole town's citizens.
@@ -1032,26 +1048,31 @@ exports.onSosAlertCreated = onDocumentCreated(
   }
 );
 
-// ── SOS abuse accounting ─────────────────────────────────────────────────────
+// ── SOS closure (P0) and abuse accounting ────────────────────────────────────
+// When staff close an SOS (status 'resolved' + closureReason), the resident's
+// phone gets a push: a neutral notification, plus a data part (type
+// "sos_closed") so an app version that handles it can stop location sharing in
+// the background. Every closure, by staff or by the resident ("I'm safe now"),
+// is audited as sos_closed.
+//
 // When an operator closes an SOS as 'abuse', increment that citizen's abuse
 // tally; once it reaches the threshold the profile is flagged so their FUTURE
 // SOS are auto-marked "verify first" (they are never blocked — an operator
-// still checks every one, guarding against false positives). Every decision is
-// audited.
+// still checks every one, guarding against false positives).
 exports.onSosAlertUpdated = onDocumentUpdated(
   "sos_alerts/{alertId}",
   async (event) => {
     const before = event.data.before.data();
     const after = event.data.after.data();
     if (!before || !after) return;
-    if (before.disposition === after.disposition) return; // only on decision
     const uid = after.uid;
-    if (!uid) return;
-
+    const alertId = event.params.alertId;
     const db = admin.firestore();
-    if (after.disposition === "abuse") {
+
+    let abuseCount = null;
+    if (uid && sosLifecycle.newlyAbuse(before, after)) {
       const userRef = db.collection("users").doc(uid);
-      const newCount = await db.runTransaction(async (tx) => {
+      abuseCount = await db.runTransaction(async (tx) => {
         const snap = await tx.get(userRef);
         const c = ((snap.data() || {}).sosAbuseCount || 0) + 1;
         tx.set(userRef, {
@@ -1060,16 +1081,33 @@ exports.onSosAlertUpdated = onDocumentUpdated(
         }, { merge: true });
         return c;
       });
-      await db.collection("audit_logs").add({
-        action: "sos_marked_abuse",
-        targetUid: uid,
-        alertId: event.params.alertId,
-        municipality: after.municipality || null,
-        abuseCount: newCount,
-        decidedBy: after.resolvedBy || null,
-        at: admin.firestore.FieldValue.serverTimestamp(),
-      });
     }
+
+    const closure = sosLifecycle.closureOf(before, after);
+    if (!closure) return;
+
+    if (closure.by === "staff" && uid) {
+      try {
+        const token = (await db.collection("users").doc(uid).get()).data()?.fcmToken;
+        if (token) await admin.messaging().send(sosLifecycle.closureMessage(token, alertId, closure.reason));
+      } catch (e) {
+        console.error("SOS closure push failed:", e);
+      }
+    }
+
+    const actor = await sosAudit.actorInfo(db, closure.actorUid);
+    await sosAudit.writeAudit(db, {
+      action: "sos_closed",
+      actor,
+      municipality: after.municipality || null,
+      targetType: "sos",
+      targetId: alertId,
+      summary: sosLifecycle.closedSummary(after, closure, actor.actorName),
+      before: { status: before.status },
+      after: { status: closure.reason },
+      source: closure.by === "resident" ? "app" : "function",
+      extra: { residentUid: uid || null, ...(abuseCount != null ? { abuseCount } : {}) },
+    });
   }
 );
 
