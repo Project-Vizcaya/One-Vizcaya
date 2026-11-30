@@ -17,6 +17,8 @@ import "@fontsource/atkinson-hyperlegible-next/700.css";
 import "@fontsource/atkinson-hyperlegible-next/800.css";
 import "@fontsource/atkinson-hyperlegible-mono/500.css";
 import "@fontsource/atkinson-hyperlegible-mono/700.css";
+// Open (unslashed) zero over Atkinson's slashed one (fix 2.1).
+import "./open-zero.css";
 import "./index.css";
 
 const router = createRouter({ routeTree });
