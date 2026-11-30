@@ -288,33 +288,47 @@ Detailed list: [`experimental-uiux-test-checklist.md`](experimental-uiux-test-ch
 The most important checks:
 - [ ] **SOS screen on the small phone with large text** (Settings → Display → Font size →
       largest). The whole screen scrolls and **"I'm safe"** can be reached.
+- Comment: Works/Functional
 - [ ] New typeface in light and dark mode; no text too small; no yellow/black overflow stripes.
+- Comment: Looks good. New type face looks quite good in the app.
 - [ ] Bottom bar labels and tap targets; My Reports card on the small phone.
+- Comment: Works
 - [ ] Web (preview link): visible keyboard focus, readable text.
+- Comment: Works
 
 ### 5.2 Home screen and colours (Nov 25)
 Switch the municipality (tap the town name at the top) through **Bambang** (maroon),
 **Villaverde** (lime), **Kasibu** (orange) and **Solano** (navy). In each one:
 - [ ] The page background is the same light neutral grey for every town (not tinted).
+- Comment: Looks good as expected
 - [ ] Headings ("Announcements", "Citizen Services"…), "See all" and the town name are easy to
       read. Before, they were faint in Villaverde, Kasibu, Bagabag and Aritao.
+- Comment: Looks Better
 - [ ] **Report Problem** is the only solid town-coloured tile; **Emergency Contacts** is soft
       red; the other five are white with a town-coloured icon.
+- Comment: Looks better than before
 - [ ] Press and hold a tile: it sinks and fills with a soft tint. Let go: it springs back
       with a small bounce and a light vibration. A quick tap still shows it.
+- Comment: Works
 - [ ] Bottom bar: the selected item's label is readable (white on the town colour, or on its
       darker shade in light towns).
+- Comment: Works
 - [ ] Announcement card: white with a thin bar in the town colour and a label. Post a
       "TEST –" announcement for the town: it shows a **NEW** tag whose dot pulses a few times,
       a tinted outline, and a coloured dot under the cards. Urgent ones are labelled URGENT in red.
+- Comment: Looks better than before
 - [ ] Dark mode (phone settings): headings in Bambang read as rose, not alarm red; nothing is
       too faint.
+- Comment: Actually readable and not just changing the screen from white to black
 - [ ] Phone setting **Remove animations** on (Settings → Accessibility): tiles only change
       tint, no movement; the NEW dot does not pulse.
+- Comment: Looks good
 - [ ] Also look at: Support & FAQs header, What's New dialog, Settings switches, Residency
       screen, Emergency Contacts icons, the town info sheet. Text on town colours should be
       readable in all four towns.
+- Comment: Looks good
 
+ - Overall Comment: All the UI/UX redesign looks functional and good
 ---
 
 ## 6. Test — PR #137
@@ -336,6 +350,8 @@ Switch the municipality (tap the town name at the top) through **Bambang** (maro
       **profile and sign-in** as deleted and a box says **"Your reports are kept"** (archived
       LGU records, deleted 24 months after filing). It completes, the final message says the
       reports are kept, and the report shows as **archived** in the console.
+- Comment: The account gets deleted successfully but in result the user can create an account again USING the same number that has been deleted. This is a risk as users can abuse it by creating accounts, reporting false reports and deleting them right after. MUST FIX
+
 
 ### 6.4 Hazard Watch (preview console → Operations → Hazard Watch)
 - [ ] Page loads; counts and filters work. Your area's open SOS and hazard reports come **first**.
@@ -348,6 +364,7 @@ Switch the municipality (tap the town name at the top) through **Bambang** (maro
       As Admin A: the line is absent.
 - [ ] "Official hazard services": all six links open the right agency site.
 - [ ] Hotlines bar: 911 and your town's MDRRMO.
+- Comment: Works
 
 ### 6.5 Post Maker (preview console → Post Maker)
 - [ ] "Start from" an announcement, a broadcast and a PAGASA item: text fills in.
@@ -357,6 +374,7 @@ Switch the municipality (tap the town name at the top) through **Bambang** (maro
 - [ ] As Admin A: the issuer is locked to your town.
 - [ ] No AI button. Correct: it appears only after you add an Anthropic key
       ([`../4-app-and-website/post-maker.md`](../4-app-and-website/post-maker.md)). Optional; skip for this test.
+- Comment: Works
 
 ### 6.6 App: Emergency Contacts and town info
 - [ ] Emergency Contacts: new collapsed section **Official hazard services** (6); each opens
