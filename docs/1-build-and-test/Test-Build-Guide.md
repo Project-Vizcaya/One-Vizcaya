@@ -237,8 +237,19 @@ firebase deploy --only functions
 The old console doesn't work with the new rules for urgent alerts, so production must be at
 least `main`. Always build right before deploying: `firebase deploy` uploads whatever is in
 `apps/web/dist`.
+
+Run this in **normal PowerShell** (the one you open from the Start menu), **not** the
+"Firebase CLI" window: that one has an old Node/npm that breaks the install and the build.
 ```bash
-git checkout main && git pull
+git checkout main
+```
+- [ ] **Stop and check** before going on: `git branch --show-current` must print **`main`**.
+      If `git checkout main` printed `error: Your local changes … would be overwritten`, run
+      `git checkout -- .` (it only discards changes to tracked files such as
+      `package-lock.json`; the secret files are untouched), then `git checkout main` again.
+      Building without a successful checkout deploys the **test** branch to production.
+```bash
+git pull
 npm install && npm run build --workspace one-vizcaya-web
 firebase deploy --only hosting
 git checkout claude/test-build-combined
