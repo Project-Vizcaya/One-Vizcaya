@@ -561,7 +561,10 @@ class EmergencyContactsScreen extends StatelessWidget {
     final name = data['name'] ?? 'Emergency';
     final number = data['number'] ?? '';
     final type = data['type'] ?? 'general';
-    final iconColor = _getColorForType(type, lguColor);
+    // Readable on the card in light and dark mode (the town-colour default
+    // was 2.1:1 for Villaverde).
+    final iconColor =
+        ColorUtils.readableAccentOf(context, _getColorForType(type, lguColor));
     // A '#'-suffixed number is a placeholder pending LGU verification (N10):
     // show a clear label instead of a fake number, and dim the call button.
     final isPlaceholder = number.contains('#');
@@ -604,7 +607,9 @@ class EmergencyContactsScreen extends StatelessWidget {
           maxLines: 1,
         ),
         trailing: Tooltip(
-          message: isPlaceholder ? 'Being verified' : 'Call',
+          // Names the contact, so a screen reader announces 'Call BFP Bambang'
+          // rather than an identical 'Call' on every row of the directory.
+          message: isPlaceholder ? '$name — number being verified' : 'Call $name',
           child: Container(
             decoration: BoxDecoration(
               color: (isPlaceholder ? Colors.grey : Colors.green)

@@ -61,6 +61,7 @@ class DevelopersScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final lguColor = oneVizcayaState.activeTheme['appBarColor'] as Color;
+    final accent = ColorUtils.readableAccentOf(context, lguColor);
     final muted =
         Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7);
     return Scaffold(
@@ -78,7 +79,7 @@ class DevelopersScreen extends StatelessWidget {
           Text(
             'Meet the Team',
             style: TextStyle(
-                fontSize: 22, fontWeight: FontWeight.bold, color: lguColor),
+                fontSize: 22, fontWeight: FontWeight.bold, color: accent),
           ),
           const SizedBox(height: 6),
           Text(
@@ -114,8 +115,8 @@ class DevelopersScreen extends StatelessWidget {
                       backgroundColor: lguColor,
                       child: Text(
                         initials(_leadName),
-                        style: const TextStyle(
-                            color: Colors.white,
+                        style: TextStyle(
+                            color: ColorUtils.readableTextOn(lguColor),
                             fontSize: 22,
                             fontWeight: FontWeight.bold),
                       ),
@@ -127,16 +128,16 @@ class DevelopersScreen extends StatelessWidget {
                         children: [
                           Row(
                             children: [
-                              Icon(Icons.star, size: 16, color: lguColor),
+                              Icon(Icons.star, size: 16, color: accent),
                               const SizedBox(width: 4),
                               Expanded(
                                 child: Text(
                                   _leadRole.toUpperCase(),
                                   style: TextStyle(
-                                      fontSize: 11,
+                                      fontSize: 12,
                                       fontWeight: FontWeight.bold,
                                       letterSpacing: 0.6,
-                                      color: lguColor),
+                                      color: accent),
                                 ),
                               ),
                             ],
@@ -188,14 +189,14 @@ class DevelopersScreen extends StatelessWidget {
           Center(
             child: Text(
               'One Vizcaya • ${AppConstants.appVersionDisplay}',
-              style: TextStyle(fontSize: 12, color: Colors.grey.shade500),
+              style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
             ),
           ),
           const SizedBox(height: 4),
           Center(
             child: Text(
               'Made for the People of Nueva Vizcaya',
-              style: TextStyle(fontSize: 12, color: Colors.grey.shade500),
+              style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
             ),
           ),
           const SizedBox(height: 4),
@@ -236,9 +237,9 @@ class _AreaChips extends StatelessWidget {
                 child: Text(
                   a,
                   style: TextStyle(
-                    fontSize: 11.5,
+                    fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: color,
+                    color: ColorUtils.readableAccentOf(context, color),
                   ),
                 ),
               ))
@@ -285,7 +286,7 @@ class _TeamTile extends StatelessWidget {
                 child: Text(
                   initials,
                   style: TextStyle(
-                      color: color,
+                      color: ColorUtils.readableAccentOf(context, color),
                       fontWeight: FontWeight.bold,
                       fontSize: 14),
                 ),

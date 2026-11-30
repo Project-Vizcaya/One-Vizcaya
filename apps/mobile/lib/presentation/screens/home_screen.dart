@@ -21,6 +21,8 @@ import '../widgets/notification_bell.dart';
 import '../widgets/whats_new_dialog.dart';
 import '../widgets/call_first_strip.dart';
 import '../widgets/service_tile.dart';
+import '../../core/theme/app_colors.dart';
+import '../../core/utils/color_utils.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -169,11 +171,11 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Color.lerp(
-        Theme.of(context).scaffoldBackgroundColor,
-        _appBarColor,
-        0.10,
-      )!,
+      // Shared neutral page (colour guide): the town colour is an accent,
+      // not a wash over the whole screen.
+      backgroundColor: Theme.of(context).brightness == Brightness.dark
+          ? Theme.of(context).scaffoldBackgroundColor
+          : AppColors.background,
       body: SafeArea(
         child: Column(
           children: [
@@ -181,7 +183,8 @@ class _HomeScreenState extends State<HomeScreen> {
             if (_isOffline)
               Container(
                 width: double.infinity,
-                color: const Color(0xFFF57F17),
+                // Warning tone; white text on the old #F57F17 was 2.9:1.
+                color: AppColors.warning,
                 padding: const EdgeInsets.symmetric(
                   vertical: 8,
                   horizontal: 16,
@@ -222,7 +225,11 @@ class _HomeScreenState extends State<HomeScreen> {
 
             // ── Queued reports banner ──
             if (_queuedReportCount > 0)
-              GestureDetector(
+              // Announced as a button (it opens the saved-reports sheet).
+              Semantics(
+                button: true,
+                hint: 'Shows your saved reports',
+                child: GestureDetector(
                 onTap: () => _showQueueBottomSheet(context),
                 child: Container(
                   width: double.infinity,
@@ -233,7 +240,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                   child: Row(
                     children: [
-                      const Text('📤', style: TextStyle(fontSize: 14)),
+                      const Icon(Icons.outbox_rounded,
+                          size: 18, color: Color(0xFFE65100)),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
@@ -254,6 +262,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
               ),
+              ),
 
             Expanded(
               child: _selectedNavIndex == 0
@@ -272,6 +281,9 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _buildHomePage(BuildContext context) {
     final municipality = _municipality;
     final appBarColor = _appBarColor;
+    // The town colour as text: itself where it passes 4.5:1, else its
+    // darker companion (Villaverde, Kasibu, Bagabag, Aritao, Diadi, Kayapa…).
+    final accentText = ColorUtils.readableAccentOf(context, appBarColor);
     final secondaryColor = _secondaryColor;
     final welcomeMsg = _welcomeMsg;
     const double iconSize = 52.0;
@@ -360,9 +372,9 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                         ],
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.person,
-                        color: Colors.white,
+                        color: ColorUtils.readableTextOn(appBarColor),
                         size: 20,
                       ),
                     ),
@@ -379,11 +391,10 @@ class _HomeScreenState extends State<HomeScreen> {
               onTap: () => showMunicipalityInfoSheet(context, municipality),
               child: Container(
               decoration: BoxDecoration(
-                color: Color.lerp(
-                  Theme.of(context).cardColor,
-                  appBarColor,
-                  0.03,
-                ),
+                color: Theme.of(context).brightness == Brightness.dark
+                    ? Theme.of(context).cardColor
+                    : (oneVizcayaState.activeTheme['tertiaryColor'] as Color?) ??
+                        AppColors.surface,
                 borderRadius: BorderRadius.circular(20),
                 boxShadow: [
                   BoxShadow(
@@ -418,7 +429,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           style: TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.bold,
-                            color: appBarColor,
+                            color: accentText,
                             letterSpacing: 0.5,
                           ),
                           textAlign: TextAlign.center,
@@ -429,13 +440,13 @@ class _HomeScreenState extends State<HomeScreen> {
                           children: [
                             Icon(Icons.info_outline,
                                 size: 13,
-                                color: appBarColor.withValues(alpha: 0.7)),
+                                color: accentText),
                             const SizedBox(width: 4),
                             Text(
                               'Tap to learn about this municipality',
                               style: TextStyle(
-                                fontSize: 11,
-                                color: appBarColor.withValues(alpha: 0.7),
+                                fontSize: 12,
+                                color: accentText,
                                 fontWeight: FontWeight.w500,
                               ),
                             ),
@@ -610,7 +621,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
-                    color: appBarColor,
+                    color: accentText,
                   ),
                 ),
                 GestureDetector(
@@ -620,7 +631,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     AppStrings.get('seeAll'),
                     style: TextStyle(
                       fontSize: 13,
-                      color: appBarColor.withValues(alpha: 0.7),
+                      color: accentText,
                       fontWeight: FontWeight.w500,
                     ),
                   ),
@@ -645,7 +656,7 @@ class _HomeScreenState extends State<HomeScreen> {
               style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.bold,
-                color: appBarColor,
+                color: accentText,
               ),
             ),
           ),
@@ -706,7 +717,7 @@ class _HomeScreenState extends State<HomeScreen> {
               style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.bold,
-                color: appBarColor,
+                color: accentText,
               ),
             ),
           ),
@@ -795,14 +806,15 @@ class _HomeScreenState extends State<HomeScreen> {
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
-                    color: appBarColor,
+                    color: accentText,
                   ),
                 ),
                 Text(
                   AppStrings.get('liveLabel'),
                   style: TextStyle(
                     fontSize: 13,
-                    color: Colors.green.shade600,
+                    color: ColorUtils.readableAccentOf(
+                        context, AppColors.success),
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -814,11 +826,7 @@ class _HomeScreenState extends State<HomeScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Container(
               decoration: BoxDecoration(
-                color: Color.lerp(
-                  Theme.of(context).cardColor,
-                  appBarColor,
-                  0.03,
-                ),
+                color: Theme.of(context).cardColor,
                 borderRadius: BorderRadius.circular(16),
                 boxShadow: [
                   BoxShadow(
@@ -1010,6 +1018,9 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildBottomNav(Color appBarColor) {
+    // Primary where white text passes on it, else the town's dark shade
+    // (white on Villaverde lime was 2.1:1).
+    final selected = ColorUtils.readableAccent(appBarColor, Brightness.light);
     return Container(
       decoration: BoxDecoration(
         color: Theme.of(context).cardColor,
@@ -1044,22 +1055,25 @@ class _HomeScreenState extends State<HomeScreen> {
                       children: [
                         _BottomNavItem(
                           icon: Icons.home_rounded,
+                          label: AppStrings.get('home'),
                           isSelected: _selectedNavIndex == 0,
                           onTap: () => setState(() => _selectedNavIndex = 0),
-                          selectedColor: appBarColor,
+                          selectedColor: selected,
                         ),
                         _BottomNavItem(
                           icon: Icons.camera_alt_rounded,
+                          label: AppStrings.get('navReport'),
                           isSelected: false,
                           onTap: () =>
                               Navigator.of(context).pushNamed('/report'),
-                          selectedColor: appBarColor,
+                          selectedColor: selected,
                         ),
                         _BottomNavItem(
-                          icon: Icons.grid_view_rounded,
+                          icon: Icons.person_rounded,
+                          label: AppStrings.get('profile'),
                           isSelected: _selectedNavIndex == 2,
                           onTap: () => setState(() => _selectedNavIndex = 2),
-                          selectedColor: appBarColor,
+                          selectedColor: selected,
                         ),
                       ],
                     ),
@@ -1123,7 +1137,7 @@ class _QueueBottomSheet extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 20),
             child: Row(
               children: [
-                const Text('📤', style: TextStyle(fontSize: 18)),
+                const Icon(Icons.outbox_rounded, size: 22),
                 const SizedBox(width: 8),
                 Text(
                   'Queued Reports (${queue.length})',
@@ -1203,7 +1217,7 @@ class _QueueBottomSheet extends StatelessWidget {
                       child: const Text(
                         'Pending',
                         style: TextStyle(
-                          fontSize: 11,
+                          fontSize: 12,
                           fontWeight: FontWeight.w600,
                           color: Color(0xFFE65100),
                         ),
@@ -1241,31 +1255,61 @@ class _QueueBottomSheet extends StatelessWidget {
 
 class _BottomNavItem extends StatelessWidget {
   final IconData icon;
+  final String label;
   final bool isSelected;
   final VoidCallback onTap;
   final Color selectedColor;
 
   const _BottomNavItem({
     required this.icon,
+    required this.label,
     required this.isSelected,
     required this.onTap,
     required this.selectedColor,
   });
 
+  // Labelled navigation: an icon-only bar asks residents to guess what a
+  // glyph means, which is hardest for exactly the people One Vizcaya serves.
+  // Each item shows its name, is announced as a (selected) button, gives
+  // ripple feedback, and keeps at least a 48 dp tap target.
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: isSelected ? selectedColor : Colors.transparent,
+    final fg = isSelected ? Colors.white : Colors.grey.shade400;
+    return Semantics(
+      button: true,
+      selected: isSelected,
+      label: label,
+      excludeSemantics: true,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: onTap,
           borderRadius: BorderRadius.circular(14),
-        ),
-        child: Icon(
-          icon,
-          color: isSelected ? Colors.white : Colors.grey.shade500,
-          size: 24,
+          child: Container(
+            constraints: const BoxConstraints(minWidth: 64, minHeight: 48),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            decoration: BoxDecoration(
+              color: isSelected ? selectedColor : Colors.transparent,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, color: fg, size: 22),
+                const SizedBox(height: 2),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: fg,
+                    fontSize: 12,
+                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );

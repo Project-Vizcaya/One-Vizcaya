@@ -25,6 +25,7 @@ import 'sos_alerts_screen.dart';
 import '../../features/auth/domain/entities/app_user.dart';
 import '../../core/utils/toast_utils.dart';
 import '../../core/utils/color_utils.dart';
+import '../../core/theme/app_colors.dart';
 import '../../core/services/link_metadata_service.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/l10n/app_strings.dart';
@@ -345,17 +346,17 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                 height: 50,
                 child: ElevatedButton.icon(
                   icon: isSearching
-                      ? const SizedBox(
+                      ? SizedBox(
                           width: 18,
                           height: 18,
                           child: CircularProgressIndicator(
-                              strokeWidth: 2, color: Colors.white),
+                              strokeWidth: 2, color: ColorUtils.readableTextOn(_activeLguColor)),
                         )
                       : const Icon(Icons.search),
                   label: const Text('Find User'),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: _activeLguColor,
-                    foregroundColor: Colors.white,
+                    foregroundColor: ColorUtils.readableTextOn(_activeLguColor),
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14)),
                     elevation: 0,
@@ -441,19 +442,19 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
   Widget? _roleDescription(UserRole role) {
     switch (role) {
       case UserRole.citizen:
-        return const Text('Standard app user', style: TextStyle(fontSize: 11));
+        return const Text('Standard app user', style: TextStyle(fontSize: 12));
       case UserRole.barangayAdmin:
         return const Text('Certifies residents & handles reports for their barangay',
-            style: TextStyle(fontSize: 11));
+            style: TextStyle(fontSize: 12));
       case UserRole.municipalAdmin:
         return const Text('Manages reports & announcements for their municipality',
-            style: TextStyle(fontSize: 11));
+            style: TextStyle(fontSize: 12));
       case UserRole.provincialAdmin:
         return const Text('Full access across all municipalities',
-            style: TextStyle(fontSize: 11));
+            style: TextStyle(fontSize: 12));
       case UserRole.superAdmin:
         return const Text('Full access — provincial + municipal view switching',
-            style: TextStyle(fontSize: 11));
+            style: TextStyle(fontSize: 12));
     }
   }
 
@@ -655,7 +656,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                 CheckedPopupMenuItem<String>(
                   value: '__ALL__',
                   checked: _isProvincialView,
-                  child: const Text('🌍 All Municipalities (Province-Wide)'),
+                  child: const Text('All Municipalities (Province-Wide)'),
                 ),
                 const PopupMenuDivider(),
                 ...AppConstants.municipalities.map(
@@ -707,7 +708,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
             return FloatingActionButton.extended(
               onPressed: _showAddAnnouncementSheet,
               backgroundColor: lguColor,
-              foregroundColor: Colors.white,
+              foregroundColor: ColorUtils.readableTextOn(lguColor),
               icon: const Icon(Icons.add),
               label: const Text('Post Announcement'),
             );
@@ -719,7 +720,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
             return FloatingActionButton(
               onPressed: _showAddUserByPhoneSheet,
               backgroundColor: lguColor,
-              foregroundColor: Colors.white,
+              foregroundColor: ColorUtils.readableTextOn(lguColor),
               child: const Icon(Icons.person_add),
             );
           }
@@ -773,8 +774,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                               '${snapshot.error}',
                               textAlign: TextAlign.center,
                               style: TextStyle(
-                                  fontSize: 11,
-                                  color: Colors.grey.shade500),
+                                  fontSize: 12,
+                                  color: Theme.of(context).colorScheme.onSurfaceVariant),
                             ),
                             const SizedBox(height: 8),
                             const Text(
@@ -1141,7 +1142,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
               style: const TextStyle(fontSize: 12),
             ),
             style: TextButton.styleFrom(
-              foregroundColor: lguColor,
+              foregroundColor: ColorUtils.readableAccent(lguColor, Brightness.light),
               padding: const EdgeInsets.symmetric(horizontal: 8),
             ),
           ),
@@ -1168,7 +1169,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(Icons.holiday_village_outlined,
-                        size: 14, color: lguColor),
+                        size: 14, color: ColorUtils.readableAccent(lguColor, Brightness.light)),
                     const SizedBox(width: 3),
                     ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 92),
@@ -1177,11 +1178,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                             fontSize: 12,
-                            color: lguColor,
+                            color: ColorUtils.readableAccent(lguColor, Brightness.light),
                             fontWeight: FontWeight.w600),
                       ),
                     ),
-                    Icon(Icons.arrow_drop_down, size: 16, color: lguColor),
+                    Icon(Icons.arrow_drop_down, size: 16, color: ColorUtils.readableAccent(lguColor, Brightness.light)),
                   ],
                 ),
               );
@@ -1198,7 +1199,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                 padding: const EdgeInsets.symmetric(horizontal: 8),
               ),
               child: const Text('Clear filters',
-                  style: TextStyle(fontSize: 11)),
+                  style: TextStyle(fontSize: 12)),
             ),
           StreamBuilder<List<ProblemReport>>(
             stream: _reportsStream ?? const Stream.empty(),
@@ -1207,7 +1208,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
               if (reports.isEmpty) return const SizedBox.shrink();
               return IconButton(
                 icon: Icon(Icons.picture_as_pdf,
-                    size: 20, color: lguColor),
+                    size: 20, color: ColorUtils.readableAccent(lguColor, Brightness.light)),
                 tooltip: 'Export to PDF',
                 padding: const EdgeInsets.symmetric(horizontal: 4),
                 onPressed: () => _exportReportsToPdf(
@@ -1313,7 +1314,7 @@ class _OfflineBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      color: Colors.orange.shade700,
+      color: AppColors.warning,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
       child: const Row(
         children: [
@@ -1407,7 +1408,7 @@ class _ClickableStatBadge extends StatelessWidget {
             Text(
               label,
               style: const TextStyle(
-                  color: Colors.white70, fontSize: 10),
+                  color: Colors.white70, fontSize: 12),
             ),
           ],
         ),
@@ -1515,6 +1516,7 @@ class _ReportDetailSheet extends StatelessWidget {
             elevation: 0,
             foregroundColor: Colors.white,
             leading: IconButton(
+              tooltip: 'Close',
               icon: const Icon(Icons.close),
               onPressed: () => Navigator.of(ctx).pop(),
             ),
@@ -1583,7 +1585,7 @@ class _ReportDetailSheet extends StatelessWidget {
                 style: TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 18,
-                    color: lguColor),
+                    color: ColorUtils.readableAccentOf(context, lguColor)),
               ),
               const SizedBox(height: 4),
               Text(
@@ -1635,7 +1637,7 @@ class _ReportDetailSheet extends StatelessWidget {
                                   'CURRENT',
                                   style: TextStyle(
                                       color: Colors.white,
-                                      fontSize: 10,
+                                      fontSize: 12,
                                       fontWeight: FontWeight.bold),
                                 ),
                               ),
@@ -1731,7 +1733,7 @@ class _ReportDetailSheet extends StatelessWidget {
               }
             },
             style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.red,
+                backgroundColor: AppColors.emergency,
                 foregroundColor: Colors.white),
             child: const Text('Delete'),
           ),
@@ -1789,7 +1791,7 @@ class _ReportDetailSheet extends StatelessWidget {
                           style: TextStyle(
                               color: priorityColor,
                               fontWeight: FontWeight.bold,
-                              fontSize: 11),
+                              fontSize: 12),
                         ),
                       ],
                     ),
@@ -1805,9 +1807,9 @@ class _ReportDetailSheet extends StatelessWidget {
                     child: Text(
                       _statusLabel(report.status),
                       style: TextStyle(
-                          color: statusColor,
+                          color: ColorUtils.readableAccent(statusColor, Brightness.light),
                           fontWeight: FontWeight.bold,
-                          fontSize: 11),
+                          fontSize: 12),
                     ),
                   ),
                   if (report.escalatedToProvince) ...[
@@ -1833,7 +1835,7 @@ class _ReportDetailSheet extends StatelessWidget {
                             'ESCALATED',
                             style: TextStyle(
                                 color: Color(0xFF4A148C),
-                                fontSize: 10,
+                                fontSize: 12,
                                 fontWeight: FontWeight.bold),
                           ),
                         ],
@@ -1851,6 +1853,7 @@ class _ReportDetailSheet extends StatelessWidget {
                       iconSize: 22,
                     ),
                   IconButton(
+                    tooltip: 'Close',
                     icon: const Icon(Icons.close),
                     onPressed: () => Navigator.pop(context),
                     padding: EdgeInsets.zero,
@@ -1872,7 +1875,7 @@ class _ReportDetailSheet extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 20,
                       fontWeight: FontWeight.bold,
-                      color: lguColor,
+                      color: ColorUtils.readableAccent(lguColor, Brightness.light),
                     ),
                   ),
                   if (isProvincialView) ...[
@@ -2019,7 +2022,7 @@ class _ReportDetailSheet extends StatelessWidget {
                       style: TextStyle(
                           fontWeight: FontWeight.bold,
                           fontSize: 13,
-                          color: lguColor),
+                          color: ColorUtils.readableAccent(lguColor, Brightness.light)),
                     ),
                     const SizedBox(height: 8),
                     GestureDetector(
@@ -2071,7 +2074,7 @@ class _ReportDetailSheet extends StatelessWidget {
                                   SizedBox(width: 4),
                                   Text('Tap to enlarge',
                                       style: TextStyle(
-                                          color: Colors.white, fontSize: 11)),
+                                          color: Colors.white, fontSize: 12)),
                                 ],
                               ),
                             ),
@@ -2112,7 +2115,7 @@ class _ReportDetailSheet extends StatelessWidget {
                             'Captured: ${_formatFullTimestamp(report.photoTimestamp!)}',
                             style: TextStyle(
                                 fontSize: 12,
-                                color: Colors.green.shade700),
+                                color: Colors.green.shade800),
                           ),
                           if (report.photoLatitude != null) ...[
                             const SizedBox(height: 2),
@@ -2121,7 +2124,7 @@ class _ReportDetailSheet extends StatelessWidget {
                               '${report.photoLongitude!.toStringAsFixed(5)}',
                               style: TextStyle(
                                   fontSize: 12,
-                                  color: Colors.green.shade700),
+                                  color: Colors.green.shade800),
                             ),
                           ],
                         ],
@@ -2199,7 +2202,7 @@ class _ReportDetailSheet extends StatelessWidget {
                     'Update Status',
                     style: TextStyle(
                         fontWeight: FontWeight.bold,
-                        color: lguColor,
+                        color: ColorUtils.readableAccent(lguColor, Brightness.light),
                         fontSize: 13),
                   ),
                   const SizedBox(height: 8),
@@ -2250,7 +2253,7 @@ class _ReportDetailSheet extends StatelessWidget {
                       if (report.status == ReportStatus.ongoing)
                         _ActionButton(
                           label: 'Mark Solved',
-                          color: Colors.green,
+                          color: AppColors.success,
                           icon: Icons.check_circle,
                           onTap: () async {
                             if (report.userId == null) return;
@@ -2279,7 +2282,7 @@ class _ReportDetailSheet extends StatelessWidget {
                           label: report.isFlagged
                               ? 'Remove Flag'
                               : 'Flag Suspicious',
-                          color: Colors.red,
+                          color: AppColors.emergency,
                           icon: report.isFlagged
                               ? Icons.flag
                               : Icons.flag_outlined,
@@ -2337,7 +2340,7 @@ class _ReportDetailSheet extends StatelessWidget {
                         label: const Text('Transfer / Route Report'),
                         onPressed: () => _showTransferSheet(context),
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: lguColor,
+                          foregroundColor: ColorUtils.readableAccent(lguColor, Brightness.light),
                           side: BorderSide(
                               color: lguColor.withValues(alpha: 0.6)),
                           padding: const EdgeInsets.symmetric(vertical: 12),
@@ -2352,7 +2355,7 @@ class _ReportDetailSheet extends StatelessWidget {
                       'to Provincial / Region II when it exceeds local capacity.',
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                          fontSize: 11, color: Colors.grey.shade500),
+                          fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
                     ),
                   ],
 
@@ -2384,7 +2387,7 @@ class _ReportDetailSheet extends StatelessWidget {
                       'Sends this report to the Provincial Administrator\'s dashboard.',
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                          fontSize: 11, color: Colors.grey.shade500),
+                          fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
                     ),
                   ],
                 ],
@@ -2407,7 +2410,7 @@ class _ReportDetailSheet extends StatelessWidget {
       case ReportStatus.ongoing:
         return Colors.orange.shade700;
       case ReportStatus.solved:
-        return Colors.green.shade700;
+        return AppColors.success;
       case ReportStatus.archived:
         return Colors.grey.shade600;
       case ReportStatus.closed:
@@ -2495,10 +2498,10 @@ class _CitizenFeedbackSection extends StatelessWidget {
         final rating = (data['rating'] as num?)?.toInt() ?? 0;
         final comment = (data['comment'] as String?)?.trim() ?? '';
         final ratingColor = rating <= 2
-            ? Colors.orange.shade700
+            ? AppColors.warning
             : rating == 3
-                ? Colors.amber.shade800
-                : Colors.green.shade700;
+                ? ColorUtils.readableAccent(Colors.amber.shade800, Brightness.light)
+                : AppColors.success;
 
         return Container(
           padding: const EdgeInsets.all(12),
@@ -2527,13 +2530,13 @@ class _CitizenFeedbackSection extends StatelessWidget {
                       padding: const EdgeInsets.symmetric(
                           horizontal: 6, vertical: 2),
                       decoration: BoxDecoration(
-                        color: Colors.orange.shade700,
+                        color: AppColors.warning,
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: const Text('Low rating',
                           style: TextStyle(
                               color: Colors.white,
-                              fontSize: 9,
+                              fontSize: 11,
                               fontWeight: FontWeight.bold)),
                     ),
                   ],
@@ -2595,14 +2598,14 @@ class _DetailSection extends StatelessWidget {
       children: [
         Row(
           children: [
-            Icon(icon, size: 14, color: lguColor),
+            Icon(icon, size: 14, color: ColorUtils.readableAccent(lguColor, Brightness.light)),
             const SizedBox(width: 6),
             Text(
               label,
               style: TextStyle(
                   fontWeight: FontWeight.bold,
                   fontSize: 12,
-                  color: lguColor),
+                  color: ColorUtils.readableAccent(lguColor, Brightness.light)),
             ),
           ],
         ),
@@ -2666,7 +2669,7 @@ class _ActionButton extends StatelessWidget {
       label: Text(label, style: const TextStyle(fontSize: 13)),
       style: ElevatedButton.styleFrom(
         backgroundColor: color,
-        foregroundColor: Colors.white,
+        foregroundColor: ColorUtils.readableTextOn(color),
         padding:
             const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
         shape: RoundedRectangleBorder(
@@ -2717,7 +2720,7 @@ class _AdminReportCard extends StatelessWidget {
       case ReportStatus.ongoing:
         return Colors.orange.shade700;
       case ReportStatus.solved:
-        return Colors.green.shade700;
+        return AppColors.success;
       case ReportStatus.archived:
         return Colors.grey.shade600;
       case ReportStatus.closed:
@@ -2801,17 +2804,17 @@ class _AdminReportCard extends StatelessWidget {
                   style: TextStyle(
                       color: priorityColor,
                       fontWeight: FontWeight.bold,
-                      fontSize: 11),
+                      fontSize: 12),
                 ),
                 const Spacer(),
                 if (report.isFlagged) ...[
-                  const Icon(Icons.flag, size: 11, color: Colors.red),
+                  Icon(Icons.flag, size: 11, color: ColorUtils.readableAccentOf(context, AppColors.emergency)),
                   const SizedBox(width: 3),
-                  const Text(
+                  Text(
                     'FLAGGED',
                     style: TextStyle(
-                        color: Colors.red,
-                        fontSize: 10,
+                        color: ColorUtils.readableAccentOf(context, AppColors.emergency),
+                        fontSize: 12,
                         fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(width: 8),
@@ -2824,7 +2827,7 @@ class _AdminReportCard extends StatelessWidget {
                     'ESCALATED',
                     style: TextStyle(
                         color: Color(0xFF4A148C),
-                        fontSize: 10,
+                        fontSize: 12,
                         fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(width: 8),
@@ -2841,7 +2844,7 @@ class _AdminReportCard extends StatelessWidget {
                       '${report.duplicateCount} similar',
                       style: TextStyle(
                           color: priorityColor,
-                          fontSize: 10,
+                          fontSize: 12,
                           fontWeight: FontWeight.bold),
                     ),
                   ),
@@ -2863,7 +2866,7 @@ class _AdminReportCard extends StatelessWidget {
                         style: TextStyle(
                           fontWeight: FontWeight.bold,
                           fontSize: 15,
-                          color: lguColor,
+                          color: ColorUtils.readableAccentOf(context, lguColor),
                         ),
                       ),
                     ),
@@ -2878,14 +2881,14 @@ class _AdminReportCard extends StatelessWidget {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(_statusIcon(report.status),
-                              color: statusColor, size: 12),
+                              color: ColorUtils.readableAccentOf(context, statusColor), size: 12),
                           const SizedBox(width: 4),
                           Text(
                             _statusLabel(report.status),
                             style: TextStyle(
-                                color: statusColor,
+                                color: ColorUtils.readableAccentOf(context, statusColor),
                                 fontWeight: FontWeight.bold,
-                                fontSize: 11),
+                                fontSize: 12),
                           ),
                         ],
                       ),
@@ -2903,7 +2906,7 @@ class _AdminReportCard extends StatelessWidget {
                       Text(
                         report.municipality,
                         style: TextStyle(
-                            fontSize: 11,
+                            fontSize: 12,
                             color: Colors.grey.shade600,
                             fontWeight: FontWeight.w600),
                       ),
@@ -2947,7 +2950,7 @@ class _AdminReportCard extends StatelessWidget {
                     Text(
                       _formatTimestamp(report.reportedAt),
                       style: const TextStyle(
-                          fontSize: 11, color: Colors.grey),
+                          fontSize: 12, color: Colors.grey),
                     ),
                     if (report.imageUrl != null &&
                         report.imageUrl!.isNotEmpty) ...[
@@ -2965,7 +2968,7 @@ class _AdminReportCard extends StatelessWidget {
                       child: Text(
                         'Tap card for details',
                         style: TextStyle(
-                            fontSize: 10, color: Colors.grey.shade400),
+                            fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
                       ),
                     ),
                     if (report.status != ReportStatus.acknowledged)
@@ -3016,7 +3019,7 @@ class _AdminReportCard extends StatelessWidget {
                     if (report.status == ReportStatus.ongoing)
                       _SmallStatusButton(
                         label: 'Solved',
-                        color: Colors.green,
+                        color: AppColors.success,
                         onTap: () async {
                           if (report.userId != null) {
                             final note = await askResolutionNote(context);
@@ -3073,10 +3076,10 @@ class _SmallStatusButton extends StatelessWidget {
         onPressed: onTap,
         style: ElevatedButton.styleFrom(
           backgroundColor: color,
-          foregroundColor: Colors.white,
+          foregroundColor: ColorUtils.readableTextOn(color),
           padding: const EdgeInsets.symmetric(horizontal: 10),
           textStyle: const TextStyle(
-              fontSize: 11, fontWeight: FontWeight.bold),
+              fontSize: 12, fontWeight: FontWeight.bold),
           shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(6)),
           elevation: 0,
@@ -3119,7 +3122,7 @@ class _AnnouncementsTab extends StatelessWidget {
           ElevatedButton(
             onPressed: () => Navigator.pop(ctx, true),
             style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.red,
+                backgroundColor: AppColors.emergency,
                 foregroundColor: Colors.white),
             child: const Text('Delete'),
           ),
@@ -3159,7 +3162,7 @@ class _AnnouncementsTab extends StatelessWidget {
                 size: 14,
                 color: isProvincialAdmin
                     ? const Color(0xFF4A148C)
-                    : lguColor,
+                    : ColorUtils.readableAccentOf(context, lguColor),
               ),
               const SizedBox(width: 8),
               Text(
@@ -3170,7 +3173,7 @@ class _AnnouncementsTab extends StatelessWidget {
                   fontSize: 12,
                   color: isProvincialAdmin
                       ? const Color(0xFF4A148C)
-                      : lguColor,
+                      : ColorUtils.readableAccentOf(context, lguColor),
                   fontWeight: FontWeight.w500,
                 ),
               ),
@@ -3225,7 +3228,7 @@ class _AnnouncementsTab extends StatelessWidget {
                       Text('Tap the + button below to post one',
                           style: TextStyle(
                               fontSize: 13,
-                              color: Colors.grey.shade400)),
+                              color: Theme.of(context).colorScheme.onSurfaceVariant)),
                     ],
                   ),
                 );
@@ -3298,7 +3301,7 @@ class _AnnouncementsTab extends StatelessWidget {
                               ? Colors.red
                               : isProvinceWide
                                   ? const Color(0xFF4A148C)
-                                  : lguColor,
+                                  : ColorUtils.readableAccent(lguColor, Brightness.light),
                           size: 22,
                         ),
                       ),
@@ -3335,13 +3338,13 @@ class _AnnouncementsTab extends StatelessWidget {
                                 ),
                                 child: Text(
                                   isProvinceWide
-                                      ? '🌍 Province-Wide'
+                                      ? 'Province-Wide'
                                       : muni,
                                   style: TextStyle(
-                                      fontSize: 10,
+                                      fontSize: 12,
                                       color: isProvinceWide
                                           ? const Color(0xFF4A148C)
-                                          : lguColor,
+                                          : ColorUtils.readableAccent(lguColor, Brightness.light),
                                       fontWeight: FontWeight.w600),
                                 ),
                               ),
@@ -3361,8 +3364,8 @@ class _AnnouncementsTab extends StatelessWidget {
                                   child: const Text(
                                     '⚠ URGENT',
                                     style: TextStyle(
-                                        fontSize: 10,
-                                        color: Colors.red,
+                                        fontSize: 12,
+                                        color: AppColors.emergency,
                                         fontWeight: FontWeight.w700),
                                   ),
                                 ),
@@ -3372,8 +3375,8 @@ class _AnnouncementsTab extends StatelessWidget {
                                 Text(
                                   '${timestamp.month}/${timestamp.day}/${timestamp.year}',
                                   style: TextStyle(
-                                      fontSize: 10,
-                                      color: Colors.grey.shade400),
+                                      fontSize: 12,
+                                      color: Theme.of(context).colorScheme.onSurfaceVariant),
                                 ),
                             ],
                           ),
@@ -3381,8 +3384,8 @@ class _AnnouncementsTab extends StatelessWidget {
                           Text(
                             'By $postedBy',
                             style: TextStyle(
-                                fontSize: 11,
-                                color: Colors.grey.shade500),
+                                fontSize: 12,
+                                color: Theme.of(context).colorScheme.onSurfaceVariant),
                           ),
                         ],
                       ),
@@ -3394,16 +3397,16 @@ class _AnnouncementsTab extends StatelessWidget {
                           }
                         },
                         itemBuilder: (_) => [
-                          const PopupMenuItem(
+                          PopupMenuItem(
                             value: 'delete',
                             child: Row(
                               children: [
-                                Icon(Icons.delete,
+                                const Icon(Icons.delete,
                                     color: Colors.red, size: 18),
-                                SizedBox(width: 8),
+                                const SizedBox(width: 8),
                                 Text('Delete',
                                     style:
-                                        TextStyle(color: Colors.red)),
+                                        TextStyle(color: ColorUtils.readableAccentOf(context, AppColors.emergency))),
                               ],
                             ),
                           ),
@@ -3584,7 +3587,7 @@ class _AddAnnouncementSheetState
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: Icon(Icons.campaign,
-                        color: widget.lguColor, size: 22),
+                        color: ColorUtils.readableAccent(widget.lguColor, Brightness.light), size: 22),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -3595,14 +3598,14 @@ class _AddAnnouncementSheetState
                             style: TextStyle(
                                 fontSize: 18,
                                 fontWeight: FontWeight.bold,
-                                color: widget.lguColor)),
+                                color: ColorUtils.readableAccent(widget.lguColor, Brightness.light))),
                         Text(
                           widget.isProvincialAdmin
                               ? 'Province-wide or per municipality'
                               : 'For ${widget.municipality} residents',
                           style: TextStyle(
                               fontSize: 12,
-                              color: Colors.grey.shade500),
+                              color: Theme.of(context).colorScheme.onSurfaceVariant),
                         ),
                       ],
                     ),
@@ -3648,7 +3651,7 @@ class _AddAnnouncementSheetState
                   decoration: InputDecoration(
                     labelText: 'Target Audience',
                     prefixIcon: Icon(Icons.public,
-                        color: widget.lguColor),
+                        color: ColorUtils.readableAccent(widget.lguColor, Brightness.light)),
                     focusedBorder: OutlineInputBorder(
                       borderSide: BorderSide(
                           color: widget.lguColor, width: 2),
@@ -3662,7 +3665,7 @@ class _AddAnnouncementSheetState
                   items: [
                     const DropdownMenuItem(
                       value: 'All',
-                      child: Text('🌍 All Municipalities (Province-Wide)'),
+                      child: Text('All Municipalities (Province-Wide)'),
                     ),
                     ...AppConstants.municipalities.map((m) =>
                         DropdownMenuItem(
@@ -3686,7 +3689,7 @@ class _AddAnnouncementSheetState
                   child: Row(
                     children: [
                       Icon(Icons.location_city,
-                          size: 18, color: widget.lguColor),
+                          size: 18, color: ColorUtils.readableAccent(widget.lguColor, Brightness.light)),
                       const SizedBox(width: 12),
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -3694,12 +3697,12 @@ class _AddAnnouncementSheetState
                           Text('Target Audience',
                               style: TextStyle(
                                   fontSize: 12,
-                                  color: Colors.grey.shade500)),
+                                  color: Theme.of(context).colorScheme.onSurfaceVariant)),
                           Text(widget.municipality,
                               style: TextStyle(
                                   fontSize: 15,
                                   fontWeight: FontWeight.w600,
-                                  color: widget.lguColor)),
+                                  color: ColorUtils.readableAccent(widget.lguColor, Brightness.light))),
                         ],
                       ),
                       const Spacer(),
@@ -3734,7 +3737,7 @@ class _AddAnnouncementSheetState
                       ? 'Reading link…'
                       : 'Auto-fill title & message from link'),
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: widget.lguColor,
+                    foregroundColor: ColorUtils.readableAccent(widget.lguColor, Brightness.light),
                     side:
                         BorderSide(color: widget.lguColor.withValues(alpha: 0.5)),
                     padding: const EdgeInsets.symmetric(vertical: 12),
@@ -3779,15 +3782,15 @@ class _AddAnnouncementSheetState
                           style: TextStyle(
                               fontWeight: FontWeight.w600,
                               color: _isUrgent
-                                  ? Colors.red
+                                  ? AppColors.emergency
                                   : Colors.black87)),
                     ],
                   ),
                   subtitle: Text(
                       'Shows red border and URGENT badge to citizens',
                       style: TextStyle(
-                          fontSize: 11,
-                          color: Colors.grey.shade500)),
+                          fontSize: 12,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant)),
                   value: _isUrgent,
                   activeColor: Colors.red,
                   onChanged: (v) => setState(() => _isUrgent = v),
@@ -3801,18 +3804,18 @@ class _AddAnnouncementSheetState
                   onPressed:
                       _isPosting ? null : _postAnnouncement,
                   icon: _isPosting
-                      ? const SizedBox(
+                      ? SizedBox(
                           width: 18,
                           height: 18,
                           child: CircularProgressIndicator(
                               strokeWidth: 2,
-                              color: Colors.white))
+                              color: ColorUtils.readableTextOn(widget.lguColor)))
                       : const Icon(Icons.send),
                   label: Text(
                       _isPosting ? 'Posting…' : 'Post Announcement'),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: widget.lguColor,
-                    foregroundColor: Colors.white,
+                    foregroundColor: ColorUtils.readableTextOn(widget.lguColor),
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14)),
                     elevation: 0,
@@ -3861,7 +3864,7 @@ class _AddAnnouncementSheetState
         labelText: label,
         hintText: hint,
         helperText: helperText,
-        prefixIcon: Icon(prefixIcon, color: color),
+        prefixIcon: Icon(prefixIcon, color: ColorUtils.readableAccent(color, Brightness.light)),
         focusedBorder: OutlineInputBorder(
             borderSide: BorderSide(color: color, width: 2),
             borderRadius: BorderRadius.circular(12)),
@@ -3932,9 +3935,9 @@ class _AddAnnouncementSheetState
       decoration: InputDecoration(
         labelText: label,
         hintText: hint,
-        prefixIcon: Icon(prefixIcon, color: color),
+        prefixIcon: Icon(prefixIcon, color: ColorUtils.readableAccent(color, Brightness.light)),
         suffixIcon: IconButton(
-          icon: Icon(Icons.list_alt_rounded, color: color),
+          icon: Icon(Icons.list_alt_rounded, color: ColorUtils.readableAccent(color, Brightness.light)),
           tooltip: 'Browse catalog',
           onPressed: () => _showCatalogPicker(controller, color),
         ),
@@ -4003,15 +4006,16 @@ class _AddAnnouncementSheetState
                   child: Row(
                     children: [
                       Icon(Icons.list_alt_rounded,
-                          color: accentColor, size: 20),
+                          color: ColorUtils.readableAccent(accentColor, Brightness.light), size: 20),
                       const SizedBox(width: 8),
                       Text('Select Source',
                           style: TextStyle(
                               fontSize: 17,
                               fontWeight: FontWeight.bold,
-                              color: accentColor)),
+                              color: ColorUtils.readableAccent(accentColor, Brightness.light))),
                       const Spacer(),
                       IconButton(
+                        tooltip: 'Close',
                         icon: const Icon(Icons.close),
                         onPressed: () => Navigator.pop(ctx),
                         padding: EdgeInsets.zero,
@@ -4070,9 +4074,9 @@ class _AddAnnouncementSheetState
                                     child: Text(
                                       entry['category']!,
                                       style: TextStyle(
-                                        fontSize: 11,
+                                        fontSize: 12,
                                         fontWeight: FontWeight.w700,
-                                        color: accentColor,
+                                        color: ColorUtils.readableAccent(accentColor, Brightness.light),
                                         letterSpacing: 0.5,
                                       ),
                                     ),
@@ -4160,13 +4164,13 @@ class _AnalyticsTab extends StatelessWidget {
               style: TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.bold,
-                color: Colors.grey.shade500,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ),
             const SizedBox(height: 6),
             Text(
               'Analytics will appear once reports are submitted.',
-              style: TextStyle(fontSize: 13, color: Colors.grey.shade400),
+              style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.onSurfaceVariant),
               textAlign: TextAlign.center,
             ),
           ],
@@ -4178,19 +4182,19 @@ class _AnalyticsTab extends StatelessWidget {
       padding: EdgeInsets.fromLTRB(
           16, 16, 16, MediaQuery.of(context).padding.bottom + 32),
       children: [
-        _buildKpiGrid(),
+        _buildKpiGrid(context),
         const SizedBox(height: 20),
-        _buildSatisfactionCard(),
+        _buildSatisfactionCard(context),
         const SizedBox(height: 20),
-        _buildBarangayChart(),
+        _buildBarangayChart(context),
         const SizedBox(height: 20),
-        _buildCategoryPieChart(),
+        _buildCategoryPieChart(context),
       ],
     );
   }
 
   // ── Citizen Satisfaction (from feedback collectionGroup) ───────────────────
-  Widget _buildSatisfactionCard() {
+  Widget _buildSatisfactionCard(BuildContext context) {
     // Restrict to the municipalities visible in this dashboard view so the
     // average reflects the admin's jurisdiction.
     final munis = reports.map((r) => r.municipality).toSet();
@@ -4206,13 +4210,13 @@ class _AnalyticsTab extends StatelessWidget {
           children: [
             Row(
               children: [
-                Icon(Icons.reviews_outlined, size: 16, color: lguColor),
+                Icon(Icons.reviews_outlined, size: 16, color: ColorUtils.readableAccentOf(context, lguColor)),
                 const SizedBox(width: 6),
                 Text('Citizen Satisfaction',
                     style: TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 13,
-                        color: lguColor)),
+                        color: ColorUtils.readableAccentOf(context, lguColor))),
               ],
             ),
             const SizedBox(height: 12),
@@ -4267,7 +4271,7 @@ class _AnalyticsTab extends StatelessWidget {
                         style: TextStyle(
                             fontSize: 32,
                             fontWeight: FontWeight.bold,
-                            color: lguColor)),
+                            color: ColorUtils.readableAccentOf(context, lguColor))),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(
@@ -4289,7 +4293,7 @@ class _AnalyticsTab extends StatelessWidget {
                             style: TextStyle(
                                 fontSize: 12,
                                 color: lowCount > 0
-                                    ? Colors.orange.shade800
+                                    ? ColorUtils.readableAccentOf(context, AppColors.warning)
                                     : Colors.grey.shade600),
                           ),
                         ],
@@ -4307,7 +4311,7 @@ class _AnalyticsTab extends StatelessWidget {
 
   // ── KPI Tiles ──────────────────────────────────────────────────────────────
 
-  Widget _buildKpiGrid() {
+  Widget _buildKpiGrid(BuildContext context) {
     final total = reports.length;
     final resolved = reports.where((r) => r.status == ReportStatus.solved).length;
     final open = reports.where((r) => r.status != ReportStatus.solved).length;
@@ -4339,14 +4343,14 @@ class _AnalyticsTab extends StatelessWidget {
           children: [
             Row(
               children: [
-                Icon(Icons.dashboard_outlined, size: 16, color: lguColor),
+                Icon(Icons.dashboard_outlined, size: 16, color: ColorUtils.readableAccentOf(context, lguColor)),
                 const SizedBox(width: 6),
                 Text(
                   'Key Performance Indicators',
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 13,
-                    color: lguColor,
+                    color: ColorUtils.readableAccentOf(context, lguColor),
                   ),
                 ),
               ],
@@ -4368,7 +4372,7 @@ class _AnalyticsTab extends StatelessWidget {
                     label: 'Resolved',
                     value: '$resolved',
                     icon: Icons.check_circle_outline,
-                    color: Colors.green.shade700,
+                    color: AppColors.success,
                   ),
                 ),
               ],
@@ -4403,7 +4407,7 @@ class _AnalyticsTab extends StatelessWidget {
 
   // ── Bar Chart: Reports per Barangay ────────────────────────────────────────
 
-  Widget _buildBarangayChart() {
+  Widget _buildBarangayChart(BuildContext context) {
     // Aggregate by barangay
     final Map<String, int> counts = {};
     for (final r in reports) {
@@ -4437,14 +4441,14 @@ class _AnalyticsTab extends StatelessWidget {
           children: [
             Row(
               children: [
-                Icon(Icons.location_on_outlined, size: 16, color: lguColor),
+                Icon(Icons.location_on_outlined, size: 16, color: ColorUtils.readableAccentOf(context, lguColor)),
                 const SizedBox(width: 6),
                 Text(
                   'Reports per Barangay (Top ${top.length})',
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 13,
-                    color: lguColor,
+                    color: ColorUtils.readableAccentOf(context, lguColor),
                   ),
                 ),
               ],
@@ -4466,7 +4470,7 @@ class _AnalyticsTab extends StatelessWidget {
                           '$name\n$count report${count == 1 ? '' : 's'}',
                           const TextStyle(
                             color: Colors.white,
-                            fontSize: 11,
+                            fontSize: 12,
                             fontWeight: FontWeight.w600,
                           ),
                         );
@@ -4487,7 +4491,7 @@ class _AnalyticsTab extends StatelessWidget {
                           }
                           return Text(
                             value.toInt().toString(),
-                            style: const TextStyle(fontSize: 10),
+                            style: const TextStyle(fontSize: 12),
                           );
                         },
                       ),
@@ -4511,7 +4515,7 @@ class _AnalyticsTab extends StatelessWidget {
                             child: Text(
                               display,
                               textAlign: TextAlign.center,
-                              style: const TextStyle(fontSize: 9),
+                              style: const TextStyle(fontSize: 11),
                             ),
                           );
                         },
@@ -4567,7 +4571,7 @@ class _AnalyticsTab extends StatelessWidget {
 
   // ── Pie Chart: Reports by Category ─────────────────────────────────────────
 
-  Widget _buildCategoryPieChart() {
+  Widget _buildCategoryPieChart(BuildContext context) {
     final Map<String, int> counts = {};
     for (final r in reports) {
       final key = r.category.displayName;
@@ -4591,7 +4595,7 @@ class _AnalyticsTab extends StatelessWidget {
         radius: 64,
         title: pct >= 7 ? '${pct.toStringAsFixed(0)}%' : '',
         titleStyle: const TextStyle(
-          fontSize: 11,
+          fontSize: 12,
           fontWeight: FontWeight.bold,
           color: Colors.white,
         ),
@@ -4610,14 +4614,14 @@ class _AnalyticsTab extends StatelessWidget {
           children: [
             Row(
               children: [
-                Icon(Icons.pie_chart_outline, size: 16, color: lguColor),
+                Icon(Icons.pie_chart_outline, size: 16, color: ColorUtils.readableAccentOf(context, lguColor)),
                 const SizedBox(width: 6),
                 Text(
                   'Reports by Category',
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
                     fontSize: 13,
-                    color: lguColor,
+                    color: ColorUtils.readableAccentOf(context, lguColor),
                   ),
                 ),
               ],
@@ -4660,7 +4664,7 @@ class _AnalyticsTab extends StatelessWidget {
                     const SizedBox(width: 4),
                     Text(
                       '${entry.key} (${entry.value})',
-                      style: const TextStyle(fontSize: 11),
+                      style: const TextStyle(fontSize: 12),
                     ),
                   ],
                 );
@@ -4702,22 +4706,22 @@ class _KpiTile extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 20, color: color),
+          Icon(icon, size: 20, color: ColorUtils.readableAccentOf(context, color)),
           const SizedBox(height: 8),
           Text(
             value,
             style: TextStyle(
               fontSize: 24,
               fontWeight: FontWeight.bold,
-              color: color,
+              color: ColorUtils.readableAccentOf(context, color),
             ),
           ),
           const SizedBox(height: 2),
           Text(
             label,
             style: TextStyle(
-              fontSize: 11,
-              color: color.withValues(alpha: 0.75),
+              fontSize: 12,
+              color: ColorUtils.readableAccentOf(context, color),
               fontWeight: FontWeight.w500,
             ),
           ),
@@ -4770,19 +4774,19 @@ class _RoleManagementTabState extends State<_RoleManagementTab> {
   Widget? _roleDescription(UserRole role) {
     switch (role) {
       case UserRole.citizen:
-        return const Text('Standard app user', style: TextStyle(fontSize: 11));
+        return const Text('Standard app user', style: TextStyle(fontSize: 12));
       case UserRole.barangayAdmin:
         return const Text('Certifies residents & handles reports for their barangay',
-            style: TextStyle(fontSize: 11));
+            style: TextStyle(fontSize: 12));
       case UserRole.municipalAdmin:
         return const Text('Manages reports & announcements for their municipality',
-            style: TextStyle(fontSize: 11));
+            style: TextStyle(fontSize: 12));
       case UserRole.provincialAdmin:
         return const Text('Full access across all municipalities',
-            style: TextStyle(fontSize: 11));
+            style: TextStyle(fontSize: 12));
       case UserRole.superAdmin:
         return const Text('Full access — provincial + municipal view switching',
-            style: TextStyle(fontSize: 11));
+            style: TextStyle(fontSize: 12));
     }
   }
 
@@ -4888,7 +4892,7 @@ class _RoleManagementTabState extends State<_RoleManagementTab> {
                       const SizedBox(height: 12),
                       Text('No users found',
                           style: TextStyle(
-                              color: Colors.grey.shade500)),
+                              color: Theme.of(context).colorScheme.onSurfaceVariant)),
                     ],
                   ),
                 );
@@ -4961,8 +4965,8 @@ class _RoleManagementTabState extends State<_RoleManagementTab> {
                           if (phone.isNotEmpty)
                             Text(phone,
                                 style: TextStyle(
-                                    fontSize: 11,
-                                    color: Colors.grey.shade400)),
+                                    fontSize: 12,
+                                    color: Theme.of(context).colorScheme.onSurfaceVariant)),
                         ],
                       ),
                       trailing: Column(
@@ -4982,7 +4986,7 @@ class _RoleManagementTabState extends State<_RoleManagementTab> {
                             child: Text(
                               role.displayName,
                               style: TextStyle(
-                                  fontSize: 10,
+                                  fontSize: 12,
                                   color: roleColor,
                                   fontWeight: FontWeight.bold),
                             ),
@@ -5083,7 +5087,7 @@ class _RoleAssignDialogState extends State<_RoleAssignDialog> {
                   color: Colors.grey.shade600)),
           if (widget.phone.isNotEmpty)
             Text(widget.phone,
-                style: TextStyle(fontSize: 12, color: Colors.grey.shade400)),
+                style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)),
         ],
       ),
       content: SizedBox(
@@ -5094,7 +5098,7 @@ class _RoleAssignDialogState extends State<_RoleAssignDialog> {
             children: [
               ...UserRole.values.map((role) => RadioListTile<UserRole>(
                     dense: true,
-                    activeColor: widget.accent,
+                    activeColor: ColorUtils.readableAccentOf(context, widget.accent),
                     title: Text(role.displayName,
                         style: const TextStyle(fontSize: 14)),
                     subtitle: widget.subtitleBuilder(role),
@@ -5158,13 +5162,13 @@ class _RoleAssignDialogState extends State<_RoleAssignDialog> {
         ElevatedButton(
           onPressed: _saving ? null : _save,
           style: ElevatedButton.styleFrom(
-              backgroundColor: widget.accent, foregroundColor: Colors.white),
+              backgroundColor: widget.accent, foregroundColor: ColorUtils.readableTextOn(widget.accent)),
           child: _saving
-              ? const SizedBox(
+              ? SizedBox(
                   width: 16,
                   height: 16,
                   child: CircularProgressIndicator(
-                      strokeWidth: 2, color: Colors.white))
+                      strokeWidth: 2, color: ColorUtils.readableTextOn(widget.accent)))
               : const Text('Save'),
         ),
       ],
@@ -5215,7 +5219,7 @@ class _ReferralPanelState extends State<_ReferralPanel> {
       children: [
         Text('Refer to Office',
             style: TextStyle(
-                fontWeight: FontWeight.bold, color: widget.lguColor, fontSize: 13)),
+                fontWeight: FontWeight.bold, color: ColorUtils.readableAccent(widget.lguColor, Brightness.light), fontSize: 13)),
         const SizedBox(height: 8),
         if (r != null)
           Container(
@@ -5402,7 +5406,7 @@ class _ClosedDispositionPanel extends StatelessWidget {
         children: [
           Text('CLOSED WITHOUT ACTION',
               style: TextStyle(
-                  fontSize: 11,
+                  fontSize: 12,
                   fontWeight: FontWeight.w700,
                   letterSpacing: 0.8,
                   color: Colors.blueGrey.shade700)),
@@ -5421,7 +5425,7 @@ class _ClosedDispositionPanel extends StatelessWidget {
             '${at != null ? '${at.month}/${at.day}/${at.year} · ' : ''}'
             'by admin ${report.dispositionBy != null && report.dispositionBy!.length >= 8 ? report.dispositionBy!.substring(0, 8) : (report.dispositionBy ?? 'unknown')}'
             ' · recorded in the audit log',
-            style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+            style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
           ),
           if (onReopen != null) ...[
             const SizedBox(height: 8),

@@ -40,12 +40,12 @@ class CommunityFeed extends StatelessWidget {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Center(child: CircularProgressIndicator());
         }
-        if (!snapshot.hasData) return _empty();
+        if (!snapshot.hasData) return _empty(context);
         final docs = snapshot.data!.docs
             .where((d) => (d.data() as Map<String, dynamic>)['status'] == 'solved')
             .take(10)
             .toList();
-        if (docs.isEmpty) return _empty();
+        if (docs.isEmpty) return _empty(context);
         return ListView.separated(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
@@ -80,7 +80,7 @@ class CommunityFeed extends StatelessWidget {
                   ? Text(
                       timeago.format(reportedAt),
                       style: const TextStyle(
-                          fontSize: 11, color: Colors.grey),
+                          fontSize: 12, color: Colors.grey),
                     )
                   : null,
             );
@@ -90,7 +90,7 @@ class CommunityFeed extends StatelessWidget {
     );
   }
 
-  Widget _empty() {
+  Widget _empty(BuildContext context) {
     return Padding(
           padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 16),
           child: Column(
@@ -110,7 +110,7 @@ class CommunityFeed extends StatelessWidget {
               Text(
                 'Your reports appear here once they are marked as solved',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 13, color: Colors.grey.shade400),
+                style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.onSurfaceVariant),
               ),
             ],
           ),

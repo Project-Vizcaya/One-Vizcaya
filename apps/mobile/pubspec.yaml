@@ -1,7 +1,7 @@
 name: one_vizcaya
 description: "One Vizcaya is a cross-platform mobile application built with Flutter and Firebase, connecting the citizens of all 15 municipalities of Nueva Vizcaya to their Local Government Units (LGU)."
 publish_to: 'none'
-version: 1.8.0+30
+version: 1.9.0+31
 
 environment:
   sdk: ^3.9.2
@@ -68,6 +68,20 @@ flutter:
     - assets/images/Seal_of_Nueva_Vizcaya.svg.png
     - assets/images/seals/
     - assets/data/flood_control.json
+
+  # Atkinson Hyperlegible Next (SIL OFL 1.1, see assets/fonts/OFL.txt):
+  # designed for low-vision readers; matches the web console.
+  fonts:
+    - family: AtkinsonHyperlegibleNext
+      fonts:
+        - asset: assets/fonts/AtkinsonHyperlegibleNext-400.ttf
+          weight: 400
+        - asset: assets/fonts/AtkinsonHyperlegibleNext-500.ttf
+          weight: 500
+        - asset: assets/fonts/AtkinsonHyperlegibleNext-600.ttf
+          weight: 600
+        - asset: assets/fonts/AtkinsonHyperlegibleNext-700.ttf
+          weight: 700
 
 flutter_launcher_icons:
   android: true
