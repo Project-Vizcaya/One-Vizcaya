@@ -4,7 +4,7 @@
 import { useEffect, useState } from "react";
 import {
   collection, query, where, orderBy, limit, onSnapshot,
-  doc, updateDoc, Timestamp,
+  doc, updateDoc, Timestamp, serverTimestamp,
 } from "firebase/firestore";
 import { db, auth } from "@/lib/firebase";
 import { useAuthStore } from "@/stores/authStore";
@@ -91,12 +91,20 @@ export async function dispatchSos(id: string) {
   });
 }
 
-// Close with a disposition: 'resolved' (real) | 'false_alarm' | 'abuse'.
-// 'abuse' feeds the server-side abuser flag via onSosAlertUpdated.
-export async function resolveSos(id: string, disposition: "resolved" | "false_alarm" | "abuse") {
-  const uid = auth.currentUser?.uid ?? null;
+export type SosClosureReason = "resolved" | "false_alarm" | "abuse";
+
+// Staff close (P0). The status is 'resolved', the terminal value the
+// resident's app already knows ("I'm safe now" writes 'cancelled'); the reason
+// goes in closureReason. disposition / resolvedBy / resolvedAt are kept for
+// the mobile admin app. onSosAlertUpdated then tells the resident's phone,
+// audits the closure and counts 'abuse' toward the misuse flag.
+// firestore.rules require closedBy == you and closedAt == server time.
+export async function closeSos(id: string, reason: SosClosureReason) {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error("Your session has ended. Sign in again.");
   await updateDoc(doc(db, "sos_alerts", id), {
-    status: "resolved", disposition, resolvedBy: uid, resolvedAt: Timestamp.now(),
-    tracking: false, updatedAt: Timestamp.now(),
+    status: "resolved", closureReason: reason, closedBy: uid, closedAt: serverTimestamp(),
+    disposition: reason, resolvedBy: uid, resolvedAt: serverTimestamp(),
+    tracking: false, updatedAt: serverTimestamp(),
   });
 }

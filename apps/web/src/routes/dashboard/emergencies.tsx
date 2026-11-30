@@ -4,14 +4,15 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { APIProvider, Map, AdvancedMarker } from "@vis.gl/react-google-maps";
-import { Siren, Navigation, Phone, Truck, Check, Loader2, ShieldCheck, BadgeCheck, Flag, ChevronDown } from "lucide-react";
+import { Siren, Navigation, Phone, Truck, Check, Loader2, ShieldCheck, BadgeCheck, Flag } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { useSosAlerts, verifySos, dispatchSos, resolveSos } from "@/hooks/useSosAlerts";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { useSosAlerts, verifySos, dispatchSos, closeSos, type SosClosureReason } from "@/hooks/useSosAlerts";
 import { toast } from "@/hooks/useToast";
-import { timeAgo } from "@/lib/utils";
+import { errorMessage } from "@/lib/callableError";
+import { cn, timeAgo } from "@/lib/utils";
 import { MAPS_API_KEY, NV_CENTER, NV_ZOOM } from "@/lib/firebase";
 import type { SosAlert } from "@/types";
 
@@ -83,8 +84,18 @@ function EmergenciesPage() {
   );
 }
 
+// How staff close an SOS (P0). The resident's phone gets the same neutral
+// "closed" notice for a false alarm or misuse; the reason is for the record.
+const CLOSE_REASONS: { value: SosClosureReason; label: string; hint: string }[] = [
+  { value: "resolved", label: "Resolved", hint: "A real emergency that has been handled." },
+  { value: "false_alarm", label: "False alarm", hint: "Sent by mistake, or there was no emergency." },
+  { value: "abuse", label: "Misuse", hint: "Sent on purpose without an emergency. Counts toward a “verify first” flag on this resident’s future SOS." },
+];
+
 function AlertCard({ alert }: { alert: SosAlert }) {
   const [busy, setBusy] = useState(false);
+  const [closeOpen, setCloseOpen] = useState(false);
+  const [reason, setReason] = useState<SosClosureReason | "">("");
   const dispatched = alert.status === "dispatched";
   const hasFix = alert.lat != null && alert.lng != null;
   const mapsUrl = hasFix ? `https://www.google.com/maps/search/?api=1&query=${alert.lat},${alert.lng}` : null;
@@ -94,10 +105,20 @@ function AlertCard({ alert }: { alert: SosAlert }) {
     try {
       await fn();
       toast({ title: okMsg, variant: "success" as never });
-    } catch {
-      toast({ title: "Failed to update", variant: "destructive" });
+      return true;
+    } catch (e) {
+      toast({ title: "Failed to update", description: errorMessage(e), variant: "destructive" });
+      return false;
     } finally {
       setBusy(false);
+    }
+  };
+
+  const confirmClose = async () => {
+    if (!reason) return;
+    const label = CLOSE_REASONS.find((r) => r.value === reason)!.label;
+    if (await run(() => closeSos(alert.id, reason), `Emergency closed: ${label.toLowerCase()}`)) {
+      setCloseOpen(false);
     }
   };
 
@@ -157,26 +178,59 @@ function AlertCard({ alert }: { alert: SosAlert }) {
               {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" /> : <Truck className="h-3.5 w-3.5 mr-1" />} Dispatch
             </Button>
           )}
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button size="sm" variant="outline" className="text-green-700" disabled={busy}>
-                <Check className="h-3.5 w-3.5 mr-1" /> Close <ChevronDown className="h-3 w-3 ml-1" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onClick={() => run(() => resolveSos(alert.id, "resolved"), "Resolved")}>
-                ✓ Resolved (real)
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => run(() => resolveSos(alert.id, "false_alarm"), "Closed — false alarm")}>
-                False alarm
-              </DropdownMenuItem>
-              <DropdownMenuItem className="text-red-600" onClick={() => run(() => resolveSos(alert.id, "abuse"), "Marked as abuse")}>
-                <Flag className="h-3.5 w-3.5 mr-1.5" /> Mark as abuse
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <Button size="sm" variant="outline" className="text-green-700" disabled={busy}
+            onClick={() => { setReason(""); setCloseOpen(true); }}>
+            <Check className="h-3.5 w-3.5 mr-1" /> Close…
+          </Button>
         </div>
       </CardContent>
+
+      <AlertDialog open={closeOpen} onOpenChange={(o) => !busy && setCloseOpen(o)}>
+        <AlertDialogContent className="w-[min(30rem,92vw)] max-w-none">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Close this emergency?</AlertDialogTitle>
+            <AlertDialogDescription>
+              It leaves Live Emergencies, and {alert.name}&rsquo;s phone gets a notice that it was
+              closed, with a reminder to call 911 or press SOS again if they still need help. Your
+              name, the reason and the time go in the Audit Log.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-medium mb-2">How did it end?</legend>
+            {CLOSE_REASONS.map((r) => (
+              <label
+                key={r.value}
+                className={cn(
+                  "flex items-start gap-3 rounded-lg border p-3 cursor-pointer transition-colors",
+                  reason === r.value ? "border-primary bg-primary/5" : "hover:bg-accent",
+                )}
+              >
+                <input
+                  type="radio" name={`sos-close-${alert.id}`} value={r.value}
+                  checked={reason === r.value} onChange={() => setReason(r.value)}
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-[hsl(var(--primary))]"
+                />
+                <span className="min-w-0">
+                  <span className="flex items-center gap-1.5 text-sm font-medium">
+                    {r.value === "abuse" && <Flag aria-hidden="true" className="h-3.5 w-3.5 text-red-600" />}
+                    {r.label}
+                  </span>
+                  <span className="block text-xs text-muted-foreground">{r.hint}</span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={busy}>Keep open</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(e) => { e.preventDefault(); confirmClose(); }}
+              disabled={busy || !reason}
+            >
+              {busy ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}Close emergency
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Card>
   );
 }
