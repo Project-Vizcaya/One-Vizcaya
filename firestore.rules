@@ -20,8 +20,8 @@ rules_version = '2';
 //                                         write (approvingEscalation())
 //  Escalation control (no auto-jump)  →  Municipal admin of the OWNING town only,
 //                                         must stamp escalatedBy
-//  Append-only audit trail            →  audit_logs (create by admins, mutate by
-//                                         super_admin only); Cloud Functions write it
+//  Append-only audit trail            →  audit_logs (no client writes at all;
+//                                         only Cloud Functions write it)
 //  Tenant data isolation              →  municipality/barangay equality checks on
 //                                         reads of reports & verificationRequests
 //  Verified-resident reporting        →  residencyStatus gate on report create;
@@ -255,7 +255,7 @@ service cloud.firestore {
     }
 
     function serverOnlyCollections() {
-      return ['pagasa_products', 'alert_drafts', 'system_health',
+      return ['audit_logs', 'pagasa_products', 'alert_drafts', 'system_health',
               'weather_pagasa', 'weather_pagasa_points',
               'hazard_signals', 'hazard_feed_status', 'ai_usage'];
     }
@@ -504,13 +504,14 @@ service cloud.firestore {
       allow delete: if isProvincialAdmin();
     }
 
-    // ─── Audit logs (written by Cloud Functions; only super_admin can delete) ─
+    // ─── Audit logs (written only by Cloud Functions; never changed) ─────────
     match /audit_logs/{logId} {
       allow read:   if isAdmin();
       // No client writes entries: every audited action is logged server-side.
-      // Letting admins create them meant any admin could forge one.
-      allow create: if false;
-      allow update, delete: if isSuperAdmin();
+      // Letting admins create them meant any admin could forge one. Nobody
+      // edits or deletes an entry from a client, not even a super admin:
+      // audit_logs is in serverOnlyCollections(), so the bypass skips it too.
+      allow create, update, delete: if false;
     }
 
     // ─── Automated alert drafts (PDRRMO §2: a human approves every alert) ─────

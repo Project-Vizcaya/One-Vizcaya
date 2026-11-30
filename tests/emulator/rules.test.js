@@ -580,6 +580,17 @@ test("no admin can forge an audit log entry", async () => {
   await assertSucceeds(getDocs(collection(as("muni"), "audit_logs")));
 });
 
+test("no client can edit or delete an audit log entry, not even a super admin (D7.2)", async () => {
+  await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), "audit_logs/e1"),
+    { action: "report_status_changed", municipality: "Bambang", summary: "Changed report r1", at: Timestamp.now() }));
+  for (const who of ["super", "prov", "muni"]) {
+    await assertFails(updateDoc(doc(as(who), "audit_logs/e1"), { summary: "Nothing happened" }));
+    await assertFails(deleteDoc(doc(as(who), "audit_logs/e1")));
+    await assertFails(setDoc(doc(as(who), `audit_logs/forged_${who}`), { action: "report_deleted", at: serverTimestamp() }));
+  }
+  await assertSucceeds(getDoc(doc(as("super"), "audit_logs/e1")));
+});
+
 // ── privacy and inbox tightening (Nov 2026) ────────────────────────────────
 
 test("a resident cannot read other people's reports, solved or not", async () => {
