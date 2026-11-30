@@ -1,14 +1,14 @@
 // Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
 // One Vizcaya. Use is governed by the LICENSE file at the repository root.
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { format } from "date-fns";
 import { Save, Trash2, User, MapPin, Clock, Tag, AlertCircle, Loader2, FileImage, Camera, Image as ImageIcon, XCircle, RotateCcw } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -19,6 +19,8 @@ import { DuplicatesSection } from "@/components/reports/DuplicatesSection";
 import { useAuthStore } from "@/stores/authStore";
 import { toast } from "@/hooks/useToast";
 import { cn, timeAgo, authorColor, DISPOSITION_OPTIONS, dispositionLabel } from "@/lib/utils";
+import { assignGroups, officeLabel } from "@/lib/offices";
+import { errorMessage } from "@/lib/callableError";
 import type { Report, ReportStatus, HandlingLevel, ReportDisposition } from "@/types";
 
 // Mirrors the mobile HandlingLevel enum — the four administrative tiers a
@@ -79,6 +81,7 @@ export function ReportDetail({ report, open, onClose, allReports = [] }: ReportD
   const [status, setStatus] = useState<ReportStatus | "">(report?.status ?? "");
   const [resolution, setResolution] = useState("");
   const [assigned, setAssigned] = useState<string>(report?.assignedResponder ?? "");
+  const [assignedId, setAssignedId] = useState<string>(report?.assignedResponderId ?? "");
   const [level, setLevel] = useState<HandlingLevel>(report?.handlingLevel ?? "municipal");
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
@@ -95,21 +98,35 @@ export function ReportDetail({ report, open, onClose, allReports = [] }: ReportD
     if (report) {
       setStatus(report.status);
       setAssigned(report.assignedResponder ?? "");
+      setAssignedId(report.assignedResponderId ?? "");
       setLevel(report.handlingLevel ?? "municipal");
     }
     setNote("");
   }, [report]);
 
-  const handleAssign = async (responderName: string) => {
+  // D2: one entry per office, "ABBREV — Name", grouped like Refer to office.
+  const groups = useMemo(
+    () => (report ? assignGroups(responders, report.municipality) : []),
+    [responders, report]);
+  const assignable = groups.filter((g) => !g.hotlines).flatMap((g) => g.items.map((i) => i.responder));
+  // Older assignments stored only the name.
+  const assignedRec = assignable.find((r) => r.id === assignedId)
+    ?? assignable.find((r) => r.name === assigned);
+
+  const handleAssign = async (id: string) => {
     if (!report) return;
-    const prev = assigned;
-    setAssigned(responderName);
+    const r = assignable.find((x) => x.id === id);
+    if (!r) return;
+    const prev = { name: assigned, id: assignedId };
+    setAssigned(r.name);
+    setAssignedId(r.id);
     try {
-      await assignResponder(report.userId, report.id, responderName);
-      toast({ title: `Assigned to ${responderName}`, variant: "success" as never });
-    } catch {
-      setAssigned(prev);
-      toast({ title: "Failed to assign responder", variant: "destructive" });
+      await assignResponder(report.userId, report.id, { id: r.id, name: r.name });
+      toast({ title: `Assigned to ${officeLabel(r)}`, variant: "success" as never });
+    } catch (e) {
+      setAssigned(prev.name);
+      setAssignedId(prev.id);
+      toast({ title: "Failed to assign responder", description: errorMessage(e), variant: "destructive" });
     }
   };
 
@@ -363,28 +380,29 @@ export function ReportDetail({ report, open, onClose, allReports = [] }: ReportD
               {/* Assign responder */}
               <div>
                 <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground mb-2">Assign Responder</p>
-                <Select value={assigned} onValueChange={handleAssign}>
-                  <SelectTrigger className="text-sm">
-                    <SelectValue placeholder="Choose a responder…" />
+                <Select value={assignedRec?.id ?? ""} onValueChange={handleAssign}>
+                  <SelectTrigger className="text-sm" aria-label="Assign responder">
+                    <SelectValue placeholder="Choose the office that responds…" />
                   </SelectTrigger>
                   <SelectContent>
-                    {responders
-                      .filter((r) => {
-                        const m = (r.municipality ?? "").toLowerCase();
-                        return m === report.municipality.toLowerCase() || m === "all" || m === "";
-                      })
-                      .map((r) => (
-                        <SelectItem key={r.id} value={r.name} className="text-sm">
-                          {r.name}{r.type ? ` · ${r.type}` : ""}
-                        </SelectItem>
-                      ))}
+                    {groups.map((g) => (
+                      <SelectGroup key={g.label}>
+                        <SelectLabel className="text-xs text-muted-foreground">{g.label}</SelectLabel>
+                        {g.items.map(({ responder: r, label }) => (
+                          // Hotlines are shown for calling, not for assigning.
+                          <SelectItem key={r.id} value={g.hotlines ? `hotline:${r.id}` : r.id} disabled={g.hotlines} className="text-sm">
+                            {label}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    ))}
                   </SelectContent>
                 </Select>
-                {assigned && (
-                  <p className="mt-1.5 text-xs text-muted-foreground">
-                    Currently assigned: <span className="font-medium text-foreground">{assigned}</span> — saved automatically.
-                  </p>
-                )}
+                <p className="mt-1.5 text-xs text-muted-foreground">
+                  {assigned
+                    ? <>Currently assigned: <span className="font-medium text-foreground">{assignedRec ? officeLabel(assignedRec) : assigned}</span> — saved automatically.</>
+                    : "The office that goes on site. To hand the report to another office, use Refer to Office."}
+                </p>
               </div>
 
               {/* Refer to a named office (P2) */}

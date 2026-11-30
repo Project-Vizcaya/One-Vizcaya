@@ -13,7 +13,10 @@ export type ReportPriority = "critical" | "high" | "medium" | "low";
 // Administrative tier currently handling a report. Mirrors the mobile
 // HandlingLevel enum (Firestore stores these exact string keys).
 export type HandlingLevel = "barangay" | "municipal" | "provincial" | "region_ii";
-export type ResponderType = "mdrrmo" | "police" | "fire" | "hospital" | "health" | "dpwh";
+// The responder's old free-text tag; officeType (lib/offices.ts) is what the
+// console groups and checks by. "disaster" … "general" come from the seed.
+export type ResponderType = "mdrrmo" | "police" | "fire" | "hospital" | "health" | "dpwh"
+  | "disaster" | "medical" | "infrastructure" | "general";
 
 export interface ReportNote {
   text: string;
@@ -60,6 +63,8 @@ export interface Report {
   resolvedAt?: Date;
   notes: ReportNote[];
   assignedResponder?: string;
+  /** responders/{id} of the assigned office; absent on older assignments. */
+  assignedResponderId?: string;
   satisfactionRating?: number;
   imageUrl?: string;
   photoSource?: "camera" | "gallery";
@@ -88,6 +93,7 @@ export interface Responder {
   id: string;
   name: string;
   type: ResponderType;
+  officeType?: ReferralOfficeType;
   municipality: string;
   phone: string;
   email?: string;
