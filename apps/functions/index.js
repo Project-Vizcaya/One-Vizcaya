@@ -5,7 +5,8 @@
 // Run: cd functions && npm install && firebase deploy --only functions
 const { onDocumentCreated, onDocumentUpdated, onDocumentDeleted } = require("firebase-functions/v2/firestore");
 const { onSchedule } = require("firebase-functions/v2/scheduler");
-const { onCall, onRequest, HttpsError } = require("firebase-functions/v2/https");
+const { onRequest, HttpsError } = require("firebase-functions/v2/https");
+const { callable } = require("./lib/callable");
 const admin = require("firebase-admin");
 
 admin.initializeApp();
@@ -547,7 +548,7 @@ async function resolveCallerRole(request) {
 // super admin must go through the nominate → approve workflow (roleRequests +
 // onRoleRequestDecision). This keeps a single accountable approver for every
 // elevation and prevents a provincial admin from unilaterally minting admins.
-exports.setAdminRole = onCall(async (request) => {
+exports.setAdminRole = callable("setAdminRole", async (request) => {
   if (!request.auth) {
     throw new HttpsError("unauthenticated", "Must be authenticated.");
   }
@@ -622,7 +623,7 @@ exports.onRoleRequestDecision = onDocumentUpdated(
 // Promotes every remaining role:'admin' account to 'provincial_admin' (same
 // authority the rules always gave it) in both the Auth claim and the profile.
 // Super-admin only; safe to re-run (idempotent).
-exports.migrateLegacyAdmins = onCall(async (request) => {
+exports.migrateLegacyAdmins = callable("migrateLegacyAdmins", async (request) => {
   if (!request.auth || (await resolveCallerRole(request)) !== "super_admin") {
     throw new HttpsError("permission-denied", "Super admin only.");
   }
@@ -1086,7 +1087,7 @@ exports.onSosAlertUpdated = onDocumentUpdated(
  */
 const { previewUrlAllowed } = require("./links/preview");
 
-exports.fetchLinkPreview = onCall(async (request) => {
+exports.fetchLinkPreview = callable("fetchLinkPreview", async (request) => {
   if (!request.auth) {
     throw new HttpsError("unauthenticated", "Sign in required.");
   }
@@ -1297,7 +1298,7 @@ async function notifyAdminsOfDraft(db, draftId, municipality, title, urgent, { k
 // Approve or reject a pending automated alert. Approval creates the broadcast
 // (which onNewBroadcast then delivers) with approvedBy set; both outcomes are
 // audited. Runs in a transaction so a draft can be decided exactly once.
-exports.decideAlertDraft = onCall(async (request) => {
+exports.decideAlertDraft = callable("decideAlertDraft", async (request) => {
   if (!request.auth) throw new HttpsError("unauthenticated", "Must be signed in.");
   const { draftId, decision, note } = request.data || {};
   if (typeof draftId !== "string" || !["approve", "reject"].includes(decision)) {
@@ -1369,7 +1370,7 @@ exports.decideAlertDraft = onCall(async (request) => {
 // broadcast directly; it becomes a pending draft that decideAlertDraft sends
 // once a DIFFERENT in-scope admin approves it. Routine single-town alerts
 // are still written straight to `broadcasts` by the console.
-exports.proposeAdminAlert = onCall(async (request) => {
+exports.proposeAdminAlert = callable("proposeAdminAlert", async (request) => {
   if (!request.auth) throw new HttpsError("unauthenticated", "Must be signed in.");
   const { title, body, urgent, municipality } = request.data || {};
   const t = typeof title === "string" ? title.trim() : "";
@@ -1599,14 +1600,14 @@ const postAssist = () => new PostAssistService(admin.firestore(), {
     e instanceof AnthropicClient.APIConnectionError,
 });
 
-exports.postAssistStatus = onCall(async (request) => {
+exports.postAssistStatus = callable("postAssistStatus", async (request) => {
   if (!request.auth) throw new HttpsError("unauthenticated", "Must be signed in.");
   const role = await resolveCallerRole(request);
   if (!["municipal_admin", "admin", "provincial_admin", "super_admin"].includes(role)) return { available: false };
   return { available: await postAssist().available() };
 });
 
-exports.draftPostText = onCall({ timeoutSeconds: 120 }, async (request) => {
+exports.draftPostText = callable("draftPostText", { timeoutSeconds: 120 }, async (request) => {
   if (!request.auth) throw new HttpsError("unauthenticated", "Must be signed in.");
   const role = await resolveCallerRole(request);
   try {
@@ -1642,7 +1643,7 @@ exports.pagasaMobileWatch = scheduled("pagasaMobileWatch",
 
 // Barangay-level forecast for the caller's coordinates (inside Nueva Vizcaya
 // only), shared per ~1 km cell for 15 minutes so many users cost one request.
-exports.getPagasaForecast = onCall(async (request) => {
+exports.getPagasaForecast = callable("getPagasaForecast", async (request) => {
   if (!request.auth) throw new HttpsError("unauthenticated", "Must be signed in.");
   const lat = Number(request.data?.lat);
   const lon = Number(request.data?.lon);
@@ -1703,8 +1704,7 @@ exports.pagasaRegionalWatch = scheduled("pagasaRegionalWatch",
 const WEATHER_CACHE_TTL_MS = 10 * 60 * 1000;
 const weatherCache = new Map(); // per-instance; key = rounded "lat,lon"
 
-exports.getWeather = onCall(
-  { secrets: ["OPENWEATHER_API_KEY"] },
+exports.getWeather = callable("getWeather", { secrets: ["OPENWEATHER_API_KEY"] },
   async (request) => {
     // Authenticated users only, so this cannot become an open proxy that
     // spends the Province's OpenWeather quota.
@@ -1772,8 +1772,7 @@ exports.getWeather = onCall(
   }
 );
 
-exports.getWindyForecast = onCall(
-  { secrets: ["WINDY_API_KEY"] },
+exports.getWindyForecast = callable("getWindyForecast", { secrets: ["WINDY_API_KEY"] },
   async (request) => {
     if (!request.auth) {
       throw new HttpsError("unauthenticated", "Must be authenticated.");
@@ -1970,7 +1969,7 @@ exports.onReportDeleted = onDocumentDeleted(
 // a reason is required and the caller is recorded. For a false, duplicate,
 // incomplete or unverifiable report, closing it without action is preferred:
 // that keeps the report on record.
-exports.deleteReportWithReason = onCall(async (request) => {
+exports.deleteReportWithReason = callable("deleteReportWithReason", async (request) => {
   if (!request.auth) throw new HttpsError("unauthenticated", "Must be signed in.");
   const { userId, reportId, reason } = request.data || {};
   if (typeof userId !== "string" || !userId || typeof reportId !== "string" || !reportId) {
@@ -2056,7 +2055,7 @@ exports.deleteOldArchivedReports = scheduled("deleteOldArchivedReports",
 // PNP numbers are verified; BFP numbers marked as UNVERIFIED use a placeholder
 // pattern (09171112222 etc.) from the mobile app and must be confirmed with each
 // Municipal BFP station before use. Call this once from Firebase Console.
-exports.seedResponders = onCall(async (request) => {
+exports.seedResponders = callable("seedResponders", async (request) => {
   if (!request.auth) throw new HttpsError("unauthenticated", "Must be authenticated.");
   const callerRole = await resolveCallerRole(request);
   if (!["admin", "provincial_admin", "super_admin"].includes(callerRole)) {
