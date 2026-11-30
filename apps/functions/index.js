@@ -2093,6 +2093,8 @@ exports.deleteOldArchivedReports = scheduled("deleteOldArchivedReports",
 // PNP numbers are verified; BFP numbers marked as UNVERIFIED use a placeholder
 // pattern (09171112222 etc.) from the mobile app and must be confirmed with each
 // Municipal BFP station before use. Call this once from Firebase Console.
+const responderOffices = require("./lib/offices");
+
 exports.seedResponders = callable("seedResponders", async (request) => {
   if (!request.auth) throw new HttpsError("unauthenticated", "Must be authenticated.");
   const callerRole = await resolveCallerRole(request);
@@ -2206,6 +2208,14 @@ exports.seedResponders = callable("seedResponders", async (request) => {
 
   const allResponders = [...nationalContacts.map(r => ({ ...r, verified: true })), ...localResponders];
 
+  // D2: an entry whose record is gone is NOT re-created when the directory
+  // already has the same office under another record (added by hand, or kept
+  // when duplicates were merged) — re-syncing used to bring duplicates back.
+  const existing = await db.collection("responders").get();
+  const existingIds = new Set(existing.docs.map((d) => d.id));
+  const existingOffices = new Set(existing.docs.map((d) => responderOffices.duplicateKey(d.data())));
+  const skipped = [];
+
   let batch = db.batch();
   let opCount = 0;
   let written = 0;
@@ -2217,9 +2227,15 @@ exports.seedResponders = callable("seedResponders", async (request) => {
       .replace(/[^a-z0-9]+/g, "_")
       .slice(0, 100);
 
+    if (!existingIds.has(id) && existingOffices.has(responderOffices.duplicateKey(responder))) {
+      skipped.push(`${responder.name} (${responder.municipality})`);
+      continue;
+    }
+
     const ref = db.collection("responders").doc(id);
     batch.set(ref, {
       ...responder,
+      officeType: responderOffices.officeTypeOf(responder),
       updatedAt: admin.firestore.FieldValue.serverTimestamp(),
     }, { merge: true });
     opCount++;
@@ -2237,6 +2253,7 @@ exports.seedResponders = callable("seedResponders", async (request) => {
   return {
     message: "Responders seeded successfully.",
     total: written,
+    skipped,
     note: "BFP numbers marked verified:false are placeholder values — confirm with each municipal BFP station.",
   };
 });
