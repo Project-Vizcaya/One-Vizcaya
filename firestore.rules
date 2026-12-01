@@ -257,7 +257,15 @@ service cloud.firestore {
     function serverOnlyCollections() {
       return ['pagasa_products', 'alert_drafts', 'system_health',
               'weather_pagasa', 'weather_pagasa_points',
-              'hazard_signals', 'hazard_feed_status', 'ai_usage'];
+              'hazard_signals', 'hazard_feed_status', 'ai_usage',
+              'deleted_accounts'];
+    }
+
+    // Profile fields only Cloud Functions write (users/account.js, D8): a
+    // test-account mark lets a Super Admin delete the account without
+    // blocking its number, so nobody may set it on their own profile.
+    function serverUserFields() {
+      return ['testAccount', 'deactivated', 'deactivatedAt', 'deactivatedBy'];
     }
 
     // ─── User profiles ──────────────────────────────────────────────────────
@@ -271,10 +279,12 @@ service cloud.firestore {
                         && request.resource.data.get('role', 'citizen') == 'citizen'
                         // Never self-certified: only an LGU approval sets it.
                         && request.resource.data.get('residencyStatus', 'unverified')
-                             in ['unverified', 'gps_verified'])
+                             in ['unverified', 'gps_verified']
+                        && !request.resource.data.keys().hasAny(serverUserFields()))
                     || isSuperAdmin()
                     || (isProvincialAdmin()
-                        && request.resource.data.get('role', 'citizen') == 'citizen');
+                        && request.resource.data.get('role', 'citizen') == 'citizen'
+                        && !request.resource.data.keys().hasAny(serverUserFields()));
       // A user may update their OWN profile but must NOT change their 'role'
       // (privilege guard) nor self-grant a 'certified' residency status — that
       // is only set server-side after an LGU admin approves a residency request.
@@ -293,6 +303,8 @@ service cloud.firestore {
                         // the report rule and skip the residency gate.
                         && (!('residencyStatus' in resource.data)
                             || 'residencyStatus' in request.resource.data)
+                        && !request.resource.data.diff(resource.data).affectedKeys()
+                              .hasAny(serverUserFields())
                         // An admin's town and barangay ARE their jurisdiction
                         // (actorMunicipality / actorBarangay), so an admin may
                         // not move themselves; only a role grant sets them.
@@ -303,11 +315,14 @@ service cloud.firestore {
                                   == resource.data.get('barangay', ''))))
                     || (isProvincialAdmin()
                         && request.resource.data.get('role', 'citizen')
-                           == resource.data.get('role', 'citizen'));
-      // A user may erase their OWN profile (RA 10173 right to erasure). Their
-      // reports are NOT deletable here (see reports rule) — they are archived
-      // and retained as official LGU records on account deletion.
-      allow delete: if isOwner(userId) || isProvincialAdmin();
+                           == resource.data.get('role', 'citizen')
+                        && !request.resource.data.diff(resource.data).affectedKeys()
+                              .hasAny(serverUserFields()));
+      // Accounts are deleted only through the deleteMyAccount / deleteUsers
+      // callables (users/account.js): they archive the reports, disable the
+      // sign-in so the number can't sign up again straight away, and log it.
+      // A client-side delete would skip all of that. (Test finding 6.3, D8.)
+      allow delete: if false;
 
       // Per-user reports sub-collection.
       // Anonymous reporting is NOT allowed: every report must carry the
@@ -364,16 +379,10 @@ service cloud.firestore {
                          && validReferral()
                          && validLifecycle()
                          && !request.resource.data.diff(resource.data).affectedKeys()
-                              .hasAny(serverReportFields())
+                              .hasAny(serverReportFields());
                       // The reporter never edits a filed report (ratings go
-                      // to the feedback subcollection). The ONE owner write is
-                      // account deletion, which archives their reports so the
-                      // LGU keeps the record (app_settings_screen.dart).
-                      || (isOwner(userId)
-                          && request.resource.data.diff(resource.data).affectedKeys()
-                               .hasOnly(['status', 'archived', 'archivedReason', 'archivedAt', 'reporterName'])
-                          && request.resource.data.status == 'archived'
-                          && request.resource.data.archivedReason == 'account_deleted');
+                      // to the feedback subcollection). Account deletion
+                      // archives their reports on the server (deleteMyAccount).
         // Deletion goes ONLY through the deleteReportWithReason callable,
         // which checks the caller, requires a reason and records who did it.
         // (A client delete could not be attributed.)
@@ -611,6 +620,13 @@ service cloud.firestore {
                         && actorMunicipality() == resource.data.municipality
                         && actorBarangay() == resource.data.barangay);
       allow delete: if isProvincialAdmin();
+    }
+
+    // ─── Deleted accounts whose number is blocked (test finding 6.3) ─────────
+    // Written only by users/account.js. A Super Admin reads the list on the
+    // console Users page to lift a block early (unblockDeletedNumber).
+    match /deleted_accounts/{uid} {
+      allow read: if isSuperAdmin();
     }
 
     // ─── Role requests (#8: nominate → super-admin approval) ─────────────────
