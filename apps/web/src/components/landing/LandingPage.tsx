@@ -113,11 +113,6 @@ export function LandingPage() {
                   <a href={PDRRMO_TEL} className="btn-emergency-outline"><PhoneIcon className="h-4 w-4" aria-hidden="true" /> PDRRMO {PDRRMO_HOTLINE}</a>
                 </div>
               </div>
-
-              <p className="mt-6 max-w-xl border-l-4 border-[var(--site-gold)] pl-3 text-[15px] text-[var(--site-ink)]">
-                Endorsed by the Office of the Provincial Administrator, Nueva Vizcaya
-                <span className="block text-[var(--site-muted)]">Ref. No. G-373 · June 11, 2026</span>
-              </p>
             </div>
             <Phone label="One Vizcaya app: the Report a problem screen with category, photo, GPS location and description fields">
               <ReportScreen />
@@ -257,19 +252,9 @@ export function LandingPage() {
               ))}
             </dl>
           </div>
-          <div id="endorsement" className="mt-10 grid gap-6 border-t border-[var(--site-line)] pt-8 md:grid-cols-[20rem_1fr] md:gap-10">
-            <h3 className="text-lg font-bold">Reviewed by the Province</h3>
-            <div className="max-w-2xl space-y-3 text-[17px] leading-relaxed text-[var(--site-muted)]">
-              <p>
-                One Vizcaya was presented to the Technical Review Committee (PA, PDRRMO, PPDO, PITD) on June 10, 2026, and endorsed by the
-                Office of the Provincial Administrator (Endorsement Ref. No. G-373, June 11, 2026). The committee's feedback, including
-                PDRRMO's, shaped how reports move from the municipality to the Province.
-              </p>
-              <Link to="/privacy" className="inline-flex min-h-[44px] items-center gap-1.5 font-bold text-[var(--site-green)] underline-offset-4 hover:underline">
-                Read the full Data Privacy Notice <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </Link>
-            </div>
-          </div>
+          <Link to="/privacy" className="mt-6 inline-flex min-h-[44px] items-center gap-1.5 text-[17px] font-bold text-[var(--site-green)] underline-offset-4 hover:underline">
+            Read the full Data Privacy Notice <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </Link>
         </Section>
 
         {/* ── Download ── */}
