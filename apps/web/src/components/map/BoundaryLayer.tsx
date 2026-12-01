@@ -30,7 +30,7 @@ const asHole = (ring: LatLng[]) =>
 export interface TownFill { fill: string; stroke: string; opacity: number }
 
 export function BoundaryLayer({
-  set, scope, borders = true, fillFor, labelOffsetPx = 0,
+  set, scope, borders = true, fillFor, labelOffset,
 }: {
   set: BoundarySet;
   /** The municipality in scope, or null for the whole province. */
@@ -39,8 +39,8 @@ export function BoundaryLayer({
   borders?: boolean;
   /** Fill each town (the Incident Map's intensity colours). */
   fillFor?: (name: string) => TownFill;
-  /** Push names this many pixels below their point (under the Incident Map's zone bubbles). */
-  labelOffsetPx?: number;
+  /** Push a town's name this many pixels below its point (under the Incident Map's zone bubbles). */
+  labelOffset?: (name: string) => number;
 }) {
   const zoom = useMapZoom();
   const [hover, setHover] = useState<string | null>(null);
@@ -57,14 +57,14 @@ export function BoundaryLayer({
       Number(b.name === scope) - Number(a.name === scope) || size(b) - size(a));
     for (const t of order) {
       const { x, y } = worldPixel(t.label, zoom);
-      const w = townLabel(t.name).length * 7 + 12, h = 18, cy = y + labelOffsetPx;
+      const w = townLabel(t.name).length * 7 + 12, h = 18, cy = y + (labelOffset?.(t.name) ?? 0);
       const box = { x0: x - w / 2, x1: x + w / 2, y0: cy - h / 2, y1: cy + h / 2 };
       if (boxes.some((b) => b.x0 < box.x1 && box.x0 < b.x1 && b.y0 < box.y1 && box.y0 < b.y1)) continue;
       boxes.push(box);
       out.add(t.name);
     }
     return out;
-  }, [set, zoom, scope, labelOffsetPx]);
+  }, [set, zoom, scope, labelOffset]);
 
   // Names fade out between town and street zoom.
   const labelOpacity = zoom === null || zoom <= 11 ? 1 : zoom === 12 ? 0.75 : zoom === 13 ? 0.45 : 0;
@@ -118,7 +118,7 @@ export function BoundaryLayer({
                 opacity: hover === t.name ? 1 : labelOpacity,
                 textShadow: "0 0 2px #fff, 0 0 2px #fff, 0 0 4px #fff",
                 display: "inline-block",
-                transform: labelOffsetPx ? `translateY(${labelOffsetPx}px)` : undefined,
+                transform: labelOffset ? `translateY(${labelOffset(t.name)}px)` : undefined,
               }}
             >
               {townLabel(t.name)}
@@ -152,12 +152,13 @@ export function FitToBorders({ set, scope }: { set: BoundarySet; scope: string |
 export function BorderDataSelect({ value, onChange }: { value: BorderSource; onChange: (s: BorderSource) => void }) {
   return (
     <Select value={value} onValueChange={(v) => onChange(v as BorderSource)}>
-      <SelectTrigger className="h-8 w-44 text-xs" aria-label="Border data">
+      <SelectTrigger className="h-8 w-auto gap-1.5 text-xs" aria-label="Border data">
+        <span className="text-muted-foreground">Border data</span>
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
         {(Object.keys(BORDER_SOURCE_LABEL) as BorderSource[]).map((s) => (
-          <SelectItem key={s} value={s}>Border data: {BORDER_SOURCE_LABEL[s]}</SelectItem>
+          <SelectItem key={s} value={s}>{BORDER_SOURCE_LABEL[s]}</SelectItem>
         ))}
       </SelectContent>
     </Select>

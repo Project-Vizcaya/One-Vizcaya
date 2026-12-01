@@ -67,6 +67,9 @@ function choroplethColor(count: number, max: number): { fill: string; stroke: st
   };
 }
 
+// Zone bubble diameter for a report count.
+const zoneSize = (count: number) => Math.max(28, 22 + count * 3);
+
 // Deterministic jitter so fallback pins don't stack exactly on the municipality centre
 function stableOffset(id: string): { lat: number; lng: number } {
   let h = 0;
@@ -336,7 +339,7 @@ export function MapView({ reports, responders }: MapViewProps) {
               scope={muniFilter === "all" ? null : muniFilter}
               borders={showBorders}
               fillFor={showHeatmap ? (name) => choroplethColor(intensityByMuni[name] ?? 0, maxIntensity) : undefined}
-              labelOffsetPx={showZones ? 24 : 0}
+              labelOffset={showZones ? (name) => zoneSize(countByMuni[name] ?? 0) / 2 + 10 : undefined}
             />
 
             {/* Barangay boundary polygons for the selected town (N9). The chosen
@@ -367,7 +370,7 @@ export function MapView({ reports, responders }: MapViewProps) {
               if (!pos) return null;
               const count     = countByMuni[muni.name] ?? 0;
               const intensity = count / maxCount;
-              const size      = Math.max(28, 22 + count * 3);
+              const size      = zoneSize(count);
               return (
                 <AdvancedMarker key={`zone-${muni.name}`} position={pos} title={`${muni.name}: ${count} reports`}>
                   <div
