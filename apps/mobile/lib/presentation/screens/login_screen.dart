@@ -1,10 +1,11 @@
 // Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
 // One Vizcaya. Use is governed by the LICENSE file at the repository root.
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/l10n/app_strings.dart';
@@ -12,9 +13,9 @@ import '../../core/utils/auth_error_messages.dart';
 import '../../core/utils/phone_number.dart';
 import '../../core/utils/sms_cooldown_manager.dart';
 import '../../core/utils/toast_utils.dart';
+import '../../features/auth/data/repositories/auth_repository.dart';
 import '../../features/auth/presentation/screens/privacy_policy_screen.dart';
 import '../../core/widgets/sms_cooldown_button.dart';
-import '../state/municipality_state.dart';
 import '../widgets/inline_error_banner.dart';
 import '../widgets/otp_code_field.dart';
 
@@ -114,14 +115,34 @@ class _LoginScreenState extends State<LoginScreen>
       await FirebaseAuth.instance.verifyPhoneNumber(
         phoneNumber: phoneNumber,
         forceResendingToken: phoneNumber == _lastPhone ? _resendToken : null,
+        // Android verified the number by itself (instant verification or the
+        // SMS was read automatically). If the code screen is open it closes
+        // itself when the sign-in lands; only navigate from here when this
+        // screen is the one on top.
         verificationCompleted: (PhoneAuthCredential credential) async {
-          await FirebaseAuth.instance.signInWithCredential(credential);
-          final prefs = await SharedPreferences.getInstance();
-          await prefs.setString(
-            'saved_phone_number',
-            _phoneController.text.trim(),
-          );
-          if (mounted) {
+          try {
+            final result = await FirebaseAuth.instance.signInWithCredential(
+              credential,
+            );
+            final prefs = await SharedPreferences.getInstance();
+            await prefs.setString(
+              'saved_phone_number',
+              _phoneController.text.trim(),
+            );
+            if (result.user != null) {
+              unawaited(AuthRepository.recordSignIn(result.user!));
+            }
+          } catch (e) {
+            // Already signed in (e.g. the typed code won the race): fine.
+            if (FirebaseAuth.instance.currentUser == null && mounted) {
+              setState(() {
+                _isLoading = false;
+                _error = authErrorCodeOf(e) ?? 'unknown';
+              });
+            }
+            if (FirebaseAuth.instance.currentUser == null) return;
+          }
+          if (mounted && (ModalRoute.of(context)?.isCurrent ?? false)) {
             navigator.pushNamedAndRemoveUntil('/', (route) => false);
           }
         },
@@ -647,16 +668,57 @@ class _PhoneVerificationScreenState extends State<PhoneVerificationScreen> {
   String? _error; // Firebase error code, shown under the code field
   late String _currentVerificationId;
   int? _resendToken;
+  StreamSubscription<User?>? _authSub;
+  bool _finished = false;
 
   @override
   void initState() {
     super.initState();
     _currentVerificationId = widget.verificationId;
     _resendToken = widget.resendToken;
+    // However the sign-in lands (the typed code, Android's automatic SMS
+    // check on this or the login screen, or a check that finished after a
+    // retry), leave this screen once and never report it as a failure.
+    _authSub = FirebaseAuth.instance.authStateChanges().listen((user) {
+      if (user != null) _finish();
+    });
+  }
+
+  void _finish() {
+    if (_finished || !mounted) return;
+    _finished = true;
+    Navigator.of(context).pushNamedAndRemoveUntil('/', (route) => false);
+  }
+
+  /// Signs in with [credential]. Returns false (and shows why) only when the
+  /// resident is still signed out afterwards.
+  Future<bool> _signIn(PhoneAuthCredential credential) async {
+    try {
+      final result = await FirebaseAuth.instance.signInWithCredential(
+        credential,
+      );
+      // Profile bookkeeping after sign-in; its errors are not sign-in errors.
+      if (result.user != null) {
+        unawaited(AuthRepository.recordSignIn(result.user!));
+      }
+      return true;
+    } catch (e) {
+      // Android's automatic check signed in first, so this code was already
+      // used: the resident is in, which is all that matters.
+      if (FirebaseAuth.instance.currentUser != null) return true;
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _error = authErrorCodeOf(e) ?? 'unknown';
+        });
+      }
+      return false;
+    }
   }
 
   @override
   void dispose() {
+    _authSub?.cancel();
     _codeController.dispose();
     super.dispose();
   }
@@ -671,49 +733,11 @@ class _PhoneVerificationScreenState extends State<PhoneVerificationScreen> {
       _error = null;
     });
 
-    try {
-      final credential = PhoneAuthProvider.credential(
-        verificationId: _currentVerificationId,
-        smsCode: _codeController.text,
-      );
-      final result = await FirebaseAuth.instance.signInWithCredential(
-        credential,
-      );
-      final user = result.user;
-
-      if (user != null) {
-        final ref = FirebaseFirestore.instance
-            .collection('users')
-            .doc(user.uid);
-        final existing = await ref.get();
-        if (!existing.exists) {
-          await ref.set({
-            'uid': user.uid,
-            'phoneNumber': user.phoneNumber ?? '',
-            'name': '',
-            'email': '',
-            'location': '',
-            'municipality': oneVizcayaState.selectedMunicipality.value,
-            'role': 'citizen',
-            'createdAt': FieldValue.serverTimestamp(),
-          });
-        } else if (existing.data()?['phoneNumber'] == null ||
-            (existing.data()?['phoneNumber'] as String).isEmpty) {
-          await ref.update({'phoneNumber': user.phoneNumber ?? ''});
-        }
-      }
-
-      if (mounted) {
-        Navigator.of(context).pushNamedAndRemoveUntil('/', (route) => false);
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-          _error = authErrorCodeOf(e) ?? 'unknown';
-        });
-      }
-    }
+    final credential = PhoneAuthProvider.credential(
+      verificationId: _currentVerificationId,
+      smsCode: _codeController.text,
+    );
+    if (await _signIn(credential)) _finish();
   }
 
   @override
@@ -783,7 +807,9 @@ class _PhoneVerificationScreenState extends State<PhoneVerificationScreen> {
                     await FirebaseAuth.instance.verifyPhoneNumber(
                       phoneNumber: widget.phoneNumber,
                       forceResendingToken: _resendToken,
-                      verificationCompleted: (_) {},
+                      verificationCompleted: (credential) async {
+                        if (await _signIn(credential)) _finish();
+                      },
                       verificationFailed: (e) {
                         if (mounted) setState(() => _error = e.code);
                       },
