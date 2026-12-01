@@ -9,6 +9,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../data/services/admin_service.dart';
 import '../../data/services/profile_service.dart';
 import '../../domain/models/user_profile.dart';
+import '../../features/auth/data/repositories/auth_repository.dart';
 import '../../features/auth/domain/entities/app_user.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/l10n/app_strings.dart';
@@ -870,7 +871,7 @@ class _ProfileManagementScreenState extends State<ProfileManagementScreen> {
                           textColor: Colors.red.shade400,
                           onTap: () async {
                             adminService.clearCache();
-                            await FirebaseAuth.instance.signOut();
+                            await AuthRepository.signOut();
                             if (context.mounted) {
                               Navigator.of(context).pushNamedAndRemoveUntil(
                                 '/login',

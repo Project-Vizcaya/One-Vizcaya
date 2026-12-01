@@ -21,6 +21,10 @@ class AppColors {
   static const line = Color(0xFFE2E7E1);
   static const disabled = Color(0xFFA3AAA4);
 
+  /// Outline of a text field: 3:1 (WCAG 1.4.11) on white and on every dark
+  /// surface, so the box can be seen in both themes.
+  static const fieldBorder = Color(0xFF858D87);
+
   // Dark theme surfaces (as in main.dart's dark theme).
   static const darkBackground = Color(0xFF121316);
   static const darkSurface = Color(0xFF1C1E22);

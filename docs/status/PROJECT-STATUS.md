@@ -1,6 +1,6 @@
 # One Vizcaya: project status (what's done, being built, queued)
 
-**Last updated:** 1 December 2026, 10:30 UTC (6:30 PM Philippine time). Merged so far: Audit Log, SOS + responders, Broadcasts, Users + 6.3, App report flow (all tests pass: 187 functions, 204 rules/emulator, 335 app, web build).
+**Last updated:** 1 December 2026, ~11:00 UTC. In `main` (or its PR): Audit Log, SOS + responders, Broadcasts, Users + 6.3, App report flow (PR #139), App sign-in/setup (PR #140). **All 37 P1–P7 items are now built.** Still being built: Weather + Post Maker, Maps; then Landing, reviews.
 finishes. If it stops being updated, the newest state is whatever is on the branch below.
 
 **Where the work is:** `main`. At the project lead's request (1 Dec), every finished part is merged into
@@ -15,7 +15,7 @@ your answers to the open questions are in [`plan/decisions-round-1.md`](plan/dec
 [`plan/website-bug-hunt-2026-11-30.md`](plan/website-bug-hunt-2026-11-30.md) (residents' names replaced) and the
 app review list to [`plan/mobile-review-P1-P7.md`](plan/mobile-review-P1-P7.md).
 
-Legend: ✅ done · 🔀 built and merged into the branch, independent review still running · 🔨 built, waiting for review/merge · 🔄 being built now · ⏳ queued · ⏸ waiting for a decision ·
+Legend: ✅ done · 🔀 built and merged into `main` (PR #139), independent review still running · 🔨 built, waiting for review/merge · 🔄 being built now · ⏳ queued · ⏸ waiting for a decision ·
 ❌ not started
 
 ---
@@ -66,7 +66,7 @@ page role change must also update the sign-in permission. ⏳
 ## 3. App review items P1–P7
 
 Report-flow items: 🔀 built and MERGED (`fix/mobile-report`; independent review still to run). Sign-in/setup
-items: 🔄 being built on `fix/mobile-signin`.
+items: 🔀 built and merged (`fix/mobile-signin`, PR #140; independent review still to run).
 
 | # | Item | Status |
 |---|---|---|
@@ -78,18 +78,18 @@ items: 🔄 being built on `fix/mobile-signin`.
 | 5 | "Pending" forever | 🔀 merged: "Not sent" with Call / Edit / Delete |
 | 6 | Offline form stays open; spam-like block | 🔀 merged |
 | **P2** | **Sign-in failures** | |
-| 7–13 | Raw errors, resend, code box, +63 numbers, false "failed", setup loop, spinners | 🔄 being built (`fix/mobile-signin`) |
+| 7–13 | Raw errors, resend, code box, +63 numbers, false "failed", setup loop, spinners | 🔀 merged: plain EN/TL/IL errors under the field, 60 s resend countdown with Firebase's resend token, code box with label/autofill/paste, any +63/09 format, no false "failed", no setup loop on weak signal, spinners with text and Cancel |
 | **P3** | **Privacy and trust** | |
-| 14 | Setup saves GPS without saying so | 🔄 `fix/mobile-signin` |
+| 14 | Setup saves GPS without saying so | 🔀 merged: explained on screen and in the consent, with a switch (on by default; DPO to confirm) |
 | 15 | QR holds account ID and GPS | 🔀 merged: report and incident IDs only |
-| 16 | "Help" does nothing | 🔄 `fix/mobile-signin` |
-| 17 | Biometrics just sends an SMS; saved number survives | 🔄 `fix/mobile-signin` |
+| 16 | "Help" does nothing | 🔀 merged: Help sheet with PDRRMO call button |
+| 17 | Biometrics just sends an SMS; saved number survives | 🔀 merged: misleading button removed (Settings → Biometric App Lock is the real one); number cleared on sign-out |
 | 18 | Temp photos kept; Clear Queue doesn't ask | 🔀 merged |
 | **P4** | **Language** | |
-| 19 | Login, setup, privacy English only | 🔄 `fix/mobile-signin` |
+| 19 | Login, setup, privacy English only | 🔀 merged: language switch on login/setup; Tagalog/Ilocano (native-speaker review pending) |
 | 20 | Report flow English only | 🔀 merged (Tagalog and Ilocano; native-speaker review in docs/2-fill-in/translation-review.md) |
 | **P5** | **Readability and accessibility** | |
-| 21, 22 | Login contrast; setup unreadable for light towns/dark mode | 🔄 `fix/mobile-signin` |
+| 21, 22 | Login contrast; setup unreadable for light towns/dark mode | 🔀 merged |
 | 23 | Dark-mode sheets white | 🔀 merged |
 | 24 | Priority tiles overflow | 🔀 merged |
 | 25–27 | Status colours, report card tap targets/stars, screen reader labels | 🔀 merged |
@@ -98,11 +98,11 @@ items: 🔄 being built on `fix/mobile-signin`.
 | 29, 30 | Photo messages; gallery tag | 🔀 merged |
 | 31 | Success message: reference number, blank form | 🔀 merged |
 | 32 | Description 30–75 characters | 🔀 merged: 10–500, counter red only when it matters |
-| 33 | Consent checkbox; greyed-out button | 🔄 `fix/mobile-signin` |
+| 33 | Consent checkbox; greyed-out button | 🔀 merged |
 | **P7** | **Polish** | |
 | 34, 35 | Category first; proxy switch after it | 🔀 merged |
 | 36 | Three date formats | 🔀 merged |
-| 37 | "Send code", helper text, "Not your number? Sign out" | 🔄 `fix/mobile-signin` |
+| 37 | "Send code", helper text, "Not your number? Sign out" | 🔀 merged |
 
 "Committed" means the change is on the part's branch but not yet reviewed, merged or tested on a phone.
 
@@ -136,7 +136,8 @@ re-reporting what's already fixed.
    (`getwindyforecast`, `proposeadminalert`) → Security → "Allow unauthenticated invocations". The functions
    still check sign-in and roles themselves.
 3. Build a new APK and run the next test round (the guide's new steps come with the merge).
-4. Decisions waiting for you: P3 copy changes; SOS app-side behaviour (with your mobile notes); confirming the
+4. Legal/DPO review: the new privacy wording on registration location (PRIVACY.md, in-app policy, setup), and whether the setup location switch should be opt-in.
+5. Decisions waiting for you: P3 copy changes; SOS app-side behaviour (with your mobile notes); confirming the
    24-month SOS-history period and the 5-year audit retention with legal.
 
 ## 6. If this isn't finished when you're back: continue from the backups

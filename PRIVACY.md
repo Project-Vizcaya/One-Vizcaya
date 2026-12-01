@@ -31,7 +31,7 @@ Contact: send a Data Privacy Request in the app (Settings → Location & Privacy
 | Problem Reports (text, photos, GPS) | Civic reporting | Consent |
 | Device FCM Token | Push notifications | Consent |
 | Privacy Consent Timestamp | Legal compliance | Legal obligation |
-| Your location when you register (checked against the province boundary) | Confirm that you are in Nueva Vizcaya | Consent |
+| Your location when you register (checked against the province boundary and saved with your profile; you can skip this on the setup screen) | Confirm that you are in Nueva Vizcaya | Consent |
 | Live location, name and mobile number while Emergency SOS is on | Let responders find and call you | Consent |
 | Proof of residency (photo of a Barangay Certificate of Residency or a government ID), only if you choose this way to verify | Confirm that you live in Nueva Vizcaya | Consent |
 

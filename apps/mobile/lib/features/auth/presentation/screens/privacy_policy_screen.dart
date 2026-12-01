@@ -4,12 +4,17 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/constants/app_constants.dart';
+import '../../../../core/l10n/app_strings.dart';
 import '../../../../core/utils/toast_utils.dart';
 
 /// Full in-app Privacy Policy, written to satisfy Republic Act No. 10173
 /// (Data Privacy Act of 2012). Mirrors the repository PRIVACY.md so the policy
 /// the citizen consents to in-app matches the published document. DPO and NPC
 /// contacts are tappable.
+///
+/// In Tagalog and Ilocano the title, banner, an "In short" summary and the
+/// section headings are translated; the full legal text stays in English and
+/// is marked "Full text (in English)".
 class PrivacyPolicyScreen extends StatelessWidget {
   const PrivacyPolicyScreen({super.key});
 
@@ -28,7 +33,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
-        title: const Text('Privacy Policy'),
+        title: Text(AppStrings.get('privacyPolicy')),
       ),
       body: SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(
@@ -53,16 +58,14 @@ class PrivacyPolicyScreen extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
-                          'Data Privacy Act of 2012 Compliant',
+                        Text(
+                          AppStrings.get('privacyBannerTitle'),
                           style: TextStyle(
                               fontWeight: FontWeight.bold, fontSize: 15),
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          'One Vizcaya processes your personal data in accordance '
-                          'with Republic Act No. 10173 (Data Privacy Act of 2012) '
-                          'and its Implementing Rules and Regulations.',
+                          AppStrings.get('privacyBannerBody'),
                           style: TextStyle(
                               fontSize: 12.5,
                               height: 1.4,
@@ -82,7 +85,35 @@ class PrivacyPolicyScreen extends StatelessWidget {
             _MetaLine('App Version: ${AppConstants.appVersion}'),
             const SizedBox(height: 12),
 
-            const _SectionTitle('1. Introduction'),
+            // ── In short (translated) ──
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: Theme.of(context).cardColor,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: Colors.grey.withValues(alpha: 0.3)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    AppStrings.get('privacySummaryTitle'),
+                    style: const TextStyle(
+                        fontSize: 16, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 8),
+                  _SectionBody(AppStrings.get('privacySummary')),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              AppStrings.get('privacyFullText'),
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ),
+
+            _SectionTitle(AppStrings.get('privacyH1')),
             const _SectionBody(
               'One Vizcaya ("the App") is a civic reporting platform for the '
               'citizens and Local Government Units (LGUs) of Nueva Vizcaya. This '
@@ -91,20 +122,24 @@ class PrivacyPolicyScreen extends StatelessWidget {
               'informed consent to this policy.',
             ),
 
-            const _SectionTitle('2. Data Controller'),
+            _SectionTitle(AppStrings.get('privacyH2')),
             const _SectionBody(
               'The Provincial Government of Nueva Vizcaya is the data controller. '
               'Upon adoption, the LGU is responsible for how your data is '
               'processed under RA 10173.',
             ),
 
-            const _SectionTitle('3. Data We Collect'),
+            _SectionTitle(AppStrings.get('privacyH3')),
             const _SectionBody(
               'Following the principle of data minimization, we collect only:\n'
               '•  Full Name — to personalise your account and route reports\n'
               '•  Mobile Number (via Firebase Authentication) — to verify you\n'
               '•  Municipality & Barangay — to route reports to the correct LGU\n'
               '•  Problem Reports (text, photos, GPS) — your civic reports\n'
+              '•  Your location when you register — checked against the '
+              'province boundary and saved with your profile to confirm that '
+              'you are in Nueva Vizcaya (you can skip this on the setup '
+              'screen)\n'
               '•  Device push token — to send you status notifications\n'
               '•  Consent timestamp — for legal compliance\n\n'
               'We do NOT collect national ID numbers, financial information, or '
@@ -112,7 +147,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
               '(GPS, camera serial) before upload.',
             ),
 
-            const _SectionTitle('4. Verified, Identified Reporting'),
+            _SectionTitle(AppStrings.get('privacyH4')),
             const _SectionBody(
               'Every report is tied to your verified account (name, phone '
               'number, and user ID). Anonymous reporting is not available — this '
@@ -121,7 +156,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
               'LGU staff handling your report, as described below.',
             ),
 
-            const _SectionTitle('5. How We Use Your Data'),
+            _SectionTitle(AppStrings.get('privacyH5')),
             const _SectionBody(
               'Your data is used only to: route civic reports to the appropriate '
               'LGU; send you status notifications; show emergency contacts and '
@@ -129,7 +164,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
               'analytics for LGU planning. Your data is never sold.',
             ),
 
-            const _SectionTitle('6. Data Sharing'),
+            _SectionTitle(AppStrings.get('privacyH6')),
             const _SectionBody(
               'Your data is shared only with: Firebase (Google Cloud) for '
               'authentication and hosting; OpenWeatherMap for weather (no '
@@ -137,7 +172,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
               'within your jurisdiction.',
             ),
 
-            const _SectionTitle('7. Data Retention & Account Deletion'),
+            _SectionTitle(AppStrings.get('privacyH7')),
             const _SectionBody(
               'Active reports are kept until resolved or archived. Reports older '
               'than 12 months are auto-archived. Your profile is kept until you '
@@ -156,7 +191,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
               'MDRRMO or an administrator can lift the block if needed.',
             ),
 
-            const _SectionTitle('8. Your Rights under RA 10173'),
+            _SectionTitle(AppStrings.get('privacyH8')),
             const _SectionBody(
               'You have the right to: Access your data; Correct inaccurate data; '
               'request Erasure or Blocking; Object to processing; Data '
@@ -172,7 +207,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
               'requires.',
             ),
 
-            const _SectionTitle('9. Security'),
+            _SectionTitle(AppStrings.get('privacyH9')),
             const _SectionBody(
               'All data is transmitted over HTTPS/TLS. Firebase Security Rules '
               'restrict access to authenticated users and authorised admins. '
@@ -181,14 +216,14 @@ class PrivacyPolicyScreen extends StatelessWidget {
               'before upload so no hidden location data is stored with the image.',
             ),
 
-            const _SectionTitle('10. Children'),
+            _SectionTitle(AppStrings.get('privacyH10')),
             const _SectionBody(
               'One Vizcaya is not directed to children under 18 and we do not '
               'knowingly collect their data. If you believe a minor has provided '
               'data, contact the DPO for immediate deletion.',
             ),
 
-            const _SectionTitle('11. Legal Basis for Processing'),
+            _SectionTitle(AppStrings.get('privacyH11')),
             const _SectionBody(
               'We process your personal data only when there is a lawful basis '
               'under Sections 12 and 13 of RA 10173, namely:\n'
@@ -200,7 +235,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
               'only with your consent or as otherwise allowed by law.',
             ),
 
-            const _SectionTitle('12. International Data Transfers'),
+            _SectionTitle(AppStrings.get('privacyH12')),
             const _SectionBody(
               'One Vizcaya uses Google Firebase (Firebase Authentication, Cloud '
               'Firestore, Storage, Messaging and App Check). Google may process '
@@ -210,7 +245,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
               'for your data under RA 10173.',
             ),
 
-            const _SectionTitle('13. Changes to This Policy'),
+            _SectionTitle(AppStrings.get('privacyH13')),
             const _SectionBody(
               'We may update this policy to reflect new features or legal '
               'requirements. Material changes will be announced in the app and '
@@ -220,7 +255,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
             ),
 
             const SizedBox(height: 20),
-            const _SectionTitle('Contact'),
+            _SectionTitle(AppStrings.get('privacyContact')),
             const SizedBox(height: 4),
             _ContactCard(
               icon: Icons.account_balance_outlined,
