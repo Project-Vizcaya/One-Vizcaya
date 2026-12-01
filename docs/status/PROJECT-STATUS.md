@@ -1,6 +1,6 @@
 # One Vizcaya: project status (what's done, being built, queued)
 
-**Last updated:** 1 December 2026, 10:30 UTC (6:30 PM Philippine time). Merged so far: Audit Log, SOS + responders, Broadcasts, Users + 6.3, App report flow (all tests pass: 187 functions, 204 rules/emulator, 335 app, web build).
+**Last updated:** 1 December 2026, ~10:45 UTC. In `main` via PR #139 (CI green): Audit Log, SOS + responders, Broadcasts, Users + 6.3, App report flow. Still being built: app sign-in/setup, Weather + Post Maker; then Maps, Landing, reviews.
 finishes. If it stops being updated, the newest state is whatever is on the branch below.
 
 **Where the work is:** `main`. At the project lead's request (1 Dec), every finished part is merged into
@@ -15,7 +15,7 @@ your answers to the open questions are in [`plan/decisions-round-1.md`](plan/dec
 [`plan/website-bug-hunt-2026-11-30.md`](plan/website-bug-hunt-2026-11-30.md) (residents' names replaced) and the
 app review list to [`plan/mobile-review-P1-P7.md`](plan/mobile-review-P1-P7.md).
 
-Legend: ✅ done · 🔀 built and merged into the branch, independent review still running · 🔨 built, waiting for review/merge · 🔄 being built now · ⏳ queued · ⏸ waiting for a decision ·
+Legend: ✅ done · 🔀 built and merged into `main` (PR #139), independent review still running · 🔨 built, waiting for review/merge · 🔄 being built now · ⏳ queued · ⏸ waiting for a decision ·
 ❌ not started
 
 ---
