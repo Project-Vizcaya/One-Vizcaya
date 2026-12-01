@@ -455,6 +455,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
       case UserRole.superAdmin:
         return const Text('Full access — provincial + municipal view switching',
             style: TextStyle(fontSize: 12));
+      case UserRole.auditor:
+        return const Text('Read-only: Audit Log and Analytics in the web console',
+            style: TextStyle(fontSize: 12));
     }
   }
 
@@ -3130,10 +3133,15 @@ class _AnnouncementsTab extends StatelessWidget {
       ),
     );
     if (confirmed == true) {
-      await FirebaseFirestore.instance
-          .collection('announcements')
-          .doc(docId)
-          .delete();
+      final ref =
+          FirebaseFirestore.instance.collection('announcements').doc(docId);
+      // Stamped first so the audit log can name who deleted it (D7.1).
+      final uid = FirebaseAuth.instance.currentUser?.uid;
+      if (uid != null) {
+        await ref.update(
+            {'updatedBy': uid, 'updatedAt': FieldValue.serverTimestamp()});
+      }
+      await ref.delete();
       ToastUtils.showSuccess('Announcement deleted');
     }
   }
@@ -3534,6 +3542,11 @@ class _AddAnnouncementSheetState
         'postedBy': _postedByController.text.trim(),
         'imageUrl': '',
         'timestamp': FieldValue.serverTimestamp(),
+        // Names this admin in the audit log (D7.1).
+        if (FirebaseAuth.instance.currentUser != null) ...{
+          'updatedBy': FirebaseAuth.instance.currentUser!.uid,
+          'updatedAt': FieldValue.serverTimestamp(),
+        },
       });
       if (mounted) {
         Navigator.pop(context);
@@ -4787,6 +4800,9 @@ class _RoleManagementTabState extends State<_RoleManagementTab> {
       case UserRole.superAdmin:
         return const Text('Full access — provincial + municipal view switching',
             style: TextStyle(fontSize: 12));
+      case UserRole.auditor:
+        return const Text('Read-only: Audit Log and Analytics in the web console',
+            style: TextStyle(fontSize: 12));
     }
   }
 
@@ -4802,6 +4818,8 @@ class _RoleManagementTabState extends State<_RoleManagementTab> {
         return const Color(0xFF4A148C);
       case UserRole.superAdmin:
         return const Color(0xFF1B5E20);
+      case UserRole.auditor:
+        return Colors.blueGrey.shade600;
     }
   }
 

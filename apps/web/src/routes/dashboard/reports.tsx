@@ -11,6 +11,8 @@ import { useAuthStore } from "@/stores/authStore";
 
 const searchSchema = z.object({
   filter: z.string().optional(),
+  // An incident ID or report ID to search for and open (links from the Audit Log).
+  q: z.string().optional(),
 });
 
 export const Route = createFileRoute("/dashboard/reports")({
@@ -22,7 +24,7 @@ function ReportsPage() {
   const { getEffectiveMunicipality, user } = useAuthStore();
   const municipality = getEffectiveMunicipality();
   const { reports, loading } = useReports(municipality);
-  const { filter } = Route.useSearch();
+  const { filter, q } = Route.useSearch();
 
   return (
     <div className="p-3 sm:p-5 lg:p-6 space-y-5 max-w-[1600px] mx-auto">
@@ -49,7 +51,7 @@ function ReportsPage() {
 
       <Card>
         <CardContent className="pt-5">
-          <ReportsTable reports={reports} loading={loading} initialFilter={filter ?? "all"} />
+          <ReportsTable reports={reports} loading={loading} initialFilter={filter ?? "all"} initialSearch={q} />
         </CardContent>
       </Card>
     </div>

@@ -67,7 +67,8 @@ class _ProfileManagementScreenState extends State<ProfileManagementScreen> {
 
     debugPrint('═══ YOUR FIREBASE UID: ${user.uid} ═══');
     final role = await adminService.getUserRole(user.uid);
-    final isAdmin = role != UserRole.citizen;
+    // The read-only Auditor uses the web console; in the app it is a resident.
+    final isAdmin = role != UserRole.citizen && role != UserRole.auditor;
 
     UserProfile? profile = await profileService.getProfile(user.uid);
     profile ??= UserProfile(uid: user.uid, phoneNumber: user.phoneNumber ?? '');

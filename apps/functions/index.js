@@ -34,6 +34,14 @@ function scheduled(name, opts, handler) {
   });
 }
 
+// ── Audit log (D7) ───────────────────────────────────────────────────────────
+// Entries are built in ./lib/auditEvents.js and written with writeAudit().
+// Announcements, responders, privacy requests, public settings, console
+// sign-ins and exports: ./lib/auditTriggers.js.
+const { writeAudit, actorInfo } = require("./lib/audit");
+const auditEvents = require("./lib/auditEvents");
+Object.assign(exports, require("./lib/auditTriggers"));
+
 // ── Audit trail: record account deletions ────────────────────────────────────
 // When a citizen deletes their account the app removes their profile but
 // ARCHIVES (retains) their reports as official LGU records (PPDO requirement).
@@ -73,14 +81,7 @@ exports.onResidencyDecision = onDocumentUpdated(
         verifiedBarangay: after.barangay || null,
       }, { merge: true });
     }
-    await db.collection("audit_logs").add({
-      action: after.status === "approved" ? "residency_certified" : "residency_rejected",
-      targetUid: after.uid || null,
-      municipality: after.municipality || null,
-      barangay: after.barangay || null,
-      decidedBy: after.decidedBy || null,
-      at: admin.firestore.FieldValue.serverTimestamp(),
-    });
+    await writeAudit(db, auditEvents.residencyAuditEntry(after, event.params.reqId));
   }
 );
 
@@ -109,11 +110,14 @@ exports.auditEscalationApproval = onDocumentUpdated(
   }
 );
 
-// ── Audit trail: record report dispositions (PDRRMO §8) ──────────────────────
-// A report closed without action (false / duplicate / incomplete /
-// unverifiable) — or re-opened — gets an immutable audit entry. Unlike a
-// Firestore delete, this CAN name the actor: firestore.rules requires
-// dispositionBy to equal the acting admin's own uid.
+// ── Audit trail: report status, disposition and responder changes ────────────
+// Every status change (single or bulk), close without action (false /
+// duplicate / incomplete / unverifiable, PDRRMO §8), re-open and responder
+// assignment gets an immutable audit entry (D7.1). The actor is the
+// rule-checked stamp on the write (see ./lib/auditEvents.js): dispositionBy
+// and reopenedBy, or updatedBy/updatedAt from the console and the app.
+// (Kept under its original name, so the deployed function is updated in
+// place rather than replaced.)
 const DISPOSITION_LABELS = {
   false_report: "false report",
   duplicate: "duplicate",
@@ -126,25 +130,10 @@ exports.auditReportDisposition = onDocumentUpdated(
   async (event) => {
     const before = event.data.before.data();
     const after = event.data.after.data();
-    if (!before || !after) return;
-    const was = before.disposition || null;
-    const now = after.disposition || null;
-    if (was === now && before.dispositionReason === after.dispositionReason) return;
-
-    await admin.firestore().collection("audit_logs").add({
-      action: now ? "report_disposed" : "report_reopened",
-      reportId: event.params.reportId,
-      reportOwnerUid: event.params.userId,
-      municipality: after.municipality || null,
-      category: after.category || null,
-      disposition: now,
-      previousDisposition: was,
-      reason: now ? after.dispositionReason || null : null,
-      duplicateOf: now === "duplicate" ? after.duplicateOf || null : null,
-      // Both are rule-enforced to be the acting admin's own uid.
-      decidedBy: now ? after.dispositionBy || null : after.reopenedBy || null,
-      at: admin.firestore.FieldValue.serverTimestamp(),
-    });
+    const db = admin.firestore();
+    for (const e of auditEvents.reportAuditEntries(before, after, event.params)) {
+      await writeAudit(db, e);
+    }
   }
 );
 
@@ -156,27 +145,8 @@ exports.auditReportDisposition = onDocumentUpdated(
 exports.auditReportReferral = onDocumentUpdated(
   "users/{userId}/reports/{reportId}",
   async (event) => {
-    const before = event.data.before.data();
-    const after = event.data.after.data();
-    if (!before || !after || !after.referral) return;
-    if (JSON.stringify(before.referral || null) === JSON.stringify(after.referral)) return;
-    const r = after.referral;
-    await admin.firestore().collection("audit_logs").add({
-      action: before.referral ? "report_rereferred" : "report_referred",
-      reportId: event.params.reportId,
-      reportOwnerUid: event.params.userId,
-      municipality: after.municipality || null,
-      category: after.category || null,
-      officeType: r.officeType || null,
-      officeName: r.officeName || null,
-      contact: r.contact || null,
-      note: r.note || null,
-      previousOffice: before.referral
-        ? `${before.referral.officeType || ""} ${before.referral.officeName || ""}`.trim()
-        : null,
-      referredBy: r.by || null,
-      at: admin.firestore.FieldValue.serverTimestamp(),
-    });
+    const e = auditEvents.referralAuditEntry(event.data.before.data(), event.data.after.data(), event.params);
+    if (e) await writeAudit(admin.firestore(), e);
   }
 );
 
@@ -429,12 +399,17 @@ exports.onReportCreated = onDocumentCreated(
     // incidentStatusUpdate only writes `hub` once the IDs match, so a `hub`
     // present while they don't can only have come from a client.
     const ids = idsForReport(snap.ref.path, data);
+    // A report filed for a resident (onBehalfOf) is audited (D7.1), in the
+    // same transaction as the first ID stamp, so a retry does not repeat it.
+    const proxy = auditEvents.proxyFilingEntry({ ...data, incidentId: ids.incidentId }, event.params);
+    const proxyActor = proxy ? await actorInfo(admin.firestore(), proxy.actorUid) : null;
     const exists = await admin.firestore().runTransaction(async (tx) => {
       const cur = await tx.get(snap.ref);
       if (!cur.exists) return false; // deleted meanwhile: nothing to stamp or forward
       const c = cur.data();
       if (c.incidentUuid !== ids.incidentUuid || c.incidentId !== ids.incidentId) {
         tx.update(snap.ref, { ...ids, hub: admin.firestore.FieldValue.delete() });
+        if (proxy) await writeAudit(admin.firestore(), { ...proxy, actor: proxyActor }, { tx });
       }
       return true;
     });
@@ -510,6 +485,11 @@ const VALID_ROLES = [
   "municipal_admin",
   "provincial_admin",
   "super_admin",
+  // Read-only Auditor / Oversight (PPDO, PDRRMO, Provincial Administrator's
+  // Office): views and exports the audit log and views Analytics. Granted
+  // only by a super admin (here, or by approving a nomination); no rule or
+  // function gives it any write.
+  "auditor",
 ];
 
 // Apply a role to a user everywhere it must live: the Auth custom claim (drives
@@ -2182,6 +2162,8 @@ exports.seedResponders = callable("seedResponders", async (request) => {
     const ref = db.collection("responders").doc(id);
     batch.set(ref, {
       ...responder,
+      // Names the caller in the audit log (auditResponderChange).
+      updatedBy: request.auth.uid,
       updatedAt: admin.firestore.FieldValue.serverTimestamp(),
     }, { merge: true });
     opCount++;

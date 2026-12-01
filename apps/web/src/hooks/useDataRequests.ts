@@ -56,7 +56,9 @@ export function useDataRequests() {
       async (snap) => {
         const mine = ++latest;
         const rows: DataRequest[] = snap.docs.map((d) => {
-          const x = d.data();
+          // "estimate": a just-saved handledAt shows as "just now" instead of
+          // "Unknown" until the server confirms its time.
+          const x = d.data({ serverTimestamps: "estimate" });
           return {
             id: d.id,
             path: d.ref.path,

@@ -4,7 +4,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { APIProvider, Map, AdvancedMarker, useMap } from "@vis.gl/react-google-maps";
-import { formatDistanceToNowStrict } from "date-fns";
 import { doc, setDoc } from "firebase/firestore";
 import {
   Activity, CloudLightning, Waves, Mountain, Siren, Wind, FileText, ExternalLink, Phone, Info, Construction,
@@ -23,7 +22,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "@/hooks/useToast";
-import { cn } from "@/lib/utils";
+import { cn, timeAgo } from "@/lib/utils";
+import { actorStamp } from "@/lib/actorStamp";
 
 export const Route = createFileRoute("/dashboard/hazards")({ component: HazardWatchPage });
 
@@ -56,7 +56,7 @@ function Pan({ to }: { to: { lat: number; lng: number } | null }) {
   return null;
 }
 
-const ago = (d: Date | null) => (d ? `${formatDistanceToNowStrict(d)} ago` : "");
+const ago = (d: Date | null) => (d ? timeAgo(d) : "");
 
 function HazardWatchPage() {
   const { getEffectiveMunicipality, user } = useAuthStore();
@@ -83,7 +83,7 @@ function HazardWatchPage() {
   const setResidentList = async (on: boolean) => {
     setSavingSwitch(true);
     try {
-      await setDoc(doc(db, "public_settings/transparency"), { floodControlPublic: on }, { merge: true });
+      await setDoc(doc(db, "public_settings/transparency"), { floodControlPublic: on, ...actorStamp() }, { merge: true });
       toast({ title: on ? "Residents can now see the flood-control list" : "Flood-control list hidden from residents" });
     } catch {
       toast({ title: "Could not change the setting", variant: "destructive" });

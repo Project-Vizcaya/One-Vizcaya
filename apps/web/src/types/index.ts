@@ -140,15 +140,6 @@ export interface Broadcast {
   timestamp: Date;
 }
 
-export interface AuditLog {
-  id: string;
-  action: string;
-  details: Record<string, unknown>;
-  userId: string;
-  timestamp: Date;
-  ipAddress?: string;
-}
-
 export interface AuthUser {
   uid: string;
   phoneNumber: string | null;

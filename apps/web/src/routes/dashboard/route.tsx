@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
 // One Vizcaya. Use is governed by the LICENSE file at the repository root.
 
-import { createFileRoute, Outlet } from "@tanstack/react-router";
-import { AppLayout } from "@/components/layout/AppLayout";
+import { createFileRoute, Navigate, Outlet, useRouterState } from "@tanstack/react-router";
+import { AppLayout, AUDITOR_PAGES } from "@/components/layout/AppLayout";
 import { useAuthStore } from "@/stores/authStore";
 import { useAuth } from "@/hooks/useAuth";
 
@@ -13,6 +13,7 @@ export const Route = createFileRoute("/dashboard")({
 function DashboardLayout() {
   useAuth(); // auth listener (not global, so public pages skip Firebase)
   const { user, isLoading } = useAuthStore();
+  const path = useRouterState({ select: (s) => s.location.pathname });
 
   if (isLoading) {
     return (
@@ -28,6 +29,11 @@ function DashboardLayout() {
   if (!user) {
     window.location.replace("/login");
     return null;
+  }
+
+  // The read-only Auditor has the Audit Log and Analytics only.
+  if (user.role === "auditor" && !AUDITOR_PAGES.includes(path.replace(/\/$/, ""))) {
+    return <Navigate to="/dashboard/audit" replace />;
   }
 
   return (

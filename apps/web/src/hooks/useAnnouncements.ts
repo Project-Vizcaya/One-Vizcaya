@@ -15,6 +15,7 @@ import {
   Timestamp,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
+import { actorStamp } from "@/lib/actorStamp";
 import type { Announcement, Broadcast } from "@/types";
 import { toDelivery } from "@/lib/delivery";
 
@@ -65,15 +66,19 @@ export async function postAnnouncement(
     // recognises urgency posted from the web (which used `urgent`).
     isUrgent: data.isUrgent ?? data.urgent,
     timestamp: Timestamp.now(),
+    ...actorStamp(),
   });
 }
 
+// Stamped first, so the audit log can name who deleted it (a delete itself
+// carries no author).
 export async function deleteAnnouncement(id: string) {
+  await updateDoc(doc(db, "announcements", id), actorStamp());
   await deleteDoc(doc(db, "announcements", id));
 }
 
 export async function updateAnnouncement(id: string, data: Partial<Omit<Announcement, "id">>) {
-  await updateDoc(doc(db, "announcements", id), data as Record<string, unknown>);
+  await updateDoc(doc(db, "announcements", id), { ...(data as Record<string, unknown>), ...actorStamp() });
 }
 
 export async function sendBroadcast(data: Omit<Broadcast, "id" | "timestamp">) {

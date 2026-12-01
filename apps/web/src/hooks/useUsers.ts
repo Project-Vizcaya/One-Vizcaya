@@ -11,12 +11,9 @@ import {
   doc,
   updateDoc,
   getDocs,
-  Timestamp,
-  deleteDoc,
-  writeBatch,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
-import type { AdminUser, AuditLog } from "@/types";
+import type { AdminUser } from "@/types";
 import type { AdminRole } from "@/lib/firebase";
 
 export function useUsers() {
@@ -52,45 +49,4 @@ export async function saveUserRole(
   // a demoted/re-scoped account never keeps a stale barangay grant.
   update.barangay = role === "barangay_admin" ? (barangay ?? "") : null;
   await updateDoc(doc(db, "users", uid), update);
-}
-
-export function useAuditLog() {
-  const [logs, setLogs] = useState<AuditLog[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    const q = query(collection(db, "audit_logs"), orderBy("timestamp", "desc"), limit(50));
-    const unsub = onSnapshot(q, (snap) => {
-      setLogs(
-        snap.docs.map((d) => {
-          const data = d.data();
-          return {
-            id: d.id,
-            action: data.action ?? "",
-            details: data.details ?? {},
-            userId: data.userId ?? "",
-            timestamp: data.timestamp instanceof Timestamp ? data.timestamp.toDate() : new Date(),
-            ipAddress: data.ipAddress,
-          } as AuditLog;
-        })
-      );
-      setLoading(false);
-    });
-    return unsub;
-  }, []);
-
-  return { logs, loading };
-}
-
-// Super-admin only (enforced by Firestore rules: audit_logs delete requires
-// isSuperAdmin). Deletes a single audit entry.
-export async function deleteAuditLog(id: string) {
-  await deleteDoc(doc(db, "audit_logs", id));
-}
-
-// Super-admin only. Clears the currently-loaded audit entries in one batch.
-export async function clearAuditLogs(ids: string[]) {
-  const batch = writeBatch(db);
-  for (const id of ids) batch.delete(doc(db, "audit_logs", id));
-  await batch.commit();
 }

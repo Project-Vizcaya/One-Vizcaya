@@ -6,7 +6,11 @@
 // document that still says role:'admin' is read as provincialAdmin (the same
 // authority the security rules always gave it) until the one-time
 // migrateLegacyAdmins function promotes it for good.
-enum UserRole { citizen, barangayAdmin, municipalAdmin, provincialAdmin, superAdmin }
+//
+// `auditor` (Auditor / Oversight) is a read-only role for the web console's
+// Audit Log and Analytics. It is not an admin in the app: an auditor sees the
+// resident view (isAnyAdmin is false).
+enum UserRole { citizen, barangayAdmin, municipalAdmin, provincialAdmin, superAdmin, auditor }
 
 extension UserRoleX on UserRole {
   String get displayName {
@@ -21,6 +25,8 @@ extension UserRoleX on UserRole {
         return 'Provincial Admin';
       case UserRole.superAdmin:
         return 'Super Admin';
+      case UserRole.auditor:
+        return 'Auditor / Oversight';
     }
   }
 
@@ -36,6 +42,8 @@ extension UserRoleX on UserRole {
         return 'barangay_admin';
       case UserRole.citizen:
         return 'citizen';
+      case UserRole.auditor:
+        return 'auditor';
     }
   }
 }
@@ -75,6 +83,8 @@ class AppUser {
         return UserRole.municipalAdmin;
       case 'barangay_admin':
         return UserRole.barangayAdmin;
+      case 'auditor':
+        return UserRole.auditor;
       case 'admin':
         // Legacy role — treated as provincial admin (rules agree).
         return UserRole.provincialAdmin;

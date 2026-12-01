@@ -64,7 +64,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
       if (uid == null) return;
       final role = (await FirebaseFirestore.instance.collection('users').doc(uid).get())
               .data()?['role'] as String? ?? 'citizen';
-      if (mounted) setState(() => _isAdmin = role != 'citizen' && role.isNotEmpty);
+      if (mounted) setState(() => _isAdmin = role != 'citizen' && role != 'auditor' && role.isNotEmpty);
     } catch (_) {/* offline: keep it hidden */}
   }
 
