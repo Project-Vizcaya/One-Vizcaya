@@ -4,6 +4,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../../features/auth/domain/entities/app_user.dart';
+import '../../core/utils/callable.dart';
 import '../../core/utils/toast_utils.dart';
 
 class RoleService {
@@ -14,7 +15,10 @@ class RoleService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
   /// Assigns [role] to [targetUid] following the #8 governance workflow:
-  ///  - a super_admin writes the role directly;
+  ///  - a super_admin sets it through the setAdminRole function, which updates
+  ///    the sign-in role claim (checked first by the security rules) together
+  ///    with the profile, and audits it. A direct profile write left the claim
+  ///    as it was, so a demoted admin kept their powers (round 2);
   ///  - any lower admin instead files a NOMINATION (a roleRequests doc) that a
   ///    super_admin approves, after which the server applies it. Direct role
   ///    writes by non-super admins are rejected by the security rules, so this
@@ -47,17 +51,14 @@ class RoleService {
 
     try {
       if (isSuper) {
-        final data = <String, dynamic>{
+        // setAdminRole clears the barangay unless the role is barangay admin,
+        // so a re-scoped account never keeps an old grant.
+        await callFunction('setAdminRole', {
+          'uid': targetUid,
           'role': role.firestoreValue,
-          // Always write barangay (null unless barangay admin) so a re-scoped
-          // account never keeps an old grant.
-          'barangay': scopedBrgy,
-        };
-        if (scopedMuni != null) data['municipality'] = scopedMuni;
-        await _firestore
-            .collection('users')
-            .doc(targetUid)
-            .set(data, SetOptions(merge: true));
+          'municipality': ?scopedMuni,
+          'barangay': ?scopedBrgy,
+        });
         ToastUtils.showSuccess('Role updated to ${role.displayName}');
       } else {
         await _firestore.collection('roleRequests').add({

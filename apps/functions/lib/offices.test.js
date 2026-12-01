@@ -5,7 +5,7 @@
 
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { officeTypeOf, isHotline, tierOf, duplicateKey, seedId, keepOrder } = require("./offices");
+const { officeTypeOf, isHotline, tierOf, duplicateKey, seedId, keepOrder, carriedPhone } = require("./offices");
 
 const r = (name, type, municipality, phone = "0917") => ({ name, type, municipality, phone });
 
@@ -99,4 +99,19 @@ test("keep order: verified, then the seeded record, then a confirmed number, the
   assert.equal(first(rec("a", { phone: "0917 #" }), rec("b", {})), "b");
   assert.equal(first(rec("a", { name: "BFP Bambang" }), rec("b", { name: "BFP Bambang Fire Station" })), "b");
   assert.equal(first(rec("b", {}), rec("a", {})), "a");
+});
+
+test("a merge carries over only a verified hotline's number, as the kept record's second number", () => {
+  const ops = { ...r("NDRRMC Operations Center", "disaster", "All", "02-8911-5061"), verified: true };
+  const hotline = { ...r("NDRRMC Hotline", "disaster", "All", "09178990098"), verified: true };
+  assert.equal(carriedPhone(ops, hotline), "09178990098");
+  // Already there (the directory sync now sets it), or another second number: nothing.
+  assert.equal(carriedPhone({ ...ops, altPhone: "09178990098" }, hotline), null);
+  assert.equal(carriedPhone({ ...ops, altPhone: "0917000" }, hotline), null);
+  assert.equal(carriedPhone({ ...ops, phone: "09178990098" }, hotline), null);
+  // Not verified, unconfirmed, or not a hotline (an old import's number may be wrong).
+  assert.equal(carriedPhone(ops, { ...hotline, verified: false }), null);
+  assert.equal(carriedPhone(ops, { ...hotline, phone: "09178990098 #" }), null);
+  assert.equal(carriedPhone({ ...r("MDRRMO Bambang", "disaster", "Bambang", "09560193138"), verified: true },
+    { ...r("MDRRMO Bambang", "mdrrmo", "Bambang", "09065630944"), verified: true }), null);
 });

@@ -7,6 +7,7 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const {
   needsSecondApprover, canPropose, decisionError, escalationNote, escalationError, eligibleApprovers, draftLabel,
+  escalationWaitMs, ESCALATE_AFTER_MS,
 } = require("./approval");
 
 const NOW = 1_000_000;
@@ -107,18 +108,50 @@ test("escalation note: trimmed, at least 5 characters, at most 500", () => {
 test("only the requester can ask the province, with a note, while it waits for a town admin", () => {
   const note = "No other Bambang admin reachable; typhoon signal 3";
   const as = (uid, n = note) => ({ uid, note: n, nowMs: NOW });
-  assert.equal(escalationError(muniDraft(), as("a")), null);
-  assert.equal(escalationError(muniDraft(), as("b")).code, "permission-denied", "someone else");
-  assert.equal(escalationError(muniDraft(), as("a", "")).code, "invalid-argument", "note is required");
-  assert.equal(escalationError(muniDraft({ escalatedToProvince: true }), as("a")).code, "failed-precondition");
-  assert.equal(escalationError(muniDraft({ status: "rejected" }), as("a")).code, "failed-precondition");
-  assert.equal(escalationError(muniDraft({ expiresAt: ts(NOW - 1) }), as("a")).code, "failed-precondition");
+  // Waited the 5 minutes for a town admin.
+  const waited = (x = {}) => muniDraft({ createdAt: ts(NOW - ESCALATE_AFTER_MS), ...x });
+  assert.equal(escalationError(waited(), as("a")), null);
+  assert.equal(escalationError(waited(), as("b")).code, "permission-denied", "someone else");
+  assert.equal(escalationError(waited(), as("a", "")).code, "invalid-argument", "note is required");
+  assert.equal(escalationError(waited({ escalatedToProvince: true }), as("a")).code, "failed-precondition");
+  assert.equal(escalationError(waited({ status: "rejected" }), as("a")).code, "failed-precondition");
+  assert.equal(escalationError(waited({ expiresAt: ts(NOW - 1) }), as("a")).code, "failed-precondition");
   // Nothing to escalate: province-wide, a provincial requester, or an automated draft.
   assert.equal(escalationError(draft({ requestedBy: "a", requestedByRole: "provincial_admin", municipality: null }), as("a")).code,
     "failed-precondition");
   assert.equal(escalationError(draft({ requestedBy: "a", requestedByRole: "super_admin" }), as("a")).code,
     "failed-precondition");
   assert.equal(escalationError(draft(), as("a")).code, "permission-denied");
+});
+
+test("the province can be asked after 5 minutes, or at once if it can't wait, with the reason", () => {
+  assert.equal(ESCALATE_AFTER_MS, 5 * 60 * 1000);
+  const note = "Dam release in 20 minutes; Purok 3 must evacuate";
+  const created = (ms) => muniDraft({ createdAt: ts(ms) });
+  const as = (x = {}) => ({ uid: "a", note, nowMs: NOW, ...x });
+
+  // Waiting for a town admin: 4:59 is too early, 5:00 is not.
+  const early = escalationError(created(NOW - ESCALATE_AFTER_MS + 1000), as());
+  assert.equal(early.code, "failed-precondition");
+  assert.deepEqual(early.details, { reason: "too_early", waitMs: 1000 });
+  assert.match(early.message, /5 minutes/);
+  assert.match(early.message, /can't wait/);
+  assert.equal(escalationError(created(NOW - ESCALATE_AFTER_MS), as()), null);
+
+  // "Can't wait": at once, but still with the reason in the note.
+  assert.equal(escalationError(created(NOW), as({ cantWait: true })), null);
+  const noReason = escalationError(created(NOW), as({ cantWait: true, note: " " }));
+  assert.equal(noReason.code, "invalid-argument");
+  assert.match(noReason.message, /why it can't wait/);
+  // Only a real true counts.
+  assert.equal(escalationError(created(NOW), as({ cantWait: "yes" })).code, "failed-precondition");
+
+  // A draft not saved yet (asked from the start) has the whole wait ahead.
+  assert.equal(escalationWaitMs(muniDraft(), NOW), ESCALATE_AFTER_MS);
+  assert.equal(escalationWaitMs(created(NOW - 60_000), NOW), ESCALATE_AFTER_MS - 60_000);
+  assert.equal(escalationWaitMs(created(NOW - 3_600_000), NOW), 0);
+  assert.equal(escalationError(muniDraft(), as()).details.reason, "too_early");
+  assert.equal(escalationError(muniDraft(), as({ cantWait: true })), null);
 });
 
 test("eligible approvers follow the same rule", () => {

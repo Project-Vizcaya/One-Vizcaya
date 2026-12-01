@@ -56,8 +56,9 @@ service cloud.firestore {
     //   municipal_admin    → read/update reports; manage announcements & responders;
     //                        approve Municipal→Provincial escalations & residents
     //   barangay_admin     → certify residents of their barangay (lowest tier)
-    //   auditor            → read-only oversight: audit log + Analytics data,
-    //                        province-wide; no writes (isAuditor())
+    //   auditor            → read-only oversight: audit log, province-wide;
+    //                        Analytics only as summaries from the server
+    //                        (getAnalyticsSummary); no writes (isAuditor())
     //   citizen            → own data only
 
     function isSuperAdmin() {
@@ -87,7 +88,9 @@ service cloud.firestore {
     // Read-only Auditor / Oversight (PPDO, PDRRMO, the Provincial
     // Administrator's Office). It is in none of the admin role lists above, so
     // no rule grants it a write; it gets reads one rule at a time: the audit
-    // log, and the reports and SLA targets behind Analytics, province-wide.
+    // log and the SLA targets, province-wide. It reads no report document:
+    // Analytics comes from getAnalyticsSummary, without personal data
+    // (project lead, round 2).
     function isAuditor() {
       return isAuth() && role() == 'auditor';
     }
@@ -465,7 +468,6 @@ service cloud.firestore {
     // reporter's phone and GPS. The feed now shows only the user's own.)
     match /{path=**}/reports/{reportId} {
       allow read:   if isProvincialAdmin()
-                    || isAuditor()
                     || municipalScoped(resource.data)
                     || barangayScoped(resource.data);
       // NOTE: this collection-group match ALSO matches users/{uid}/reports/{id},

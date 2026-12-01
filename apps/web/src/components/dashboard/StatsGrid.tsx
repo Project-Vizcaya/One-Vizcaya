@@ -56,14 +56,27 @@ function StatCard({ id, label, value, icon, sub, onClick }: StatCardProps) {
   );
 }
 
+/** The six figures: computed from `reports`, or given (the Auditor's summary). */
+export interface ReportStats {
+  total: number;
+  criticalOpen: number;
+  ongoing: number;
+  resolved: number;
+  unassigned: number;
+  overdue: number;
+}
+
 interface StatsGridProps {
-  reports: Report[];
+  reports?: Report[];
+  stats?: ReportStats;
   onFilterChange?: (filter: string) => void;
 }
 
-export function StatsGrid({ reports, onFilterChange }: StatsGridProps) {
+const NO_REPORTS: Report[] = [];
+
+export function StatsGrid({ reports = NO_REPORTS, stats: given, onFilterChange }: StatsGridProps) {
   const sla = useSla();
-  const stats = useMemo(() => {
+  const computed = useMemo(() => {
     const open = reports.filter(isOpenReport);
     return {
       total: reports.length,
@@ -74,6 +87,7 @@ export function StatsGrid({ reports, onFilterChange }: StatsGridProps) {
       overdue: open.filter((r) => isOverdue(r.reportedAt, r.status, slaHoursFor(sla, r.priority))).length,
     };
   }, [reports, sla]);
+  const stats = given ?? computed;
 
   const cards = [
     { id: "total",      label: "Total Reports",   value: stats.total,       icon: <ClipboardList className="h-4 w-4 sm:h-5 sm:w-5" aria-hidden />, sub: "All reports",           filter: "all" },

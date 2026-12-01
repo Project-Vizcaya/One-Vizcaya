@@ -656,7 +656,7 @@ test("no client can edit or delete an audit log entry, not even a super admin (D
   await assertSucceeds(getDoc(doc(as("super"), "audit_logs/e1")));
 });
 
-test("the read-only Auditor reads the audit log and Analytics data province-wide, and writes nothing", async () => {
+test("the read-only Auditor reads the audit log and SLA targets province-wide, no report, and writes nothing", async () => {
   const { orderBy, limit, collectionGroup } = require("firebase/firestore");
   await env.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore();
@@ -673,13 +673,16 @@ test("the read-only Auditor reads the audit log and Analytics data province-wide
       { uid: "citizen", status: "pending", municipality: "Bambang", barangay: "Poblacion" });
   });
   const a = as("aud");
-  // Reads: the whole audit log, any town's reports (Analytics), the SLA targets.
+  // Reads: the whole audit log and the SLA targets.
   const log = await assertSucceeds(getDocs(query(collection(a, "audit_logs"), orderBy("at", "desc"), limit(50))));
   assert.equal(log.size, 2);
-  await assertSucceeds(getDocs(query(collectionGroup(a, "reports"), where("municipality", "==", "Bambang"))));
-  await assertSucceeds(getDocs(query(collectionGroup(a, "reports"), where("escalatedToProvince", "==", true))));
-  await assertSucceeds(getDoc(doc(a, REPORT)));
   await assertSucceeds(getDoc(doc(a, "config/sla")));
+  // No report document, by any query (round 2: Analytics comes from
+  // getAnalyticsSummary, without personal data).
+  await assertFails(getDocs(query(collectionGroup(a, "reports"), where("municipality", "==", "Bambang"))));
+  await assertFails(getDocs(query(collectionGroup(a, "reports"), where("escalatedToProvince", "==", true))));
+  await assertFails(getDocs(collectionGroup(a, "reports")));
+  await assertFails(getDoc(doc(a, REPORT)));
   // Nothing else that only admins read: other config, other users' profiles,
   // emergencies (live location), privacy requests, residency requests.
   await assertFails(getDoc(doc(a, "config/hub")));

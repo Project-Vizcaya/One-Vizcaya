@@ -78,7 +78,8 @@ export function ResponderDirectory({ responders, loading }: ResponderDirectoryPr
     if (muniFilter !== "all" && r.municipality !== muniFilter) return false;
     if (search) {
       const q = search.toLowerCase();
-      return r.name.toLowerCase().includes(q) || r.municipality.toLowerCase().includes(q) || r.phone.includes(q);
+      return r.name.toLowerCase().includes(q) || r.municipality.toLowerCase().includes(q) || r.phone.includes(q)
+        || !!r.altPhone?.includes(q);
     }
     return true;
   });
@@ -246,6 +247,11 @@ export function ResponderDirectory({ responders, loading }: ResponderDirectoryPr
                 </div>
               </div>
               {r.phone && <p className="text-xs text-muted-foreground mt-1.5">{r.phone}</p>}
+              {r.altPhone && (
+                <p className="text-xs text-muted-foreground">
+                  Also <a href={`tel:${r.altPhone}`} className="hover:underline">{r.altPhone}</a>
+                </p>
+              )}
             </div>
           ))}
         </div>
@@ -286,6 +292,9 @@ export function ResponderDirectory({ responders, loading }: ResponderDirectoryPr
             </div>
             <Field label="Phone *">
               <Input value={editData.phone ?? ""} onChange={(e) => setEditData((p) => ({ ...p, phone: e.target.value }))} placeholder="+63..." />
+            </Field>
+            <Field label="Second number">
+              <Input value={editData.altPhone ?? ""} onChange={(e) => setEditData((p) => ({ ...p, altPhone: e.target.value }))} placeholder="Optional" />
             </Field>
             <Field label="Email">
               <Input type="email" value={editData.email ?? ""} onChange={(e) => setEditData((p) => ({ ...p, email: e.target.value }))} />

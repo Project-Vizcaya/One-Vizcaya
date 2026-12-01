@@ -229,20 +229,55 @@ test("a provincial admin cannot approve a municipal admin's alert that was not p
   assert.equal((await broadcasts()).length, 0);
 });
 
-test("no other admin in town: the request is refused with a way to ask the province, and nothing is drafted", async () => {
-  await assert.rejects(proposeAs("muni", urgentBambang), (e) =>
-    e.code === "failed-precondition" && e.details.canEscalate === true &&
-    /No other Bambang admin is available to approve this alert/.test(e.message));
-  assert.equal((await drafts()).length, 0);
+// The draft waited this long for a town admin (round 2: 5 minutes).
+const age = (draftId, ms) => db.doc(`alert_drafts/${draftId}`)
+  .update({ createdAt: admin.firestore.Timestamp.fromMillis(Date.now() - ms) });
+const tooEarly = (e) => e.code === "failed-precondition" && e.details.reason === "too_early" && e.details.waitMs > 0;
+
+test("no other admin in town: the alert is drafted, and the province can be asked once it has waited 5 minutes", async () => {
+  await db.doc("users/prov").set({ ...USERS.prov, fcmToken: "tok-prov" });
+  const r = await proposeAs("muni", urgentBambang);
+  assert.equal(r.approvers, 0);
+  assert.equal(r.escalateAfterMs, 5 * 60e3);
+  assert.deepEqual(pushedTo(), [], "nobody can approve it yet");
+  await assert.rejects(call("prov", { draftId: r.draftId, decision: "approve" }), rejectsWith("permission-denied"));
+  await assert.rejects(escalateAs("muni", { draftId: r.draftId, note: NOTE }), tooEarly);
+  await age(r.draftId, 4 * 60e3);
+  await assert.rejects(escalateAs("muni", { draftId: r.draftId, note: NOTE }), tooEarly);
+
+  await age(r.draftId, 5 * 60e3 + 1000);
+  await escalateAs("muni", { draftId: r.draftId, note: NOTE });
+  assert.deepEqual(pushedTo(), ["tok-prov"]);
+  const d = (await db.doc(`alert_drafts/${r.draftId}`).get()).data();
+  assert.equal(d.escalatedToProvince, true);
+  assert.equal(d.cantWait, false);
+  const esc = (await audits()).find((a) => a.action === "alert_draft_escalated");
+  assert.equal(esc.cantWait, false);
+  assert.match(esc.summary, /no other Bambang admin has acted on it/);
+  await call("prov", { draftId: r.draftId, decision: "approve" });
+  assert.equal((await broadcasts()).length, 1);
 });
 
-test("asked the province with a note: a provincial admin approves, and every step is audited", async () => {
+test("a provincial admin may still reject a town alert it can't approve yet", async () => {
+  await db.doc("users/muni2").set({ role: "municipal_admin", municipality: "Bambang" });
+  const { draftId } = await proposeAs("muni", urgentBambang);
+  await call("prov", { draftId, decision: "reject", note: "Not an emergency" });
+  assert.equal((await db.doc(`alert_drafts/${draftId}`).get()).data().status, "rejected");
+  assert.equal((await broadcasts()).length, 0);
+});
+
+test("can't wait: asked the province at once with the reason; a provincial admin approves, every step audited", async () => {
   await db.doc("users/prov").set({ ...USERS.prov, name: "PDRRMO Officer", fcmToken: "tok-prov" });
-  const r = await proposeAs("muni", { ...urgentBambang, escalationNote: `  ${NOTE} ` });
+  // Without "can't wait", the province can't be asked from the start.
+  await assert.rejects(proposeAs("muni", { ...urgentBambang, escalationNote: NOTE }), tooEarly);
+  assert.equal((await drafts()).length, 0);
+
+  const r = await proposeAs("muni", { ...urgentBambang, escalationNote: `  ${NOTE} `, cantWait: true });
   assert.equal(r.escalatedToProvince, true);
   const d = (await db.doc(`alert_drafts/${r.draftId}`).get()).data();
   assert.equal(d.escalatedToProvince, true);
   assert.equal(d.escalationNote, NOTE);
+  assert.equal(d.cantWait, true);
   assert.equal(d.escalatedBy, "muni");
   assert.equal(d.requestedByRole, "municipal_admin");
   assert.deepEqual(pushedTo(), ["tok-prov"]);
@@ -263,12 +298,17 @@ test("asked the province with a note: a provincial admin approves, and every ste
     assert.equal(a.targetType, "alert_draft");
     assert.equal(a.targetId, r.draftId);
   }
-  assert.match(log.find((a) => a.action === "alert_draft_escalated").summary, /typhoon signal 3/);
+  const esc = log.find((a) => a.action === "alert_draft_escalated");
+  assert.match(esc.summary, /typhoon signal 3/);
+  assert.match(esc.summary, /can't wait/);
+  assert.equal(esc.cantWait, true);
+  assert.equal(esc.after.cantWait, true);
   assert.equal(log.find((a) => a.action === "alert_draft_approved").actorName, "PDRRMO Officer");
 });
 
-test("a note is required to ask the province", async () => {
-  await assert.rejects(proposeAs("muni", { ...urgentBambang, escalationNote: "  " }), rejectsWith("invalid-argument"));
+test("a reason is required to ask the province at once", async () => {
+  await assert.rejects(proposeAs("muni", { ...urgentBambang, escalationNote: "  ", cantWait: true }),
+    (e) => e.code === "invalid-argument" && /why it can't wait/.test(e.message));
   assert.equal((await drafts()).length, 0);
 });
 
@@ -277,7 +317,8 @@ test("nobody at all to approve: a plain refusal", async () => {
   await assert.rejects(proposeAs("muni", urgentBambang), (e) =>
     e.code === "failed-precondition" && e.details.canEscalate === false &&
     e.message === "No other admin is available to approve this alert.");
-  await assert.rejects(proposeAs("muni", { ...urgentBambang, escalationNote: NOTE }), rejectsWith("failed-precondition"));
+  await assert.rejects(proposeAs("muni", { ...urgentBambang, escalationNote: NOTE, cantWait: true }), (e) =>
+    e.code === "failed-precondition" && e.details.reason === "no_second_admin");
   // A province-wide alert with no second provincial admin is refused the same way.
   await db.doc("users/prov").set(USERS.prov);
   await assert.rejects(proposeAs("prov", { title: "Signal 2", body: "Prepare.", urgent: false }), (e) =>
@@ -291,12 +332,16 @@ test("a pending alert no town admin acted on: the requester asks the province, t
   const { draftId } = await proposeAs("muni", urgentBambang);
   pushes = [];
 
-  await assert.rejects(escalateAs("muni2", { draftId, note: NOTE }), rejectsWith("permission-denied"), "only the requester");
-  await assert.rejects(escalateAs("muni", { draftId, note: "" }), rejectsWith("invalid-argument"));
-  const r = await escalateAs("muni", { draftId, note: NOTE });
+  await assert.rejects(escalateAs("muni2", { draftId, note: NOTE, cantWait: true }), rejectsWith("permission-denied"),
+    "only the requester");
+  await assert.rejects(escalateAs("muni", { draftId, note: NOTE }), tooEarly, "the other Bambang admin has 5 minutes");
+  await assert.rejects(escalateAs("muni", { draftId, note: "", cantWait: true }), rejectsWith("invalid-argument"));
+  const r = await escalateAs("muni", { draftId, note: NOTE, cantWait: true });
   assert.equal(r.escalatedToProvince, true);
   assert.deepEqual(pushedTo(), ["tok-prov"]);
-  await assert.rejects(escalateAs("muni", { draftId, note: NOTE }), rejectsWith("failed-precondition"), "only once");
+  assert.equal((await db.doc(`alert_drafts/${draftId}`).get()).data().cantWait, true);
+  await assert.rejects(escalateAs("muni", { draftId, note: NOTE, cantWait: true }), rejectsWith("failed-precondition"),
+    "only once");
 
   await call("prov", { draftId, decision: "approve" });
   assert.equal((await broadcasts()).length, 1);

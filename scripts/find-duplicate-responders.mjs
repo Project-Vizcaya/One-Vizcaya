@@ -27,9 +27,13 @@
 //    kept record lacks is copied from the removed one (only the old imported
 //    records have map positions, so the Incident Map keeps its pins); the
 //    removed record is deleted; one responder_deleted audit entry per removed
-//    record says what it was merged into. Phone numbers are never copied or
-//    changed. Existing audit entries are never edited. A group is skipped if a
-//    record changed since the plan was made.
+//    record says what it was merged into. Phone numbers are not copied or
+//    changed, with one exception: a verified hotline merged into its office
+//    gives the kept record its number as a second number (altPhone), e.g. the
+//    NDRRMC Hotline's mobile number (offices.js carriedPhone). The plan shows
+//    it as the group's "altPhone"; delete that line to leave it out. Existing
+//    audit entries are never edited. A group is skipped if a record changed
+//    since the plan was made.
 //
 // Credentials: Application Default Credentials (gcloud auth
 // application-default login) or GOOGLE_APPLICATION_CREDENTIALS. Against the
@@ -41,7 +45,7 @@ import { pathToFileURL } from "node:url";
 
 const fnRequire = createRequire(new URL("../apps/functions/package.json", import.meta.url));
 const admin = fnRequire("firebase-admin");
-const { officeTypeOf, isHotline, tierOf, duplicateKey, keepOrder } = fnRequire("./lib/offices.js");
+const { officeTypeOf, isHotline, tierOf, duplicateKey, keepOrder, carriedPhone } = fnRequire("./lib/offices.js");
 const { writeAudit } = fnRequire("./lib/audit.js");
 
 /** Deep search: does `v` contain the string `id`, or `name` under a key about responders? */
@@ -90,7 +94,8 @@ export async function findDuplicates(db) {
         officeType: officeTypeOf(r), tier: tierOf(r), hotline: isHotline(r),
         phone: r.phone ?? null, verified: r.verified === true, references: refsOf(r),
       }));
-      return { key, keep: ranked[0].id, remove: ranked.slice(1).map((r) => r.id), records };
+      const altPhone = ranked.slice(1).map((r) => carriedPhone(ranked[0], r)).find(Boolean);
+      return { key, keep: ranked[0].id, remove: ranked.slice(1).map((r) => r.id), ...(altPhone ? { altPhone } : {}), records };
     }),
   };
 }
@@ -121,6 +126,8 @@ export async function applyPlan(db, plan) {
       const empty = (v) => v === undefined || v === null || v === "";
       const filled = Object.fromEntries(["lat", "lng", "address", "email"]
         .filter((k) => empty(kept[k]) && !empty(removed[k])).map((k) => [k, removed[k]]));
+      // The removed hotline's number, as the plan proposed it.
+      if (g.altPhone && removed.phone === g.altPhone && empty(kept.altPhone)) filled.altPhone = g.altPhone;
       if (Object.keys(filled).length) {
         batch.update(db.collection("responders").doc(g.keep), filled);
         Object.assign(kept, filled);
@@ -153,6 +160,7 @@ function printPlan(plan) {
       const refs = r.references;
       console.log(`  ${tag} ${r.id}  "${r.name}"  ${r.municipality ?? "-"} · ${r.officeType}${r.hotline ? " (hotline)" : ""}`
         + ` · ${r.phone ?? "no phone"}${r.verified ? " · verified" : ""}`);
+      if (r.id === g.keep && g.altPhone) console.log(`         gets ${g.altPhone} as its second number`);
       console.log(`         reports: ${refs.reports.length ? refs.reports.map((p) => `${p.incidentId || p.path}${p.byId ? "" : " (by name)"}`).join(", ") : "none"}`);
       console.log(`         audit entries: ${refs.audit.length ? refs.audit.join(", ") : "none"}`);
     }

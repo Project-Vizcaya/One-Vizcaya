@@ -109,7 +109,7 @@ the app holding an SOS back.
 | Part | What it does |
 |---|---|
 | Close dialog (Live Emergencies) | Staff pick **Resolved**, **False alarm** or **Misuse**. The SOS gets status `resolved` plus `closureReason`, `closedBy` and `closedAt`. |
-| Resident's record, `sos_history/{uid}` | Written **only by the server** (`onSosAlertUpdated`). Holds `falseAlarmCount`, `abuseCount`, `lastFalseAlarmAt`, `lastAbuseAt` and `lastSosId`. If staff change a closure reason, the count moves with it, and a retried trigger is counted once. No client can write it, not even a super admin (it is a server-only collection in `firestore.rules`). |
+| Resident's record, `sos_history/{uid}` | Written **only by the server** (`onSosAlertUpdated`). Holds `falseAlarmCount`, `abuseCount`, `lastFalseAlarmAt`, `lastAbuseAt` and `lastSosId`. If staff change a closure reason, the count moves with it, and a retried trigger is counted once. No client can write it, not even a super admin (it is a server-only collection in `firestore.rules`). Kept 24 months after the resident's last SOS event, then deleted (see Retention below). |
 | The resident's next SOS | `onSosAlertCreated` copies the record onto the new SOS as `priorClosures`. The card on Live Emergencies shows "Earlier SOS from this resident: 2 closed as false alarms (last Nov 3, 2026)". **The SOS is still sent to responders at once, as usual.** |
 | Flag | From the **second misuse closure** (`REPEAT_MISUSE = 2` in `apps/functions/lib/sos.js`), the next SOS is flagged "2 earlier SOS closed as misuse. Call back first to check; if you can't reach them, treat it as real." False alarms alone never flag. Misuse counted on the profile before this change still flags. |
 | List order | A flagged SOS keeps its place (newest first) and its normal red or orange card. It used to be greyed and moved to the bottom, which could delay help. |
@@ -190,9 +190,13 @@ The resident's app was not changed in this round.
   misuse closure (`REPEAT_MISUSE = 2`), or later?
 - **Wording.** Do you want "may be reported to your LGU" and "your LGU may
   contact you", or other words?
-- **Retention.** `sos_history` is personal data. It is kept when a resident
-  deletes their account, like their SOS alerts. A new account starts with an
-  empty record. Should it be deleted with the account, or kept for a set time?
+- **Retention (period to confirm).** `sos_history` is kept **24 months after
+  the resident's last SOS event** (sending an SOS or a false-alarm/misuse
+  closure; project lead, round 2), also after the account is deleted, and then
+  the daily job `deleteExpiredSosHistory` deletes it. Each write sets
+  `expireAt`; the period is `HISTORY_KEEP_MONTHS` in `apps/functions/lib/sos.js`.
+  The SOS alerts themselves follow the report retention policy. A new account
+  starts with an empty record. **Please confirm the 24 months.**
 - **Seeing one's own record.** Today only the server (and a super admin
   reading the database) can see `sos_history`. A resident can ask for it
   through a Data Privacy access request.

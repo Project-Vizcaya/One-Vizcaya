@@ -108,6 +108,37 @@ function applyHistory(prev, change, sosId, at) {
   return next;
 }
 
+// How long the record is kept (project lead, decisions round 2; the period is
+// still to be confirmed): 24 months after the resident's last SOS event, like
+// archived reports, also after the account is deleted. Each write sets
+// expireAt; deleteExpiredSosHistory (index.js) deletes the record after it.
+const HISTORY_KEEP_MONTHS = 24;
+
+const addMonths = (ms, months) => {
+  const d = new Date(ms);
+  d.setMonth(d.getMonth() + months);
+  return d;
+};
+
+/** expireAt for a record whose resident's last SOS event was at `atMs`. */
+function historyExpireAt(atMs) {
+  return addMonths(atMs, HISTORY_KEEP_MONTHS);
+}
+
+/** Records last updated at or before this date expire, if they have no expireAt. */
+function historyCutoff(nowMs) {
+  return addMonths(nowMs, -HISTORY_KEEP_MONTHS);
+}
+
+/**
+ * True when the record is past its keep period. A record written before
+ * expireAt existed counts from its last update.
+ */
+function historyExpired(h, nowMs) {
+  if (h.expireAt) return h.expireAt.toMillis() <= nowMs;
+  return !!h.updatedAt && h.updatedAt.toMillis() <= historyCutoff(nowMs).getTime();
+}
+
 /** What staff see on a new SOS: the resident's earlier staff closures, or null. */
 function priorClosures(h) {
   if (!h || !((h.falseAlarmCount || 0) > 0 || (h.abuseCount || 0) > 0)) return null;
@@ -182,4 +213,5 @@ function closedSummary(d, closure, actorName) {
 module.exports = {
   OPEN, REASONS, REPEAT_MISUSE, NOTICES, closureOf, historyChange, applyHistory, priorClosures,
   priorFlagReason, closureNotice, closureMessage, openedSummary, closedSummary,
+  HISTORY_KEEP_MONTHS, historyExpireAt, historyCutoff, historyExpired,
 };

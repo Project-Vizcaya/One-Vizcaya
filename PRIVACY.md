@@ -77,6 +77,7 @@ We do **not** sell your data to third parties.
 | Phone number of a deleted account | Kept only in the disabled sign-in record, so it can't make a new account, for 24 months; then deleted |
 | Notification history | Kept; a retention period is still to be set |
 | Emergency SOS location records | Kept; a retention period is still to be set |
+| Record of your SOS closed by staff as a false alarm or misuse (counts and dates, so responders can call back first) | Deleted 24 months after your last SOS, also if you delete your account *(period to be confirmed)* |
 
 Reports older than **12 months** are automatically archived by the system and no longer appear in active views. Reports older than **24 months** are automatically and permanently deleted — including their photo evidence — by a scheduled retention job.
 

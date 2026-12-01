@@ -7,7 +7,7 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const {
   closureOf, historyChange, applyHistory, priorClosures, priorFlagReason, closureMessage,
-  openedSummary, closedSummary, NOTICES,
+  openedSummary, closedSummary, NOTICES, historyExpireAt, historyCutoff, historyExpired,
 } = require("./sos");
 
 const open = { uid: "res", name: "Juan Dela Cruz", municipality: "Bambang", barangay: "Poblacion", status: "active" };
@@ -111,4 +111,22 @@ test("audit sentences name the resident, the place and the reason", () => {
   assert.equal(closedSummary({}, { by: "staff", reason: "abuse" }, null), "An admin closed the SOS from a resident as misuse.");
   assert.equal(closedSummary(open, { by: "resident", reason: "cancelled" }),
     "Juan Dela Cruz ended their SOS from Brgy. Poblacion, Bambang (\"I'm safe now\").");
+});
+
+test("the record is kept 24 months after the resident's last SOS event", () => {
+  const at = Date.UTC(2026, 11, 1, 5, 30);
+  assert.equal(historyExpireAt(at).getTime(), Date.UTC(2028, 11, 1, 5, 30));
+  assert.equal(historyExpireAt(Date.UTC(2026, 0, 31)).getTime(), Date.UTC(2028, 0, 31));
+  assert.equal(historyCutoff(Date.UTC(2028, 11, 1, 5, 30)).getTime(), at);
+
+  const ts = (ms) => ({ toMillis: () => ms });
+  const now = Date.UTC(2028, 11, 1, 5, 30);
+  assert.equal(historyExpired({ expireAt: ts(now) }, now), true);
+  assert.equal(historyExpired({ expireAt: ts(now + 1) }, now), false);
+  // A later SOS moved expireAt on; an old last update doesn't matter then.
+  assert.equal(historyExpired({ expireAt: ts(now + 1), updatedAt: ts(Date.UTC(2020, 0, 1)) }, now), false);
+  // Written before expireAt existed: counts from the last update.
+  assert.equal(historyExpired({ updatedAt: ts(at) }, now), true);
+  assert.equal(historyExpired({ updatedAt: ts(at + 1) }, now), false);
+  assert.equal(historyExpired({}, now), false);
 });
