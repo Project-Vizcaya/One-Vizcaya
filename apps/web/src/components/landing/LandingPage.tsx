@@ -93,8 +93,9 @@ export function LandingPage() {
 
       <main id="main">
         {/* ── Hero ── */}
-        <section id="top" className="border-b border-[var(--site-line)]">
-          <div className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-12 px-4 py-10 md:grid-cols-[1.15fr_1fr] md:py-16">
+        {/* Bands alternate (1.1): off-white hero, white, green tint, white, off-white Coverage, white, green download. */}
+        <section id="top" className="bg-[var(--site-paper)]">
+          <div className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-12 px-4 py-10 md:grid-cols-[1.15fr_1fr] md:py-14">
             <div className="min-w-0">
               <p lang="fil" className="text-[15px] font-bold text-[var(--site-green-600)]">Para sa bawat barangay ng Nueva Vizcaya</p>
               <h1 className="mt-3 text-balance break-words text-[clamp(1.9rem,9.5vw,2.5rem)] font-extrabold leading-[1.08] text-[var(--site-ink)] sm:text-[3.4rem]">
@@ -140,9 +141,9 @@ export function LandingPage() {
           </ul>
         </Section>
 
-        {/* ── How it works: the page's one tinted band ── */}
+        {/* ── How it works: the green-tinted band ── */}
         <section id="how" aria-labelledby="how-title" className="bg-[var(--site-green-50)]">
-          <div className="mx-auto max-w-6xl px-4 py-14 md:py-20">
+          <div className="mx-auto max-w-6xl px-4 py-12 md:py-16">
             <SectionHead id="how" eyebrow="How it works" title="Every report has one clear path, and one office that answers for it" />
             <ol className="mt-10 grid gap-x-6 gap-y-2 md:grid-cols-4">
               {STEPS.map((s, i) => (
@@ -278,7 +279,7 @@ export function LandingPage() {
 
         {/* ── Download ── */}
         <section id="download" aria-labelledby="download-title" className="on-dark bg-[var(--site-green)] text-white">
-          <div className="mx-auto grid max-w-6xl gap-10 px-4 py-14 md:grid-cols-[1fr_auto] md:items-center md:py-20">
+          <div className="mx-auto grid max-w-6xl gap-10 px-4 py-12 md:grid-cols-[1fr_auto] md:items-center md:py-16">
             <div data-reveal>
               <p className="inline-block rounded-sm bg-[var(--site-gold)] px-2 py-0.5 text-sm font-bold text-[#1F1600]">Pilot</p>
               <h2 id="download-title" className="mt-3 text-balance text-3xl font-extrabold md:text-[2.5rem] md:leading-tight">Get One Vizcaya on your Android phone</h2>
@@ -322,7 +323,7 @@ function SectionHead({ id, eyebrow, title }: { id: string; eyebrow: string; titl
 function Section({ id, eyebrow, title, muted = false, children }: { id: string; eyebrow: string; title: string; muted?: boolean; children: React.ReactNode }) {
   return (
     <section id={id} aria-labelledby={`${id}-title`} className={muted ? "bg-[var(--site-paper)]" : undefined}>
-      <div className="mx-auto max-w-6xl px-4 py-14 md:py-20">
+      <div className="mx-auto max-w-6xl px-4 py-12 md:py-16">
         <SectionHead id={id} eyebrow={eyebrow} title={title} />
         {children}
       </div>
