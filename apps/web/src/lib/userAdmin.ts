@@ -47,7 +47,10 @@ export const missingBarangay = (u: AdminUser): boolean => roleOf(u) === "baranga
 export function incompleteReason(u: AdminUser): string | null {
   const name = (u.name ?? "").trim();
   if (!name) return "No name on this profile.";
-  if (!u.municipality) return "No municipality on this profile.";
+  // Province-wide staff have no town; residents and town staff need one.
+  if (!u.municipality && ["citizen", "municipal_admin", "barangay_admin"].includes(roleOf(u))) {
+    return "No municipality on this profile.";
+  }
   if (/[a-z]/.test(name) && name === name.toLowerCase()) return "Name is all lowercase; ask the person to update their profile.";
   return null;
 }

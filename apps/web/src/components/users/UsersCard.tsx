@@ -315,6 +315,10 @@ export function UsersCard({ users, loading }: UsersCardProps) {
                     {ROLE_OPTIONS.map((r) => (
                       <SelectItem key={r.value} value={r.value} className="text-xs">{r.label}</SelectItem>
                     ))}
+                    {/* A role this page doesn't assign (e.g. added later) still shows. */}
+                    {!ROLE_OPTIONS.some((r) => r.value === roleOf(user)) && (
+                      <SelectItem value={roleOf(user)} className="text-xs">{roleLabel(roleOf(user))}</SelectItem>
+                    )}
                   </SelectContent>
                 </Select>
                 {MUNI_SCOPED.has(pendingRole(user)) && (
