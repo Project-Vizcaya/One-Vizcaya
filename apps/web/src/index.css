@@ -200,6 +200,18 @@ html:has(.site) { scroll-padding-top: 81px; }
   .site *, .site *::before, .site *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
 
+/* Landing page motion (fix 1.1). Nothing here hides content: every rule below
+   only runs when the visitor's system allows motion. */
+@keyframes ov-fade-in { from { opacity: 0; } }
+@keyframes ov-flash { from { opacity: 0.85; } to { opacity: 0; } }
+@keyframes ov-blink { 50% { opacity: 0; } }
+.site .ov-flash { opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .site .ov-fade-in { animation: ov-fade-in 400ms ease-out; }
+  .site .ov-flash { animation: ov-flash 500ms ease-out both; }
+  .site .ov-caret { animation: ov-blink 1s steps(1) infinite; }
+}
+
 @layer components {
   .btn-primary,
   .btn-gold,

@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { MUNICIPALITIES } from "@/data/municipalities";
-import { Phone, ReportScreen, MapScreen, AlertsScreen, SosScreen } from "./Phone";
+import { Phone, ReportDemo, MapScreen, AlertsScreen, SosScreen } from "./Phone";
 import { MunicipalityMap, townLabel } from "./MunicipalityMap";
 import { APK_AVAILABLE, APK_SIZE_MB, APK_URL, PDRRMO_HOTLINE, PDRRMO_TEL, SiteFooter, SiteHeader } from "./SiteChrome";
 
@@ -118,9 +118,7 @@ export function LandingPage() {
                 </div>
               </div>
             </div>
-            <Phone label="One Vizcaya app: the Report a problem screen with category, photo, GPS location and description fields">
-              <ReportScreen />
-            </Phone>
+            <ReportDemo />
           </div>
         </section>
 
