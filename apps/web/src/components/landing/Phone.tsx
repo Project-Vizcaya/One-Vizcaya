@@ -2,7 +2,7 @@
 // One Vizcaya. Use is governed by the LICENSE file at the repository root.
 
 import type { ReactNode } from "react";
-import { Camera, MapPin, ChevronRight, Bell, Phone as PhoneIcon, CloudRain, Check } from "lucide-react";
+import { Camera, MapPin, ChevronRight, Bell, Phone as PhoneIcon, CloudRain, Check, Wind, Inbox } from "lucide-react";
 import { MunicipalityMap } from "./MunicipalityMap";
 
 // Phone mockups drawn in HTML/CSS (no stock photos). Content mirrors the real
@@ -109,16 +109,18 @@ export function MapScreen() {
 
 export function AlertsScreen() {
   const items = [
+    { icon: Wind, t: "Typhoon Signal No. 1 raised", s: "Provincial advisory · Just now", tone: "bg-amber-50 border-amber-200" },
     { icon: CloudRain, t: "Heavy rainfall advisory", s: "Provincial advisory · Kasibu", tone: "bg-amber-50 border-amber-200" },
     { icon: Bell, t: "Road closure advisory", s: "Provincial advisory · 2 h ago", tone: "bg-slate-50" },
     { icon: Check, t: "Your report is In Progress", s: "Municipal Engineering · Bayombong", tone: "bg-green-50 border-green-200" },
+    { icon: Inbox, t: "Report received", s: "Bayombong LGU · Yesterday", tone: "bg-white" },
   ];
   return (
     <>
       <AppBar title="Alerts" />
-      <div className="space-y-2.5 p-3 text-[11px]">
+      <div className="space-y-2 p-3 text-[11px]">
         {items.map((it) => (
-          <div key={it.t} className={`flex gap-2.5 rounded-xl border p-3 ${it.tone}`}>
+          <div key={it.t} className={`flex gap-2.5 rounded-xl border px-3 py-2.5 ${it.tone}`}>
             <it.icon className="mt-0.5 h-4 w-4 shrink-0 text-[var(--site-green)]" />
             <div>
               <p className="font-semibold text-slate-900">{it.t}</p>
