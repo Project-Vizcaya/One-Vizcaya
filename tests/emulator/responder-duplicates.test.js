@@ -108,3 +108,35 @@ test("a group whose records changed after the plan was made is skipped", async (
   assert.equal((await db.doc("responders/bfp_hand").get()).exists, true);
   assert.equal((await db.doc("responders/mdrrmo_hand").get()).exists, false);
 });
+
+test("merging the NDRRMC Hotline gives the Operations Center its mobile number as a second number", async () => {
+  await db.doc("responders/all_disaster_ndrrmc_operations_center").set(
+    { name: "NDRRMC Operations Center", type: "disaster", municipality: "All", phone: "02-8911-5061", verified: true });
+  await db.doc("responders/all_disaster_ndrrmc_hotline").set(
+    { name: "NDRRMC Hotline", type: "disaster", municipality: "All", phone: "09178990098", verified: true });
+  const plan = await findDuplicates(db);
+  const g = plan.groups.find((x) => x.keep === "all_disaster_ndrrmc_operations_center");
+  assert.deepEqual(g.remove, ["all_disaster_ndrrmc_hotline"]);
+  assert.equal(g.altPhone, "09178990098");
+  // Other groups carry no number (the old MDRRMO record's number may be wrong).
+  assert.ok(plan.groups.filter((x) => x !== g).every((x) => x.altPhone === undefined));
+  assert.equal((await db.doc("responders/all_disaster_ndrrmc_operations_center").get()).data().altPhone, undefined,
+    "the dry run changes nothing");
+
+  await applyPlan(db, { groups: [g] });
+  const kept = (await db.doc("responders/all_disaster_ndrrmc_operations_center").get()).data();
+  assert.deepEqual([kept.phone, kept.altPhone], ["02-8911-5061", "09178990098"]);
+  assert.equal((await db.doc("responders/all_disaster_ndrrmc_hotline").get()).exists, false);
+  const entry = (await db.collection("audit_logs").get()).docs.map((d) => d.data())
+    .find((a) => a.targetId === "all_disaster_ndrrmc_hotline");
+  assert.deepEqual(entry.copiedToKept, ["altPhone"]);
+
+  // Without the line in the plan, the number is not carried over.
+  await db.doc("responders/all_disaster_ndrrmc_hotline").set(
+    { name: "NDRRMC Hotline", type: "disaster", municipality: "All", phone: "09178990098", verified: true });
+  await db.doc("responders/all_disaster_ndrrmc_operations_center").update({ altPhone: admin.firestore.FieldValue.delete() });
+  const withoutIt = { ...g };
+  delete withoutIt.altPhone;
+  await applyPlan(db, { groups: [withoutIt] });
+  assert.equal((await db.doc("responders/all_disaster_ndrrmc_operations_center").get()).data().altPhone, undefined);
+});

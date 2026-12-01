@@ -15,10 +15,14 @@
 //
 // Who is the second approver (project lead, decision 8):
 //   • An urgent alert a MUNICIPAL admin requests for their town: another
-//     municipal admin of the same town. If none is available, the requester
+//     municipal admin of the same town. If none decides it, the requester
 //     may ask the provincial admins instead, with a short note saying why
 //     (the draft is then `escalatedToProvince`). Until then a provincial admin
-//     may not approve it.
+//     may not approve it. The requester may ask the province once the draft
+//     has waited 5 minutes, or at once if they mark it "can't wait"
+//     (life-threatening or imminent) and give the reason in the note
+//     (project lead, decisions round 2). A provincial admin may still reject
+//     it at any time.
 //   • A province-wide alert: another provincial-tier admin.
 //   • A town alert a provincial-tier admin requests: another provincial-tier
 //     admin or a municipal admin of that town (unchanged).
@@ -27,6 +31,9 @@
 const PROVINCIAL_ROLES = ["admin", "provincial_admin", "super_admin"];
 const NOTE_MIN = 5;
 const NOTE_MAX = 500;
+// How long a municipal admin's urgent alert waits for a town admin before
+// the requester may ask the province without marking it "can't wait".
+const ESCALATE_AFTER_MS = 5 * 60 * 1000;
 
 /** @param {{urgent?: boolean, municipality?: string|null}} a */
 function needsSecondApprover(a) {
@@ -108,11 +115,21 @@ function escalationNote(raw) {
 }
 
 /**
+ * How long until the requester may ask the province without marking the
+ * alert "can't wait": 0 once the draft has waited ESCALATE_AFTER_MS. A draft
+ * not yet saved (no createdAt time) has the whole wait ahead.
+ */
+function escalationWaitMs(d, nowMs) {
+  const created = d.createdAt && typeof d.createdAt.toMillis === "function" ? d.createdAt.toMillis() : nowMs;
+  return Math.max(0, created + ESCALATE_AFTER_MS - nowMs);
+}
+
+/**
  * Why this caller may NOT ask the provincial admins to approve this draft
- * (decision 8), or null if they may.
+ * (decision 8, round 2), or null if they may.
  * @param {object} d  the draft
- * @param {{uid: string, note: unknown, nowMs: number}} c
- * @returns {null | {code: string, message: string}}
+ * @param {{uid: string, note: unknown, cantWait?: boolean, nowMs: number}} c
+ * @returns {null | {code: string, message: string, details?: object}}
  */
 function escalationError(d, c) {
   if (d.status !== "pending") {
@@ -133,10 +150,21 @@ function escalationError(d, c) {
     };
   }
   if (d.expiresAt && d.expiresAt.toMillis() < c.nowMs) return EXPIRED;
+  const waitMs = escalationWaitMs(d, c.nowMs);
+  if (c.cantWait !== true && waitMs > 0) {
+    return {
+      code: "failed-precondition",
+      message: `You can ask the provincial admins once the alert has waited ${ESCALATE_AFTER_MS / 60000} minutes ` +
+        `for a ${d.municipality} admin, or now if it can't wait (life-threatening or imminent), with the reason in the note.`,
+      details: { reason: "too_early", waitMs },
+    };
+  }
   if (!escalationNote(c.note)) {
     return {
       code: "invalid-argument",
-      message: `Add a short note for the provincial admins saying why no other ${d.municipality} admin can approve it.`,
+      message: c.cantWait === true
+        ? "Add a short note for the provincial admins saying why it can't wait (life-threatening or imminent)."
+        : `Add a short note for the provincial admins saying why no other ${d.municipality} admin can approve it.`,
     };
   }
   return null;
@@ -163,5 +191,6 @@ function draftLabel(d) {
 
 module.exports = {
   needsSecondApprover, canPropose, decisionError, awaitsTownAdmin,
-  escalationNote, escalationError, eligibleApprovers, draftLabel, PROVINCIAL_ROLES,
+  escalationNote, escalationWaitMs, escalationError, eligibleApprovers, draftLabel, PROVINCIAL_ROLES,
+  ESCALATE_AFTER_MS,
 };

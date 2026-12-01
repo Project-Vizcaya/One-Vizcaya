@@ -100,8 +100,16 @@ export function useReports(municipality: string | null) {
   // add that constraint (otherwise the whole collectionGroup read is denied).
   const scopedBarangay =
     user?.role === "barangay_admin" ? (user.barangay ?? "") : null;
+  // The read-only Auditor reads no report document (firestore.rules); its
+  // Analytics page uses getAnalyticsSummary instead.
+  const isAuditor = user?.role === "auditor";
 
   useEffect(() => {
+    if (isAuditor) {
+      setReports([]);
+      setLoading(false);
+      return;
+    }
     const base = collectionGroup(db, "reports");
     // Approval chain (full "both"): the province-wide view only shows reports a
     // Municipal admin has approved for escalation (escalatedToProvince == true).
@@ -121,7 +129,7 @@ export function useReports(municipality: string | null) {
     );
 
     return unsub;
-  }, [municipality, scopedBarangay]);
+  }, [municipality, scopedBarangay, isAuditor]);
 
   return { reports, loading };
 }

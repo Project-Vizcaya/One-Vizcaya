@@ -48,7 +48,7 @@ proposes to keep.
 |---|---|---|---|
 | BFP Bambang | **BFP Bambang**, `bambang_fire_bfp_bambang` (seeded, verified, 0917 544 4946) | **BFP Bambang Fire Station** (old list, random id, (078) 321-3022, never confirmed) | The verified number, kept up to date by the sync. The fuller name isn't lost: the dropdown shows it as **BFP — Bambang Fire Station**. |
 | MDRRMO Bambang | **MDRRMO Bambang**, `bambang_disaster_mdrrmo_bambang` (seeded, verified from the PDRRMO hotline poster, 0956 019 3138) | **MDRRMO Bambang**, type `mdrrmo` (old list, 0906 563 0944) | The old record's number is the one the sync lists for **PNP Bambang**, so calling it would reach the police, not the MDRRMO. |
-| NDRRMC | **NDRRMC Operations Center**, `all_disaster_ndrrmc_operations_center` (seeded, verified, 02-8911-5061) | **NDRRMC Hotline**, `all_disaster_ndrrmc_hotline` (seeded, verified, 0917 899 0098) | The same national office with two numbers. Both are seeded and verified, so the official, fuller name decides. **Before merging,** decide where the mobile number goes, because the merge never copies phone numbers. You can add it to the kept record by hand (e.g. in its address), or take this pair out of the plan and keep both. |
+| NDRRMC | **NDRRMC Operations Center**, `all_disaster_ndrrmc_operations_center` (seeded, verified, 02-8911-5061, and 0917 899 0098 as its second number) | **NDRRMC Hotline**, `all_disaster_ndrrmc_hotline` (seeded, verified, 0917 899 0098) | The same national office with two numbers. Both are seeded and verified, so the official, fuller name decides. The hotline's mobile number is kept as the Operations Center's **second number** (`altPhone`; project lead, 1 Dec): Sync Responder Directory sets it, and the merge carries it over if the sync hasn't run. Directory → Responders shows both numbers. |
 
 The same rule applies in every town. By the code history there are 49
 duplicate groups in all: the three above; in every town, the old list's
@@ -98,7 +98,7 @@ Operations Center (above).
 | Reports: `assignedResponder` (older reports) | Name only | Left as it was, so the report still shows the office it was assigned to. |
 | Audit Log | Ids and names in old entries | Never edited. The merge adds one `responder_deleted` entry per removed record, with `mergedInto`. |
 | Sync Responder Directory | Seeded ids | It updates the seeded record that stays. It doesn't re-create a removed one when the office exists under another record. |
-| Incident Map pins, address, email | `lat`, `lng`, `address`, `email` on old records | The merge copies any of these the kept record lacks. It never copies phone numbers or names. |
+| Incident Map pins, address, email | `lat`, `lng`, `address`, `email` on old records | The merge copies any of these the kept record lacks. It never copies names, and copies a phone number only from a verified hotline, as the kept record's second number (`altPhone`, the NDRRMC case). |
 | Hazard Watch hotlines | Office type | Fixed above. |
 | Resident app | Doesn't read `responders` (its hotlines are in the app) | Not affected. |
 
@@ -113,8 +113,10 @@ Operations Center (above).
        node scripts/find-duplicate-responders.mjs --project one-vizcaya-app --out plan.json
 
 2. The lead reviews `plan.json`. They can change `keep` for a group, or delete
-   a group that isn't a duplicate (for example the NDRRMC pair, or PDRRMO
-   until its number is confirmed).
+   a group that isn't a duplicate (for example PDRRMO until its number is
+   confirmed). A group with `altPhone` gives the kept record that number as
+   its second number (the NDRRMC Hotline's mobile); delete the line to leave
+   it out.
 3. Apply only the approved plan:
 
        node scripts/find-duplicate-responders.mjs --project one-vizcaya-app --apply plan.json
@@ -126,8 +128,6 @@ It hasn't been run against the real project.
 ## For the lead to confirm
 
 - The rule above, and the three pairs.
-- The NDRRMC mobile number (0917 899 0098): add it to the kept record, or keep
-  both records.
 - PDRRMO Nueva Vizcaya: which number is current (0917 122 7150 or
   0917 658 4579)?
 - When to run the merge.

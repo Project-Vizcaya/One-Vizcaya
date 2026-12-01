@@ -295,7 +295,7 @@ function responderAuditEntry(before, after, id, eventMs) {
   const name = `"${clip(d.name, 100)}"`;
   const where = [d.type, town(d.municipality) || "province-wide"].filter(Boolean).join(", ");
   const base = { municipality: town(d.municipality), targetType: "responder", targetId: id };
-  const FIELDS = ["name", "type", "municipality", "phone", "email", "address", "verified"];
+  const FIELDS = ["name", "type", "municipality", "phone", "altPhone", "email", "address", "verified"];
   if (!before) {
     return {
       ...base,

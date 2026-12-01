@@ -26,6 +26,7 @@ const JOB_INTERVAL_MIN = {
   archiveOldReports: 1440,
   deleteOldArchivedReports: 1440,
   liftExpiredNumberBlocks: 1440,
+  deleteExpiredSosHistory: 1440,
 };
 const SLACK_MIN = 10;
 

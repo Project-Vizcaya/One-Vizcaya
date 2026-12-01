@@ -10,9 +10,10 @@ import {
 } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { MUNICIPALITIES } from "@/data/municipalities";
-import { Phone, ReportScreen, MapScreen, AlertsScreen, SosScreen } from "./Phone";
+import { Phone, ReportDemo, MapScreen, AlertsScreen, SosScreen } from "./Phone";
 import { MunicipalityMap, townLabel } from "./MunicipalityMap";
 import { APK_AVAILABLE, APK_SIZE_MB, APK_URL, PDRRMO_HOTLINE, PDRRMO_TEL, SiteFooter, SiteHeader } from "./SiteChrome";
+import { order, useReducedMotion, useScrollReveal } from "./motion";
 
 // Design contract: docs/4-app-and-website/design-system.md. Provincial green, gold as the one
 // accent (the approval step, the capital on the map, the download button on
@@ -28,6 +29,10 @@ const NAV = [
   { label: "Coverage", href: "#coverage" },
   { label: "Privacy", href: "#privacy" },
 ];
+
+// The scroll-spy also follows the sections around the nav's, so the address
+// bar names the section in view (fix 2.4). The header highlights only nav ones.
+const SPY = ["problem", ...NAV.map((n) => n.href.slice(1)), "download"];
 
 const PROBLEMS = [
   { icon: EyeOff, title: "Hazards go unreported", body: "A blocked drainage canal or a cracked slope is easy to walk past. Without a simple way to report it, the barangay finds out only after it becomes an emergency." },
@@ -47,20 +52,20 @@ const FEATURES = [
     id: "alerts", label: "Alerts", title: "Advisories for your town, pushed to you",
     body: "Official advisories from your municipality or the Province, like rainfall warnings and road closures, arrive as notifications for the towns they affect.",
     points: ["Only for the towns an advisory covers", "Urgent and province-wide alerts need a second official's approval", "Status updates on your own reports"],
-    screen: <AlertsScreen />,
+    Screen: AlertsScreen,
   },
   {
     id: "sos", label: "Emergency SOS", title: "SOS: share your location, then call PDRRMO",
     body: `Press the red SOS button on the app's home screen and confirm. The app sends your location to responders, then shows a large button to call the PDRRMO hotline (${PDRRMO_HOTLINE}). Tap "I'm safe now" to stop sharing.`,
     points: ["The call is a normal phone call, so you need signal and load", "Your location keeps updating while the SOS screen is open and you have mobile data. During the call, responders see the last location sent", "Other emergency hotlines are listed in the app"],
     note: "One Vizcaya does not replace 911, the PDRRMO hotline, radio, or your barangay officials. In a real emergency, still call them.",
-    screen: <SosScreen />,
+    Screen: SosScreen,
   },
   {
     id: "map", label: "For LGU staff", title: "One map of reports for LGU staff",
     body: "Municipal and provincial staff see the reports in their area on one map, coloured by priority, so urgent problems stand out and nothing waits unseen.",
     points: ["Each report has one accountable office", "Filter the map by municipality, barangay and date, and the report list by status", "Records for after-action reports"],
-    screen: <MapScreen />,
+    Screen: MapScreen,
   },
 ];
 
@@ -71,7 +76,10 @@ const ROLES = [
 ];
 
 export function LandingPage() {
-  const active = useActiveSection(NAV.map((n) => n.href.slice(1)));
+  const active = useActiveSection(SPY);
+  // Headings, lists and cards fade up as they scroll in (1.1). Never the hero,
+  // the header or the footer, which carry the emergency numbers.
+  useScrollReveal(useReducedMotion());
   const [tab, setTab] = useState(FEATURES[0].id);
   const current = FEATURES.find((f) => f.id === tab) ?? FEATURES[0];
   const towns = [...MUNICIPALITIES].map((m) => townLabel(m.name)).sort((a, b) => a.localeCompare(b));
@@ -87,8 +95,9 @@ export function LandingPage() {
 
       <main id="main">
         {/* ── Hero ── */}
-        <section id="top" className="border-b border-[var(--site-line)]">
-          <div className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-12 px-4 py-10 md:grid-cols-[1.15fr_1fr] md:py-16">
+        {/* Bands alternate (1.1): off-white hero, white, green tint, white, off-white Coverage, white, green download. */}
+        <section id="top" className="bg-[var(--site-paper)]">
+          <div className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-12 px-4 py-10 md:grid-cols-[1.15fr_1fr] md:py-14">
             <div className="min-w-0">
               <p lang="fil" className="text-[15px] font-bold text-[var(--site-green-600)]">Para sa bawat barangay ng Nueva Vizcaya</p>
               <h1 className="mt-3 text-balance break-words text-[clamp(1.9rem,9.5vw,2.5rem)] font-extrabold leading-[1.08] text-[var(--site-ink)] sm:text-[3.4rem]">
@@ -115,23 +124,16 @@ export function LandingPage() {
                   <a href={PDRRMO_TEL} className="btn-emergency-outline"><PhoneIcon className="h-4 w-4" aria-hidden="true" /> PDRRMO {PDRRMO_HOTLINE}</a>
                 </div>
               </div>
-
-              <p className="mt-6 max-w-xl border-l-4 border-[var(--site-gold)] pl-3 text-[15px] text-[var(--site-ink)]">
-                Endorsed by the Office of the Provincial Administrator, Nueva Vizcaya
-                <span className="block text-[var(--site-muted)]">Ref. No. G-373 · June 11, 2026</span>
-              </p>
             </div>
-            <Phone label="One Vizcaya app: the Report a problem screen with category, photo, GPS location and description fields">
-              <ReportScreen />
-            </Phone>
+            <ReportDemo />
           </div>
         </section>
 
         {/* ── The problem ── */}
         <Section id="problem" eyebrow="Why it matters" title="Concerns get stuck between the barangay and the Province">
           <ul className="mt-8 divide-y divide-[var(--site-line)] border-y border-[var(--site-line)]">
-            {PROBLEMS.map((p) => (
-              <li key={p.title} className="grid items-start gap-2 py-5 md:grid-cols-[20rem_1fr] md:gap-10">
+            {PROBLEMS.map((p, i) => (
+              <li key={p.title} data-reveal style={order(i)} className="grid items-start gap-2 py-5 md:grid-cols-[20rem_1fr] md:gap-10">
                 <h3 className="flex items-center gap-2.5 text-lg font-bold">
                   <p.icon className="h-5 w-5 shrink-0 text-[var(--site-green-600)]" aria-hidden="true" /> {p.title}
                 </h3>
@@ -141,13 +143,13 @@ export function LandingPage() {
           </ul>
         </Section>
 
-        {/* ── How it works: the page's one tinted band ── */}
-        <section id="how" aria-labelledby="how-title" className="scroll-mt-16 bg-[var(--site-green-50)]">
-          <div className="mx-auto max-w-6xl px-4 py-14 md:py-20">
+        {/* ── How it works: the green-tinted band ── */}
+        <section id="how" aria-labelledby="how-title" className="bg-[var(--site-green-50)]">
+          <div className="mx-auto max-w-6xl px-4 py-12 md:py-16">
             <SectionHead id="how" eyebrow="How it works" title="Every report has one clear path, and one office that answers for it" />
             <ol className="mt-10 grid gap-x-6 gap-y-2 md:grid-cols-4">
               {STEPS.map((s, i) => (
-                <li key={s.title} className="flex gap-4 md:flex-col md:gap-3">
+                <li key={s.title} data-reveal style={order(i)} className="flex gap-4 md:flex-col md:gap-3">
                   <div className="flex flex-col items-center md:flex-row">
                     <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-lg font-extrabold ${
                       s.gate ? "bg-[var(--site-gold)] text-[#1F1600]" : "bg-[var(--site-green)] text-white"}`}>{i + 1}</span>
@@ -166,7 +168,7 @@ export function LandingPage() {
                 </li>
               ))}
             </ol>
-            <ul className="mt-10 flex flex-wrap gap-x-8 gap-y-3 text-[15px] text-[var(--site-ink)]">
+            <ul data-reveal className="mt-10 flex flex-wrap gap-x-8 gap-y-3 text-[15px] text-[var(--site-ink)]">
               <li className="flex items-start gap-2"><WifiOff className="mt-1 h-4 w-4 shrink-0 text-[var(--site-green-600)]" aria-hidden="true" /> No signal? Reports are saved and sent when you're back online.</li>
               <li className="flex items-start gap-2"><Languages className="mt-1 h-4 w-4 shrink-0 text-[var(--site-green-600)]" aria-hidden="true" /> In English, Tagalog and Ilocano. Some screens are still in English only.</li>
             </ul>
@@ -176,7 +178,7 @@ export function LandingPage() {
         {/* ── Features ── */}
         <Section id="features" eyebrow="Features" title="Advisories, emergency help, and a map for LGU staff">
           <Tabs value={tab} onValueChange={setTab} className="mt-8">
-            <div className="grid items-start gap-10 md:grid-cols-[1fr_260px] lg:gap-20">
+            <div data-reveal className="grid items-start gap-10 md:grid-cols-[1fr_260px] lg:gap-20">
               <div className="min-w-0">
                 <TabsList className="grid h-auto w-full grid-cols-3 gap-1 rounded-md bg-[var(--site-paper)] p-1 sm:inline-grid sm:w-auto">
                   {FEATURES.map((f) => (
@@ -186,8 +188,11 @@ export function LandingPage() {
                     </TabsTrigger>
                   ))}
                 </TabsList>
+                {/* Fix 2.5: all three panels stay mounted in one grid cell, so the tallest sets the
+                    height (switching tabs never moves the page), and they share one text width. */}
+                <div className="mt-7 grid">
                 {FEATURES.map((f) => (
-                  <TabsContent key={f.id} value={f.id} className="mt-7">
+                  <TabsContent key={f.id} value={f.id} forceMount className="tab-panel col-start-1 row-start-1 mt-0 min-w-0 max-w-xl">
                     <h3 className="text-balance text-2xl font-extrabold">{f.title}</h3>
                     <p className="mt-3 max-w-xl text-[17px] leading-relaxed text-[var(--site-muted)]">{f.body}</p>
                     <ul className="mt-5 space-y-2.5">
@@ -198,12 +203,22 @@ export function LandingPage() {
                       ))}
                     </ul>
                     {f.note && <p className="mt-5 max-w-xl border-l-4 border-red-700 pl-3 text-[15px] text-[var(--site-ink)]">{f.note}</p>}
-                    <div className="mt-8 md:hidden"><Phone label={`One Vizcaya app: ${f.label} screen`}>{f.screen}</Phone></div>
+                    <div className="mt-8 md:hidden"><Phone label={`One Vizcaya app: ${f.label} screen`}><f.Screen active={f.id === tab} /></Phone></div>
                   </TabsContent>
                 ))}
+                </div>
               </div>
               <div className="hidden md:block">
-                <Phone label={`One Vizcaya app: ${current.label} screen`}>{current.screen}</Phone>
+                <Phone label={`One Vizcaya app: ${current.label} screen`}>
+                  {/* The three screens share one cell and crossfade (1.1). */}
+                  <div className="grid">
+                    {FEATURES.map((f) => (
+                      <div key={f.id} data-on={f.id === tab} className="screen-fade col-start-1 row-start-1 bg-white">
+                        <f.Screen active={f.id === tab} />
+                      </div>
+                    ))}
+                  </div>
+                </Phone>
               </div>
             </div>
           </Tabs>
@@ -245,11 +260,11 @@ export function LandingPage() {
         {/* ── Trust & privacy ── */}
         <Section id="privacy" eyebrow="Privacy" title="Accountable reporting, protected data">
           <div className="mt-8 grid gap-4 md:grid-cols-3">
-            <Card icon={UserCheck} title="Verified, not anonymous">Every report is tied to an account with a verified mobile number, and new accounts confirm they are in Nueva Vizcaya. This discourages false and prank reports, so LGUs can act with confidence.</Card>
-            <Card icon={ShieldCheck} title="Built for the Data Privacy Act">Made to follow the Data Privacy Act of 2012 (RA 10173). Photos are stripped of hidden metadata before upload (camera photos show a visible place and time stamp), and you can download your data or delete your account from the app.</Card>
-            <Card icon={Archive} title="Archived, not erased">Reports are official LGU records. If you delete your account, your personal profile is removed and your reports are kept as archived records until they are deleted, 24 months after filing.</Card>
+            <Card i={0} icon={UserCheck} title="Verified, not anonymous">Every report is tied to an account with a verified mobile number, and new accounts confirm they are in Nueva Vizcaya. This discourages false and prank reports, so LGUs can act with confidence.</Card>
+            <Card i={1} icon={ShieldCheck} title="Built for the Data Privacy Act">Made to follow the Data Privacy Act of 2012 (RA 10173). Photos are stripped of hidden metadata before upload (camera photos show a visible place and time stamp), and you can download your data or delete your account from the app.</Card>
+            <Card i={2} icon={Archive} title="Archived, not erased">Reports are official LGU records. If you delete your account, your personal profile is removed and your reports are kept as archived records until they are deleted, 24 months after filing.</Card>
           </div>
-          <div className="mt-6 overflow-hidden rounded-md border border-[var(--site-line)]">
+          <div data-reveal className="mt-6 overflow-hidden rounded-md border border-[var(--site-line)]">
             <h3 className="flex items-center gap-2 border-b border-[var(--site-line)] bg-[var(--site-paper)] px-5 py-3 font-bold">
               <Users className="h-4 w-4 text-[var(--site-green-600)]" aria-hidden="true" /> Who can see what
             </h3>
@@ -262,25 +277,15 @@ export function LandingPage() {
               ))}
             </dl>
           </div>
-          <div id="endorsement" className="mt-10 grid gap-6 border-t border-[var(--site-line)] pt-8 md:grid-cols-[20rem_1fr] md:gap-10">
-            <h3 className="text-lg font-bold">Reviewed by the Province</h3>
-            <div className="max-w-2xl space-y-3 text-[17px] leading-relaxed text-[var(--site-muted)]">
-              <p>
-                One Vizcaya was presented to the Technical Review Committee (PA, PDRRMO, PPDO, PITD) on June 10, 2026, and endorsed by the
-                Office of the Provincial Administrator (Endorsement Ref. No. G-373, June 11, 2026). The committee's feedback, including
-                PDRRMO's, shaped how reports move from the municipality to the Province.
-              </p>
-              <Link to="/privacy" className="inline-flex min-h-[44px] items-center gap-1.5 font-bold text-[var(--site-green)] underline-offset-4 hover:underline">
-                Read the full Data Privacy Notice <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </Link>
-            </div>
-          </div>
+          <Link to="/privacy" className="mt-6 inline-flex min-h-[44px] items-center gap-1.5 text-[17px] font-bold text-[var(--site-green)] underline-offset-4 hover:underline">
+            Read the full Data Privacy Notice <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </Link>
         </Section>
 
         {/* ── Download ── */}
-        <section id="download" aria-labelledby="download-title" className="on-dark scroll-mt-16 bg-[var(--site-green)] text-white">
-          <div className="mx-auto grid max-w-6xl gap-10 px-4 py-14 md:grid-cols-[1fr_auto] md:items-center md:py-20">
-            <div>
+        <section id="download" aria-labelledby="download-title" className="on-dark bg-[var(--site-green)] text-white">
+          <div className="mx-auto grid max-w-6xl gap-10 px-4 py-12 md:grid-cols-[1fr_auto] md:items-center md:py-16">
+            <div data-reveal>
               <p className="inline-block rounded-sm bg-[var(--site-gold)] px-2 py-0.5 text-sm font-bold text-[#1F1600]">Pilot</p>
               <h2 id="download-title" className="mt-3 text-balance text-3xl font-extrabold md:text-[2.5rem] md:leading-tight">Get One Vizcaya on your Android phone</h2>
               <p className="mt-3 max-w-xl text-[17px] text-white/85">
@@ -314,16 +319,16 @@ export function LandingPage() {
 function SectionHead({ id, eyebrow, title }: { id: string; eyebrow: string; title: string }) {
   return (
     <>
-      <p className="text-[15px] font-bold text-[var(--site-green-600)]">{eyebrow}</p>
-      <h2 id={`${id}-title`} className="mt-2 max-w-3xl text-balance text-3xl font-extrabold leading-tight md:text-[2.4rem]">{title}</h2>
+      <p data-reveal className="text-[15px] font-bold text-[var(--site-green-600)]">{eyebrow}</p>
+      <h2 data-reveal style={order(1)} id={`${id}-title`} className="mt-2 max-w-3xl text-balance text-3xl font-extrabold leading-tight md:text-[2.4rem]">{title}</h2>
     </>
   );
 }
 
 function Section({ id, eyebrow, title, muted = false, children }: { id: string; eyebrow: string; title: string; muted?: boolean; children: React.ReactNode }) {
   return (
-    <section id={id} aria-labelledby={`${id}-title`} className={`scroll-mt-16 ${muted ? "bg-[var(--site-paper)]" : ""}`}>
-      <div className="mx-auto max-w-6xl px-4 py-14 md:py-20">
+    <section id={id} aria-labelledby={`${id}-title`} className={muted ? "bg-[var(--site-paper)]" : undefined}>
+      <div className="mx-auto max-w-6xl px-4 py-12 md:py-16">
         <SectionHead id={id} eyebrow={eyebrow} title={title} />
         {children}
       </div>
@@ -331,9 +336,9 @@ function Section({ id, eyebrow, title, muted = false, children }: { id: string; 
   );
 }
 
-function Card({ icon: Icon, title, children }: { icon: LucideIcon; title: string; children: React.ReactNode }) {
+function Card({ i, icon: Icon, title, children }: { i: number; icon: LucideIcon; title: string; children: React.ReactNode }) {
   return (
-    <div className="rounded-md border border-[var(--site-line)] bg-white p-5">
+    <div data-reveal style={order(i)} className="rounded-md border border-[var(--site-line)] bg-white p-5">
       <Icon className="h-6 w-6 text-[var(--site-green-600)]" aria-hidden="true" />
       <h3 className="mt-3 text-lg font-bold">{title}</h3>
       <p className="mt-1.5 text-[15px] leading-relaxed text-[var(--site-muted)]">{children}</p>
@@ -341,9 +346,11 @@ function Card({ icon: Icon, title, children }: { icon: LucideIcon; title: string
   );
 }
 
-// The section in the middle of the viewport, for the header's active link.
+// The section in the middle of the viewport, for the header's active link and
+// the URL hash. Undefined until the spy has seen a section, so a link like
+// /#coverage keeps its hash while the page scrolls to it.
 function useActiveSection(ids: string[]) {
-  const [active, setActive] = useState<string | null>(null);
+  const [active, setActive] = useState<string | null | undefined>(undefined);
   const key = ids.join(",");
   useEffect(() => {
     const els = key.split(",").map((id) => document.getElementById(id)).filter((e): e is HTMLElement => !!e);
@@ -356,5 +363,17 @@ function useActiveSection(ids: string[]) {
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => { obs.disconnect(); window.removeEventListener("scroll", onScroll); };
   }, [key]);
-  return active;
+  // Fix 2.4: the hash follows the section in view (none at the top), replacing
+  // the current history entry. The native History method: TanStack Router
+  // patches history.replaceState and would treat this as a navigation and
+  // scroll the section into view under the reader.
+  // The path check skips a late spy update that lands after a link has
+  // already left this page.
+  const [path] = useState(() => location.pathname);
+  useEffect(() => {
+    if (active === undefined || location.pathname !== path) return;
+    const url = `${path}${location.search}${active ? `#${active}` : ""}`;
+    if (url !== `${path}${location.search}${location.hash}`) History.prototype.replaceState.call(history, history.state, "", url);
+  }, [active, path]);
+  return active ?? null;
 }

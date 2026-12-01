@@ -109,4 +109,17 @@ function keepOrder(a, b) {
     || String(a.id).localeCompare(String(b.id));
 }
 
-module.exports = { OFFICE_TYPES, officeTypeOf, isHotline, tierOf, coreName, duplicateKey, seedId, keepOrder };
+/**
+ * The number a merge gives the kept record as its second number (altPhone),
+ * or null. Only a verified hotline merged into its office carries its number
+ * over, e.g. the NDRRMC Hotline's mobile number onto the NDRRMC Operations
+ * Center (project lead, round 2). No other number is ever copied.
+ */
+function carriedPhone(kept, removed) {
+  const phone = String(removed.phone || "").trim();
+  if (!isHotline(removed) || removed.verified !== true || !phone || phone.includes("#")) return null;
+  if (kept.altPhone || phone === String(kept.phone || "").trim()) return null;
+  return phone;
+}
+
+module.exports = { OFFICE_TYPES, officeTypeOf, isHotline, tierOf, coreName, duplicateKey, seedId, keepOrder, carriedPhone };

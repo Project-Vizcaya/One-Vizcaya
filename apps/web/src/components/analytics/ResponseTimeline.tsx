@@ -2,13 +2,15 @@
 // One Vizcaya. Use is governed by the LICENSE file at the repository root.
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import type { AnalyticsSummary } from "@/hooks/useAnalyticsSummary";
 import type { Report } from "@/types";
 
 // PDRRMO §14 indicators: response, referral and resolution time, computed from
 // the server-stamped acknowledgedAt / referredAt / resolvedAt. Reports from
 // before these were recorded have no timestamps and are simply not counted —
 // every figure states how many reports it is based on, so a small sample is
-// visible rather than hidden.
+// visible rather than hidden. The Auditor's page passes the same figures from
+// the server (`timeline`, getAnalyticsSummary).
 
 function hours(a?: Date, b?: Date): number | null {
   if (!a || !b) return null;
@@ -31,15 +33,18 @@ function stats(values: number[]) {
   return { median, mean, n: s.length };
 }
 
-export function ResponseTimeline({ reports }: { reports: Report[] }) {
+export function ResponseTimeline({ reports = [], timeline }: { reports?: Report[]; timeline?: AnalyticsSummary["timeline"] }) {
   const rows = [
     { label: "Time to first response", hint: "reported → acknowledged",
-      s: stats(reports.map((r) => hours(r.reportedAt, r.acknowledgedAt)).filter((x): x is number => x !== null)) },
+      s: timeline ? timeline.response
+        : stats(reports.map((r) => hours(r.reportedAt, r.acknowledgedAt)).filter((x): x is number => x !== null)) },
     { label: "Time to referral", hint: "reported → routed / assigned",
-      s: stats(reports.map((r) => hours(r.reportedAt, r.referredAt)).filter((x): x is number => x !== null)) },
+      s: timeline ? timeline.referral
+        : stats(reports.map((r) => hours(r.reportedAt, r.referredAt)).filter((x): x is number => x !== null)) },
     { label: "Time to resolution", hint: "reported → solved",
-      s: stats(reports.filter((r) => r.status === "solved")
-        .map((r) => hours(r.reportedAt, r.resolvedAt)).filter((x): x is number => x !== null)) },
+      s: timeline ? timeline.resolution
+        : stats(reports.filter((r) => r.status === "solved")
+          .map((r) => hours(r.reportedAt, r.resolvedAt)).filter((x): x is number => x !== null)) },
   ];
   return (
     <Card>

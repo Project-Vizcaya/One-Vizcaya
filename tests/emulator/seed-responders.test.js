@@ -32,6 +32,9 @@ test("a first sync writes every entry with an office type; a second changes noth
   assert.equal(bfp.officeType, "BFP");
   assert.equal(bfp.type, "fire"); // the old tag stays for older screens
   assert.equal(docs.find((d) => d.data().name === "PDRRMO Nueva Vizcaya").data().officeType, "PDRRMO");
+  // The NDRRMC Hotline's mobile number is the Operations Center's second number.
+  const ops = docs.find((d) => d.id === "all_disaster_ndrrmc_operations_center").data();
+  assert.deepEqual([ops.phone, ops.altPhone], ["02-8911-5061", "09178990098"]);
 
   const second = await seed();
   assert.equal(second.total, first.total);

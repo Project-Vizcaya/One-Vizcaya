@@ -1,7 +1,7 @@
 # One Vizcaya: project status (what's done, being built, queued)
 
-**Last updated:** 1 December 2026, ~16:00 UTC. In `main`: PRs #139–#142 (everything up to Weather + Post Maker). Maps going in through PR #143. Still being finished: Landing page, round-2 follow-ups.
-finishes. If it stops being updated, the newest state is whatever is on the branch below.
+**Last updated:** 1 December 2026, ~21:45 UTC (end of the work session). **All nine parts and the round-2
+follow-ups are built and merged into `main`** (PRs #139–#144). What is NOT done is listed in **§7** below.
 
 **Where the work is:** `main`. At the project lead's request (1 Dec), every finished part is merged into
 `main` as soon as it's done (through the work branch `claude/one-vizcaya-general-updates-QhJAr`). Nothing in
@@ -15,16 +15,16 @@ your answers to the open questions are in [`plan/decisions-round-1.md`](plan/dec
 [`plan/website-bug-hunt-2026-11-30.md`](plan/website-bug-hunt-2026-11-30.md) (residents' names replaced) and the
 app review list to [`plan/mobile-review-P1-P7.md`](plan/mobile-review-P1-P7.md).
 
-> **Stopping point, night of 1 Dec (PH):** the project lead asked to finish only the builds already in progress
-> (Maps, Landing page, round-2 follow-ups) and start nothing new. Left for January, in this order:
-> 1. finish any of those three parts not marked merged below (their backup branches hold the work);
+> **Stopping point, night of 1 Dec (PH):** the builds in progress (Maps, Landing page, round-2 follow-ups) were
+> finished and merged; nothing new was started. Left for January, in this order (details in §7):
+> 1. (done) the three last builds;
 > 2. the independent reviews of every merged part (task files in `plan/tasks/`; the reviewer's checklist is in
 >    `plan/agent-brief.md`), with corrections as new PRs;
 > 3. review Phases 2–5 and the combined summary (`plan/review-brief.md`), then Phase 6 with the project lead;
 > 4. the app side of the SOS closure, once the mobile notes are in;
 > 5. deploy (§5) and a new test build.
 
-Legend: ✅ done · 🔀 built and merged into `main` (PRs #139, #140, #141), independent review still running · 🔨 built, waiting for review/merge · 🔄 being built now · ⏳ queued · ⏸ waiting for a decision ·
+Legend: ✅ done · 🔀 built, tested and merged into `main` (PRs #139–#144); independent review NOT yet run · 🔨 built, waiting for review/merge · 🔄 being built now · ⏳ queued · ⏸ waiting for a decision ·
 ❌ not started
 
 ---
@@ -42,7 +42,7 @@ Legend: ✅ done · 🔀 built and merged into `main` (PRs #139, #140, #141), in
 | 6.6–6.8 | No result recorded | Retest in the next build |
 | 6.9 Privacy Requests | Works | ✅ |
 | 6.10 Console stays signed in | No result recorded | Retest |
-| 6.11 Public website | No result recorded | Landing fixes ⏳ part "landing" |
+| 6.11 Public website | No result recorded | 🔀 Landing fixes merged (PR #144); retest |
 | 6.12 End of Friday | — | — |
 
 ## 2. Website bug hunt (ONE-VIZCAYA-FIXES.md)
@@ -62,15 +62,16 @@ Legend: ✅ done · 🔀 built and merged into `main` (PRs #139, #140, #141), in
 | D3 | Weather: forecast error, PAGASA on/off (Super Admins), UV rounding, map centred on Nueva Vizcaya | 🔀 (PR #141) | `fix/weather` |
 | D5 | Post Maker: Download/Copy (real cause: toBlob misuse, now fixed), text fitting, Image summary option | 🔀 (PR #141) | `fix/weather` |
 | D1 | Hazard Watch borders, PSA/NAMRIA border data with an old/new switch (compare before deciding), clustering, sources status, Incident Map labels | 🔀 (PR #143). Business pins: needs a Map Style in Google Cloud Console (see map-boundaries.md) | `fix/maps` |
-| P1 1.1–1.2 | Landing motion; endorsement removed everywhere (incl. "Reviewed by the Province") | ⏳ | `fix/landing` |
-| P2 2.2–2.6 | Landing bugs (clipped button, header overlap, URL hash, tab width, empty phone) | ⏳ | `fix/landing` |
+| P1 1.1–1.2 | Landing motion (hero phone plays the reporting flow, tab crossfade, alerts/pins/SOS animate in, scroll reveals, all off with reduced motion); endorsement removed everywhere (incl. "Reviewed by the Province") | 🔀 (PR #144) | `fix/landing` |
+| P2 2.2–2.6 | Landing bugs (clipped button, header overlap, URL hash, tab width, empty phone) | 🔀 (PR #144) | `fix/landing` |
 | P2 2.7 + Coverage map | Accurate but stylized Coverage map, labels | 🔀 (PR #143) | `fix/maps` |
 | P3 copy | "Now in pilot…", "Archived, not erased" | ⏸ not changed without your approval | — |
 
-Round-2 follow-ups (your answers of 1 Dec), 🔄 being built on `fix/round2`: SOS history kept 24 months then deleted;
-escalation to the Province after 5 minutes (or at once when marked can't-wait); NDRRMC Hotline number added to
-the kept Operations Center record; auditors see Analytics built from summaries without personal data; the Users
-page role change must also update the sign-in permission. ⏳
+Round-2 follow-ups (your answers of 1 Dec), 🔀 merged (PR #144): SOS history kept 24 months then deleted
+(`deleteExpiredSosHistory`); escalation to the Province after 5 minutes (or at once when marked can't-wait); NDRRMC
+Hotline number added to the kept Operations Center record; auditors see Analytics from server summaries without
+personal data (`getAnalyticsSummary`; auditors can no longer read report documents); role changes go through
+`setAdminRole` so the sign-in permission updates.
 
 ## 3. App review items P1–P7
 
@@ -120,11 +121,11 @@ items: 🔀 built and merged (`fix/mobile-signin`, PR #140; independent review s
 | Phase | Skills | Status | Output |
 |---|---|---|---|
 | 1 Map the codebase | graphify | ✅ | [`../review/1-codebase-map.md`](../review/1-codebase-map.md), [`../review/graphify/GRAPH_REPORT.md`](../review/graphify/GRAPH_REPORT.md) |
-| 2 UX and flows | intent, evaluate, journey, fortify, include | ⏳ after the fixes are merged | `docs/review/2-ux-and-flows.md` |
-| 3 Visual design | ui-ux-pro-max, impeccable critique, frontend-design | ⏳ | `docs/review/3-visual-design.md` |
-| 4 Web | design-taste-frontend, impeccable audit | ⏳ | `docs/review/4-web.md` |
-| 5 Security and quality | security-and-hardening, find-security-vulnerabilities-in-code, code-review-and-quality, performance-optimization (Strix not available here: not installed, Docker not running) | ⏳ | `docs/review/5-security-and-quality.md` |
-| Combined report | — | ⏳ | `docs/review/00-summary.md` |
+| 2 UX and flows | intent, evaluate, journey, fortify, include | ❌ not started (January) | `docs/review/2-ux-and-flows.md` |
+| 3 Visual design | ui-ux-pro-max, impeccable critique, frontend-design | ❌ not started (January) | `docs/review/3-visual-design.md` |
+| 4 Web | design-taste-frontend, impeccable audit | ❌ not started (January) | `docs/review/4-web.md` |
+| 5 Security and quality | security-and-hardening, find-security-vulnerabilities-in-code, code-review-and-quality, performance-optimization (Strix not available here: not installed, Docker not running) | ❌ not started (January) | `docs/review/5-security-and-quality.md` |
+| Combined report | — | ❌ not started (January) | `docs/review/00-summary.md` |
 | 6 Fixes you choose | spec, plan, incremental-implementation, TDD, impeccable polish | ⏸ after you choose | — |
 
 The review tool's brief is [`plan/review-brief.md`](plan/review-brief.md). Phases 2–5 were moved after the
@@ -182,3 +183,61 @@ All backups start from commit `d474b14`. A part already merged into `claude/one-
 
 Uncommitted work in progress at the moment a session ends is not in the backups; at most the last item of a part
 may need redoing.
+
+## 7. What is NOT done (end of 1 Dec 2026)
+
+Everything in §1–§3 is built, tested with the automated suites (functions 201, rules/emulator 222, app 362,
+web build, CI green on each PR) and merged into `main`. What remains:
+
+### 7.1 Work not done yet
+1. **Independent reviews** of every part (Audit, SOS + responders, Broadcasts, Users + 6.3, App report flow, App
+   sign-in, Weather + Post Maker, Maps, Landing, Round-2). Each part was self-checked and tested, but the second,
+   independent review was cut off by the usage limit every time. Do these first in January (reviewer checklist:
+   `plan/agent-brief.md`; task files: `plan/tasks/`); put corrections in new PRs.
+2. **Full project review Phases 2–5** and `docs/review/00-summary.md` (Phase 1 is done). Brief:
+   `plan/review-brief.md`. Then Phase 6 (fixes you choose).
+3. **SOS closure in the app (P0 app side):** the server already sends the phone a `sos_closed` message and refuses
+   location writes after closing; the app still has to listen, leave the SOS screen, stop location sharing, and
+   show the message. Waiting for your mobile notes. List of changes: `../4-app-and-website/sos-false-alarms.md`.
+4. **Test Build Guide steps for this round** (how to test each new fix on the phones and the console) are not
+   written yet. Use the PR descriptions #139–#144 as the checklist until then.
+5. **Nothing tested on a real phone or in the signed-in console yet.** In particular: phone sign-in changes, SMS
+   autofill, offline reports and background sending, FCM (one notification per phone, tag replacement), Post
+   Maker download/copy in Chrome/Edge, the maps on real Google tiles.
+
+### 7.2 Small known gaps
+- Hazard Watch's PAGASA line says "not updating" instead of "turned off by the administrator" when the PAGASA
+  switch is off.
+- Google's business pins still show on the maps until a Map Style is attached to the Map ID in Google Cloud
+  Console (steps in `../4-app-and-website/map-boundaries.md`).
+- Barangay borders (and the barangay shown in Hazard Watch popups, marked "estimated") still use the old
+  low-detail file.
+- The app's first sign-in screen lets "Send code" be tapped again within 60 s for the same number (the code
+  screen's Resend has the countdown).
+- One PAGASA switch controls both the regional page and the PAGASA mobile API; two switches would be needed to
+  turn on only one of them.
+
+### 7.3 Decisions and reviews waiting for you (or legal / others)
+- **Legal / DPO:** privacy wording for the location saved at setup (PRIVACY.md and in-app policy); whether that
+  switch should be opt-in instead of on by default; the 24-month number block after account deletion; the
+  24-month SOS-history period; the audit-log retention write-up (`../3-agencies-and-legal/audit-log-retention.md`,
+  ≥ 5 years, National Archives disposal authority) and whether the existing 24-month report deletion job also
+  needs National Archives authority.
+- **Native speaker:** Tagalog and Ilocano strings in `../2-fill-in/translation-review.md`.
+- **You:** compare the new PSA/NAMRIA borders with the previous ones (Border data switch) and choose; upgrade the
+  barangay borders too?; redraw the logo/favicon outline from the new data?; confirm the responder records kept
+  (`../4-app-and-website/responder-duplicates.md`; PDRRMO is seeded twice with different numbers); open question
+  11 (admins fully deleting citizen accounts); the P3 landing copy items ("Now in pilot…", "Archived, not
+  erased"); Post Maker landscape text size (judge from real exports).
+
+### 7.4 Before deploying `main` (see §5 for the order)
+- New Cloud Functions in this round: `defaultUserRole`, `deleteExpiredSosHistory`, `deleteMyAccount`,
+  `deleteUsers`, `escalateAlertDraft`, `getAnalyticsSummary`, `liftExpiredNumberBlocks`, `markTestAccount`,
+  `onFcmTokenClaimed`, `setPagasaFeed`, `setUserDeactivated`, `unblockDeletedNumber`, plus the audit triggers and
+  `recordAdminSignIn` / `logAuditExport`. Every **callable** must allow unauthenticated invocations at the Cloud
+  Run level (the "If a console button says internal" section of the Test Build Guide), or its button shows
+  "Couldn't reach the server function".
+- Deploy indexes (several new audit_logs indexes) and wait until they are Enabled, then functions, then rules and
+  storage, then hosting; then build the APK.
+- The PAGASA switch starts OFF after deploy.
+

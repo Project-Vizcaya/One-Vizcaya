@@ -23,10 +23,13 @@ import { toast } from "@/hooks/useToast";
 //
 // A municipal admin's urgent alert needs another admin of the same town. If
 // none acts, the requester can ask the provincial admins instead, with a note
-// (escalateAlertDraft); only then may a provincial admin approve it
-// (decision 8; the rule itself is in apps/functions/alerts/approval.js).
+// (escalateAlertDraft): once the alert has waited 5 minutes, or at once if it
+// can't wait (life-threatening or imminent), with the reason. Only then may a
+// provincial admin approve it (decision 8, round 2; the rule itself is in
+// apps/functions/alerts/approval.js).
 
 const PROVINCIAL_ROLES = ["admin", "provincial_admin", "super_admin"];
+const ESCALATE_AFTER_MS = 5 * 60 * 1000; // ESCALATE_AFTER_MS in alerts/approval.js
 
 interface Draft {
   id: string;
@@ -39,6 +42,7 @@ interface Draft {
   requestedByRole: string | null;
   escalatedToProvince: boolean;
   escalationNote: string | null;
+  cantWait: boolean;
   source: string | null;
   evidence: Record<string, unknown> | null;
   createdAt: Date | null;
@@ -75,6 +79,7 @@ function usePendingDrafts() {
           requestedByRole: typeof x.requestedByRole === "string" ? x.requestedByRole : null,
           escalatedToProvince: x.escalatedToProvince === true,
           escalationNote: typeof x.escalationNote === "string" ? x.escalationNote : null,
+          cantWait: x.cantWait === true,
           source: typeof x.source === "string" ? x.source : null,
           evidence: x.evidence && typeof x.evidence === "object" ? (x.evidence as Record<string, unknown>) : null,
           createdAt: toDate(x.createdAt),
@@ -96,7 +101,7 @@ const decideAlertDraft = httpsCallable<
 >(functions, "decideAlertDraft");
 
 const escalateAlertDraft = httpsCallable<
-  { draftId: string; note: string },
+  { draftId: string; note: string; cantWait: boolean },
   { escalatedToProvince: boolean; approvers: number }
 >(functions, "escalateAlertDraft");
 
@@ -104,6 +109,14 @@ const escalateAlertDraft = httpsCallable<
 // another admin of that town may approve it.
 const awaitsTownAdmin = (d: Draft) =>
   !!d.municipality && d.requestedByRole === "municipal_admin" && !d.escalatedToProvince;
+
+// Time left before the requester may ask the province without "can't wait".
+const waitLeft = (d: Draft, now: number) =>
+  d.createdAt ? Math.max(0, d.createdAt.getTime() + ESCALATE_AFTER_MS - now) : ESCALATE_AFTER_MS;
+const minSec = (ms: number) => {
+  const s = Math.ceil(ms / 1000);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+};
 
 export function PendingAlertsCard() {
   const { drafts, loading } = usePendingDrafts();
@@ -113,9 +126,20 @@ export function PendingAlertsCard() {
   const [confirming, setConfirming] = useState<string | null>(null);
   const [rejecting, setRejecting] = useState<string | null>(null);
   const [escalating, setEscalating] = useState<string | null>(null);
+  // Asking the province before the 5-minute wait is over: "can't wait".
+  const [cantWait, setCantWait] = useState(false);
   const [note, setNote] = useState("");
   const now = Date.now();
   const me = auth.currentUser?.uid ?? null;
+
+  // Re-render every second while one of my alerts counts down its wait.
+  const [, setTick] = useState(0);
+  const counting = drafts.some((d) => d.requestedBy === me && awaitsTownAdmin(d) && waitLeft(d, now) > 0);
+  useEffect(() => {
+    if (!counting) return;
+    const t = setInterval(() => setTick((n) => n + 1), 1000);
+    return () => clearInterval(t);
+  }, [counting]);
 
   const open = (mode: "confirm" | "reject" | "escalate" | null, id: string) => {
     setConfirming(mode === "confirm" ? id : null);
@@ -143,7 +167,7 @@ export function PendingAlertsCard() {
   const escalate = async (d: Draft) => {
     setBusy(d.id);
     try {
-      await escalateAlertDraft({ draftId: d.id, note: note.trim() });
+      await escalateAlertDraft({ draftId: d.id, note: note.trim(), cantWait });
       toast({
         title: "Sent to the provincial admins",
         description: "They have been notified with your note. Nothing goes out until one of them approves it.",
@@ -178,6 +202,7 @@ export function PendingAlertsCard() {
           // A provincial admin waits until the requester asks the province.
           const canApprove = !expired && !mine && !(isProvincial && townOnly);
           const requester = mine ? "you" : d.requestedByName || "the requesting admin";
+          const left = waitLeft(d, now);
           return (
             <div key={d.id} className={`rounded-lg border p-3 space-y-2 ${d.urgent ? "border-red-300" : ""} ${expired ? "opacity-60" : ""}`}>
               <div className="flex flex-wrap items-center gap-1.5">
@@ -185,13 +210,14 @@ export function PendingAlertsCard() {
                 <Badge variant="outline" className="text-xs">{where}</Badge>
                 {d.source && <Badge variant="secondary" className="text-xs">{d.source}</Badge>}
                 {d.escalatedToProvince && <Badge variant="secondary" className="text-xs">Sent to provincial admins</Badge>}
+                {d.escalatedToProvince && d.cantWait && <Badge variant="destructive" className="text-xs">Can't wait</Badge>}
                 {expired && <Badge variant="outline" className="text-xs">Expired — can no longer be sent</Badge>}
               </div>
               <p className="text-sm font-semibold">{d.title}</p>
               <p className="text-xs">{d.body}</p>
               {d.escalatedToProvince && d.escalationNote && (
                 <p className="text-xs rounded-md bg-muted/50 p-2">
-                  <span className="font-medium">Note from {requester}:</span> “{d.escalationNote}”
+                  <span className="font-medium">{d.cantWait ? `Why it can't wait, from ${requester}` : `Note from ${requester}`}:</span> “{d.escalationNote}”
                 </p>
               )}
               <p className="text-xs text-muted-foreground">
@@ -228,19 +254,23 @@ export function PendingAlertsCard() {
               ) : escalating === d.id ? (
                 <div className="space-y-2">
                   <p id={`esc-${d.id}`} className="text-xs text-muted-foreground">
-                    Note for the provincial admins (required): why no other {d.municipality} admin can approve it. Recorded in the Audit Log.
+                    {cantWait
+                      ? "Only if it can't wait: a threat to life, or about to happen. Say why (required); the provincial admins are asked at once. Recorded in the Audit Log."
+                      : `Note for the provincial admins (required): why no other ${d.municipality} admin can approve it. Recorded in the Audit Log.`}
                   </p>
                   <Textarea
                     value={note}
                     onChange={(e) => setNote(e.target.value)}
                     maxLength={500}
                     aria-labelledby={`esc-${d.id}`}
-                    placeholder={`e.g. No other ${d.municipality} admin reachable; typhoon signal 3`}
+                    placeholder={cantWait
+                      ? "e.g. River overflowing at Purok 3; families must evacuate now"
+                      : `e.g. No other ${d.municipality} admin reachable; typhoon signal 3`}
                     className="text-xs min-h-[60px]"
                   />
                   <div className="flex flex-wrap gap-2">
                     <Button size="sm" className="h-7 text-xs" disabled={busy === d.id || note.trim().length < 5} onClick={() => escalate(d)}>
-                      {busy === d.id ? <Loader2 aria-hidden="true" className="h-3.5 w-3.5 animate-spin mr-1" /> : <Send aria-hidden="true" className="h-3.5 w-3.5 mr-1" />}Send to provincial admins
+                      {busy === d.id ? <Loader2 aria-hidden="true" className="h-3.5 w-3.5 animate-spin mr-1" /> : <Send aria-hidden="true" className="h-3.5 w-3.5 mr-1" />}{cantWait ? "Send to provincial admins now" : "Send to provincial admins"}
                     </Button>
                     <Button size="sm" variant="ghost" className="h-7 text-xs" disabled={busy === d.id} onClick={() => open(null, d.id)}>Cancel</Button>
                   </div>
@@ -249,12 +279,17 @@ export function PendingAlertsCard() {
                 <div className="flex flex-wrap gap-2">
                   {mine && !expired && (
                     <span className="text-xs text-muted-foreground self-center">
-                      {townOnly ? `Waiting for another ${d.municipality} admin to approve.` : "Waiting for another admin to approve."}
+                      {!townOnly
+                        ? "Waiting for another admin to approve."
+                        : left > 0
+                          ? `Waiting for another ${d.municipality} admin to approve. You can ask the provincial admins in ${minSec(left)}, or now if it can't wait.`
+                          : `Waiting for another ${d.municipality} admin to approve. You can now ask the provincial admins.`}
                     </span>
                   )}
                   {!mine && !expired && isProvincial && townOnly && (
                     <span className="text-xs text-muted-foreground self-center">
-                      Waiting for another {d.municipality} admin. You can approve it only if the requesting admin asks the province.
+                      Waiting for another {d.municipality} admin. You can approve it only if the requesting admin asks the province
+                      (after 5 minutes, or at once if it can't wait).
                     </span>
                   )}
                   {canApprove && (
@@ -263,8 +298,8 @@ export function PendingAlertsCard() {
                     </Button>
                   )}
                   {mine && !expired && townOnly && (
-                    <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => open("escalate", d.id)}>
-                      <Send aria-hidden="true" className="h-3.5 w-3.5 mr-1" /> Ask a provincial admin instead…
+                    <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => { open("escalate", d.id); setCantWait(left > 0); }}>
+                      <Send aria-hidden="true" className="h-3.5 w-3.5 mr-1" /> {left > 0 ? "It can't wait: ask the province now…" : "Ask a provincial admin instead…"}
                     </Button>
                   )}
                   <Button size="sm" variant="outline" className="h-7 text-xs" onClick={() => open("reject", d.id)}>
