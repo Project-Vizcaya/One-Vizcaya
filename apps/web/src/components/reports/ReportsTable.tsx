@@ -43,22 +43,32 @@ interface ReportsTableProps {
   reports: Report[];
   loading: boolean;
   initialFilter?: string;
+  /** Pre-filled search; a report whose incident ID or ID equals it opens. */
+  initialSearch?: string;
 }
 
-export function ReportsTable({ reports, loading, initialFilter = "all" }: ReportsTableProps) {
+export function ReportsTable({ reports, loading, initialFilter = "all", initialSearch }: ReportsTableProps) {
   const { user } = useAuthStore();
   const sla = useSla();
   const [statusFilter, setStatusFilter] = useState<string>(initialFilter);
   const [showCritical, setShowCritical] = useState(false);
   const [showOverdue, setShowOverdue] = useState(false);
   const [showAssignedMe, setShowAssignedMe] = useState(false);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(initialSearch ?? "");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkStatus, setBulkStatus] = useState<ReportStatus | "">("");
   const [bulkConfirm, setBulkConfirm] = useState(false);
   const [selectedReport, setSelectedReport] = useState<Report | null>(null);
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
+
+  // Opened from a link (e.g. the Audit Log): open that report once it loads.
+  const [linkOpened, setLinkOpened] = useState(false);
+  useEffect(() => {
+    if (linkOpened || !initialSearch || loading) return;
+    const hit = reports.find((r) => r.incidentId === initialSearch || r.id === initialSearch);
+    if (hit) { setSelectedReport(hit); setLinkOpened(true); }
+  }, [linkOpened, initialSearch, loading, reports]);
 
   // Stable user name ref for filter — avoids recomputing on every user object change
   const userName = user?.name;
@@ -78,7 +88,8 @@ export function ReportsTable({ reports, loading, initialFilter = "all" }: Report
           r.municipality.toLowerCase().includes(q) ||
           r.description.toLowerCase().includes(q) ||
           r.location.toLowerCase().includes(q) ||
-          (r.incidentId ?? "").toLowerCase().includes(q)
+          (r.incidentId ?? "").toLowerCase().includes(q) ||
+          r.id.toLowerCase() === q
       );
     }
     if (dateFrom) list = list.filter((r) => r.reportedAt >= new Date(dateFrom));

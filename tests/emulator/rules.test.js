@@ -577,7 +577,34 @@ test("no admin can forge an audit log entry", async () => {
   const entry = { action: "role_assigned_direct", targetUid: "someone", at: serverTimestamp() };
   await assertFails(setDoc(doc(as("muni"), "audit_logs/f1"), entry));
   await assertFails(setDoc(doc(as("prov"), "audit_logs/f2"), entry));
-  await assertSucceeds(getDocs(collection(as("muni"), "audit_logs")));
+  await assertSucceeds(getDocs(collection(as("prov"), "audit_logs")));
+});
+
+test("a municipal admin reads only their own town's audit entries, with the page's queries (D7.3)", async () => {
+  const { orderBy, limit, getCountFromServer } = require("firebase/firestore");
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, "users/brgy"), { role: "barangay_admin", municipality: "Bambang", barangay: "Poblacion" });
+    await setDoc(doc(db, "audit_logs/bam"), { action: "report_status_changed", municipality: "Bambang", at: Timestamp.now() });
+    await setDoc(doc(db, "audit_logs/sol"), { action: "report_status_changed", municipality: "Solano", at: Timestamp.now() });
+    await setDoc(doc(db, "audit_logs/prov"), { action: "setting_changed", municipality: null, at: Timestamp.now() });
+  });
+  const town = (who, m) => query(collection(as(who), "audit_logs"), where("municipality", "==", m), orderBy("at", "desc"), limit(50));
+  const snap = await assertSucceeds(getDocs(town("muni", "Bambang")));
+  assert.deepEqual(snap.docs.map((d) => d.id), ["bam"]);
+  await assertSucceeds(getCountFromServer(query(collection(as("muni"), "audit_logs"), where("municipality", "==", "Bambang"))));
+  await assertSucceeds(getDoc(doc(as("muni"), "audit_logs/bam")));
+  // Another town, province-wide entries, or an unfiltered listing: refused.
+  await assertFails(getDocs(town("muni", "Solano")));
+  await assertFails(getDoc(doc(as("muni"), "audit_logs/sol")));
+  await assertFails(getDoc(doc(as("muni"), "audit_logs/prov")));
+  await assertFails(getDocs(collection(as("muni"), "audit_logs")));
+  // Provincial roles read everything; barangay admins and residents nothing.
+  const all = await assertSucceeds(getDocs(query(collection(as("prov"), "audit_logs"), orderBy("at", "desc"), limit(50))));
+  assert.equal(all.size, 3);
+  await assertSucceeds(getDocs(town("prov", null)));
+  await assertFails(getDocs(town("brgy", "Bambang")));
+  await assertFails(getDocs(town("citizen", "Bambang")));
 });
 
 test("no client can edit or delete an audit log entry, not even a super admin (D7.2)", async () => {

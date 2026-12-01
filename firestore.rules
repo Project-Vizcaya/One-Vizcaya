@@ -531,7 +531,9 @@ service cloud.firestore {
 
     // ─── Audit logs (written only by Cloud Functions; never changed) ─────────
     match /audit_logs/{logId} {
-      allow read:   if isAdmin();
+      // Provincial roles read every entry; a Municipal admin only their own
+      // town's (D7.3), so their queries must filter on municipality.
+      allow read:   if isProvincialAdmin() || municipalScoped(resource.data);
       // No client writes entries: every audited action is logged server-side.
       // Letting admins create them meant any admin could forge one. Nobody
       // edits or deletes an entry from a client, not even a super admin:

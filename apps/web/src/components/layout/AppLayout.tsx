@@ -70,7 +70,8 @@ const NAV_GROUPS = [
     label: "Administration",
     items: [
       { path: "/dashboard/privacy-requests", label: "Privacy Requests", icon: ShieldCheck, minRank: 3 },
-      { path: "/dashboard/audit", label: "Audit Log", icon: ClipboardList, minRank: 3 },
+      // Municipal admins see their own town's entries only (firestore.rules).
+      { path: "/dashboard/audit", label: "Audit Log", icon: ClipboardList, minRank: 2 },
     ],
   },
 ];

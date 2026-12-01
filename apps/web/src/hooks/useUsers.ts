@@ -11,10 +11,9 @@ import {
   doc,
   updateDoc,
   getDocs,
-  Timestamp,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
-import type { AdminUser, AuditLog } from "@/types";
+import type { AdminUser } from "@/types";
 import type { AdminRole } from "@/lib/firebase";
 
 export function useUsers() {
@@ -50,32 +49,4 @@ export async function saveUserRole(
   // a demoted/re-scoped account never keeps a stale barangay grant.
   update.barangay = role === "barangay_admin" ? (barangay ?? "") : null;
   await updateDoc(doc(db, "users", uid), update);
-}
-
-export function useAuditLog() {
-  const [logs, setLogs] = useState<AuditLog[]>([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    const q = query(collection(db, "audit_logs"), orderBy("timestamp", "desc"), limit(50));
-    const unsub = onSnapshot(q, (snap) => {
-      setLogs(
-        snap.docs.map((d) => {
-          const data = d.data();
-          return {
-            id: d.id,
-            action: data.action ?? "",
-            details: data.details ?? {},
-            userId: data.userId ?? "",
-            timestamp: data.timestamp instanceof Timestamp ? data.timestamp.toDate() : new Date(),
-            ipAddress: data.ipAddress,
-          } as AuditLog;
-        })
-      );
-      setLoading(false);
-    });
-    return unsub;
-  }, []);
-
-  return { logs, loading };
 }
