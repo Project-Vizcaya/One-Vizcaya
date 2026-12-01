@@ -135,7 +135,7 @@ export function LandingPage() {
         </Section>
 
         {/* ── How it works: the page's one tinted band ── */}
-        <section id="how" aria-labelledby="how-title" className="scroll-mt-16 bg-[var(--site-green-50)]">
+        <section id="how" aria-labelledby="how-title" className="bg-[var(--site-green-50)]">
           <div className="mx-auto max-w-6xl px-4 py-14 md:py-20">
             <SectionHead id="how" eyebrow="How it works" title="Every report has one clear path, and one office that answers for it" />
             <ol className="mt-10 grid gap-x-6 gap-y-2 md:grid-cols-4">
@@ -258,7 +258,7 @@ export function LandingPage() {
         </Section>
 
         {/* ── Download ── */}
-        <section id="download" aria-labelledby="download-title" className="on-dark scroll-mt-16 bg-[var(--site-green)] text-white">
+        <section id="download" aria-labelledby="download-title" className="on-dark bg-[var(--site-green)] text-white">
           <div className="mx-auto grid max-w-6xl gap-10 px-4 py-14 md:grid-cols-[1fr_auto] md:items-center md:py-20">
             <div>
               <p className="inline-block rounded-sm bg-[var(--site-gold)] px-2 py-0.5 text-sm font-bold text-[#1F1600]">Pilot</p>
@@ -302,7 +302,7 @@ function SectionHead({ id, eyebrow, title }: { id: string; eyebrow: string; titl
 
 function Section({ id, eyebrow, title, muted = false, children }: { id: string; eyebrow: string; title: string; muted?: boolean; children: React.ReactNode }) {
   return (
-    <section id={id} aria-labelledby={`${id}-title`} className={`scroll-mt-16 ${muted ? "bg-[var(--site-paper)]" : ""}`}>
+    <section id={id} aria-labelledby={`${id}-title`} className={muted ? "bg-[var(--site-paper)]" : undefined}>
       <div className="mx-auto max-w-6xl px-4 py-14 md:py-20">
         <SectionHead id={id} eyebrow={eyebrow} title={title} />
         {children}

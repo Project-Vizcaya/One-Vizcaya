@@ -173,6 +173,10 @@
 @media (prefers-reduced-motion: no-preference) {
   html { scroll-behavior: smooth; }
 }
+/* Fix 2.3: in-page links (nav, "Get the app", skip link) and keyboard focus
+   stop below the sticky header (64px + 1px border) with 16px to spare, the
+   same for every section. */
+html:has(.site) { scroll-padding-top: 81px; }
 
 .site {
   --site-green: #0B4B2E;       /* hsl(152 73% 17%), the console's brand green */
