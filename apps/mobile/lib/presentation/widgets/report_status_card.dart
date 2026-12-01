@@ -20,6 +20,7 @@ import '../../core/l10n/app_strings.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/color_utils.dart';
 import '../../features/reports/presentation/widgets/hub_progress_view.dart';
+import '../../core/utils/app_dates.dart';
 
 class ReportStatusCard extends StatefulWidget {
   final ProblemReport report;
@@ -107,10 +108,6 @@ class _ReportStatusCardState extends State<ReportStatusCard>
     } catch (_) {
       if (mounted) setState(() => _checkingFeedback = false);
     }
-  }
-
-  String _formatDate(DateTime date) {
-    return '${date.month}/${date.day}/${date.year}';
   }
 
   IconData _getStatusIcon(ReportStatus status) {
@@ -1036,7 +1033,7 @@ class _ReportStatusCardState extends State<ReportStatusCard>
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'Reported on: ${_formatDate(widget.report.reportedAt)}',
+                        'Reported on: ${AppDates.dateTime(widget.report.reportedAt)}',
                         style: Theme.of(context).textTheme.bodyMedium,
                       ),
                     ),

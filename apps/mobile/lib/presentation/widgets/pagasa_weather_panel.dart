@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 import 'package:url_launcher/url_launcher.dart';
 import '../../data/models/pagasa_product.dart';
+import '../../core/utils/app_dates.dart';
 
 typedef CardBuilder = Widget Function({required Widget child, EdgeInsets? margin});
 typedef TitleBuilder = Widget Function(String title, {IconData? icon});
@@ -368,8 +369,7 @@ class PagasaWeatherPanel extends StatelessWidget {
   /// reads the same as PAGASA's own "Issued at" text.
   static String _fmt(DateTime? t) {
     if (t == null) return 'at an unknown time';
-    final pht = t.toUtc().add(const Duration(hours: 8));
-    return '${DateFormat('MMM d, h:mm a').format(pht)} PHT';
+    return '${AppDates.dateTime(t)} PHT';
   }
 
   static String _fmtDate(String ymd) {

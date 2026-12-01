@@ -11,6 +11,7 @@ import '../../core/utils/toast_utils.dart';
 import '../../core/utils/color_utils.dart';
 import '../../data/services/notification_feed.dart';
 import 'dart:async';
+import '../../core/utils/app_dates.dart';
 
 class OtherScreens extends StatelessWidget {
   const OtherScreens({super.key});
@@ -470,7 +471,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     if (diff.inHours < 1) return '${diff.inMinutes}m ago';
     if (diff.inDays < 1) return '${diff.inHours}h ago';
     if (diff.inDays < 7) return '${diff.inDays}d ago';
-    return '${dt.month}/${dt.day}/${dt.year}';
+    return AppDates.date(dt);
   }
 
   ({IconData icon, Color color}) _visual(FeedItem item, Color accent) {

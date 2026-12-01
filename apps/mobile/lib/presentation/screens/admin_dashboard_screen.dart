@@ -31,6 +31,7 @@ import '../../core/constants/app_constants.dart';
 import '../../core/l10n/app_strings.dart';
 import '../state/municipality_state.dart';
 import 'qr_scanner_screen.dart';
+import '../../core/utils/app_dates.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // MAIN SCREEN
@@ -1246,9 +1247,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
       List<ProblemReport> reports, Color lguColor) async {
     final pdf = pw.Document();
 
-    final now = DateTime.now();
-    final dateStr =
-        '${now.day}/${now.month}/${now.year} ${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
+    final dateStr = AppDates.dateTime(DateTime.now());
     final municipality = _isProvincialView ? 'All Municipalities' : _activeMunicipalityName;
 
     pdf.addPage(
@@ -1289,10 +1288,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
             data: reports.asMap().entries.map((e) {
               final i = e.key + 1;
               final r = e.value;
-              final reported =
-                  '${r.reportedAt.day}/${r.reportedAt.month}/${r.reportedAt.year}';
+              final reported = AppDates.date(r.reportedAt);
               final resolved = r.resolvedAt != null
-                  ? '${r.resolvedAt!.day}/${r.resolvedAt!.month}/${r.resolvedAt!.year}'
+                  ? AppDates.date(r.resolvedAt!)
                   : '—';
               return [
                 '$i',
@@ -1512,16 +1510,7 @@ class _ReportDetailSheet extends StatelessWidget {
     required this.onRefer,
   });
 
-  String _formatFullTimestamp(DateTime dt) {
-    final hour = dt.hour > 12
-        ? dt.hour - 12
-        : dt.hour == 0
-            ? 12
-            : dt.hour;
-    final period = dt.hour >= 12 ? 'PM' : 'AM';
-    final minute = dt.minute.toString().padLeft(2, '0');
-    return '${dt.month}/${dt.day}/${dt.year}  $hour:$minute $period';
-  }
+  String _formatFullTimestamp(DateTime dt) => AppDates.dateTime(dt);
 
   // Open the report's photo evidence full-screen with pinch-to-zoom, so admins
   // can inspect details (cracks, water levels, plate numbers) during triage.
@@ -2719,16 +2708,7 @@ class _AdminReportCard extends StatelessWidget {
     required this.onStatusUpdate,
   });
 
-  String _formatTimestamp(DateTime date) {
-    final hour = date.hour > 12
-        ? date.hour - 12
-        : date.hour == 0
-            ? 12
-            : date.hour;
-    final period = date.hour >= 12 ? 'PM' : 'AM';
-    final minute = date.minute.toString().padLeft(2, '0');
-    return '${date.month}/${date.day}/${date.year}  $hour:$minute $period';
-  }
+  String _formatTimestamp(DateTime date) => AppDates.dateTime(date);
 
   Color _statusColor(ReportStatus s) {
     switch (s) {
@@ -3394,7 +3374,7 @@ class _AnnouncementsTab extends StatelessWidget {
                               ],
                               if (timestamp != null)
                                 Text(
-                                  '${timestamp.month}/${timestamp.day}/${timestamp.year}',
+                                  AppDates.date(timestamp),
                                   style: TextStyle(
                                       fontSize: 12,
                                       color: Theme.of(context).colorScheme.onSurfaceVariant),
@@ -5260,7 +5240,7 @@ class _ReferralPanelState extends State<_ReferralPanel> {
                 if (r.note != null) Text(r.note!, style: const TextStyle(fontSize: 13)),
                 const SizedBox(height: 4),
                 Text(
-                  '${r.at != null ? '${r.at!.month}/${r.at!.day}/${r.at!.year} · ' : ''}'
+                  '${r.at != null ? '${AppDates.dateTime(r.at!)} · ' : ''}'
                   'by admin ${r.by.length >= 8 ? r.by.substring(0, 8) : r.by}'
                   ' · recorded in the audit log',
                   style: TextStyle(fontSize: 12, color: muted),
@@ -5443,7 +5423,7 @@ class _ClosedDispositionPanel extends StatelessWidget {
                 style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
           const SizedBox(height: 4),
           Text(
-            '${at != null ? '${at.month}/${at.day}/${at.year} · ' : ''}'
+            '${at != null ? '${AppDates.dateTime(at)} · ' : ''}'
             'by admin ${report.dispositionBy != null && report.dispositionBy!.length >= 8 ? report.dispositionBy!.substring(0, 8) : (report.dispositionBy ?? 'unknown')}'
             ' · recorded in the audit log',
             style: TextStyle(fontSize: 12, color: Colors.grey.shade600),

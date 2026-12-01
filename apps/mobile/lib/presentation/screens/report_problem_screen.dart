@@ -25,6 +25,7 @@ import '../state/municipality_state.dart';
 import '../../core/utils/color_utils.dart';
 import '../widgets/call_first_strip.dart';
 import '../widgets/report_outcome_dialog.dart';
+import '../../core/utils/app_dates.dart';
 
 class ReportProblemScreen extends StatefulWidget {
   const ReportProblemScreen({super.key, this.locationService});
@@ -909,9 +910,7 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
                             Expanded(
                               child: Text(
                                 'Evidence timestamp: '
-                                '${_photoTimestamp!.day}/${_photoTimestamp!.month}/${_photoTimestamp!.year} '
-                                '${_photoTimestamp!.hour.toString().padLeft(2, '0')}:'
-                                '${_photoTimestamp!.minute.toString().padLeft(2, '0')}'
+                                '${AppDates.dateTime(_photoTimestamp!)}'
                                 '${(_photoLatitude != null && _photoLongitude != null) ? '\nGPS: ${_photoLatitude!.toStringAsFixed(5)}, ${_photoLongitude!.toStringAsFixed(5)}' : ''}',
                                 style: TextStyle(
                                   fontSize: 12,

@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/utils/callable.dart';
 import '../../core/utils/toast_utils.dart';
+import '../../core/utils/app_dates.dart';
 
 /// Alerts awaiting a human decision (PDRRMO §2, P3 mobile approval):
 /// automated weather drafts, and urgent or province-wide alerts proposed by
@@ -266,10 +267,7 @@ class _DraftCardState extends State<_DraftCard> {
     );
   }
 
-  static String _fmt(DateTime t) {
-    final h = t.hour % 12 == 0 ? 12 : t.hour % 12;
-    return '${t.month}/${t.day} $h:${t.minute.toString().padLeft(2, '0')} ${t.hour < 12 ? 'AM' : 'PM'}';
-  }
+  static String _fmt(DateTime t) => AppDates.dateTime(t);
 
   Widget _chip(String text, Color color) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
