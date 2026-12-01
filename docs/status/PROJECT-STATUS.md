@@ -58,7 +58,7 @@ Legend: ✅ done · 🔀 built and merged into `main` (PRs #139, #140, #141), in
 | P2 2.7 + Coverage map | Accurate but stylized Coverage map, labels | ⏳ | `fix/maps` |
 | P3 copy | "Now in pilot…", "Archived, not erased" | ⏸ not changed without your approval | — |
 
-Round-2 follow-ups (your answers of 1 Dec), to do when merging: SOS history kept 24 months then deleted;
+Round-2 follow-ups (your answers of 1 Dec), 🔄 being built on `fix/round2`: SOS history kept 24 months then deleted;
 escalation to the Province after 5 minutes (or at once when marked can't-wait); NDRRMC Hotline number added to
 the kept Operations Center record; auditors see Analytics built from summaries without personal data; the Users
 page role change must also update the sign-in permission. ⏳
@@ -157,6 +157,7 @@ Every part's branch is pushed to GitHub as a backup and re-pushed every 10 minut
 | Weather + Post Maker (D3, D5) | `claude/backup-fix-weather` | [`plan/tasks/weather.md`](plan/tasks/weather.md) |
 | Maps + Coverage map (D1, 2.7) | `claude/backup-fix-maps` | [`plan/tasks/maps.md`](plan/tasks/maps.md) |
 | Landing page (P1, P2) | `claude/backup-fix-landing` | [`plan/tasks/landing.md`](plan/tasks/landing.md) |
+| Round-2 follow-ups (SOS history 24 months, 5-minute escalation, NDRRMC number, auditor summaries, role claims) | `claude/backup-fix-round2` (based on the merged branch, not `d474b14`) | [`plan/tasks/round2.md`](plan/tasks/round2.md) |
 
 All backups start from commit `d474b14`. A part already merged into `claude/one-vizcaya-general-updates-QhJAr`
 (see the tables above) may still get review corrections on its backup branch; merge those too.
