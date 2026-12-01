@@ -4,7 +4,9 @@
 import 'package:flutter/material.dart';
 
 class SplashScreen extends StatefulWidget {
-  const SplashScreen({super.key});
+  /// What the app is waiting for, shown under the spinner.
+  final String? message;
+  const SplashScreen({super.key, this.message});
 
   @override
   State<SplashScreen> createState() => _SplashScreenState();
@@ -119,6 +121,28 @@ class _SplashScreenState extends State<SplashScreen>
                             AlwaysStoppedAnimation<Color>(Colors.white),
                       ),
                     ),
+                    if (widget.message != null) ...[
+                      const SizedBox(height: 14),
+                      // A dark scrim keeps the white text readable where the
+                      // gradient turns gold.
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.35),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          widget.message!,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 14,
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),

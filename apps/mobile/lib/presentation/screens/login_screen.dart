@@ -44,6 +44,10 @@ class _LoginScreenState extends State<LoginScreen>
   // starting (and rate-limiting) a new one.
   String? _lastPhone;
   int? _resendToken;
+  // Each send is numbered so callbacks from a cancelled send are ignored.
+  int _attempt = 0;
+  bool _slow = false; // the send has taken long enough to offer Try again
+  Timer? _slowTimer;
   bool _showBiometric = false;
   bool _isBiometricLoading = false;
   int _biometricFailCount = 0;
@@ -94,16 +98,40 @@ class _LoginScreenState extends State<LoginScreen>
 
   @override
   void dispose() {
+    _slowTimer?.cancel();
     _fadeController.dispose();
     _phoneController.dispose();
     super.dispose();
   }
 
+  void _stopSending() {
+    _slowTimer?.cancel();
+    _isLoading = false;
+    _slow = false;
+  }
+
+  void _cancelSend() {
+    _attempt++;
+    setState(_stopSending);
+  }
+
+  void _retrySend() {
+    _cancelSend();
+    _loginWithPhone();
+  }
+
   Future<void> _loginWithPhone() async {
     if (!_formKey.currentState!.validate()) return;
+    final attempt = ++_attempt;
+    bool current() => mounted && attempt == _attempt;
     setState(() {
       _isLoading = true;
+      _slow = false;
       _error = null;
+    });
+    _slowTimer?.cancel();
+    _slowTimer = Timer(const Duration(seconds: 40), () {
+      if (current() && _isLoading) setState(() => _slow = true);
     });
 
     final phoneNumber = normalizePhMobile(_phoneController.text)!;
@@ -134,9 +162,9 @@ class _LoginScreenState extends State<LoginScreen>
             }
           } catch (e) {
             // Already signed in (e.g. the typed code won the race): fine.
-            if (FirebaseAuth.instance.currentUser == null && mounted) {
+            if (FirebaseAuth.instance.currentUser == null && current()) {
               setState(() {
-                _isLoading = false;
+                _stopSending();
                 _error = authErrorCodeOf(e) ?? 'unknown';
               });
             }
@@ -147,9 +175,9 @@ class _LoginScreenState extends State<LoginScreen>
           }
         },
         verificationFailed: (FirebaseAuthException e) {
-          if (mounted) {
+          if (current()) {
             setState(() {
-              _isLoading = false;
+              _stopSending();
               _error = e.code;
             });
           }
@@ -159,8 +187,8 @@ class _LoginScreenState extends State<LoginScreen>
           _resendToken = resendToken;
           // Starts the resend countdown on the code screen.
           await SmsCooldownManager.recordSmsSent();
-          if (mounted) {
-            setState(() => _isLoading = false);
+          if (current()) {
+            setState(_stopSending);
             navigator.push(
               MaterialPageRoute(
                 builder: (context) => PhoneVerificationScreen(
@@ -175,9 +203,9 @@ class _LoginScreenState extends State<LoginScreen>
         codeAutoRetrievalTimeout: (String verificationId) {},
       );
     } catch (e) {
-      if (mounted) {
+      if (current()) {
         setState(() {
-          _isLoading = false;
+          _stopSending();
           _error = authErrorCodeOf(e) ?? 'unknown';
         });
       }
@@ -363,14 +391,13 @@ class _LoginScreenState extends State<LoginScreen>
                         ),
                         const SizedBox(height: 56),
                         if (_isLoading)
-                          const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 60),
-                            child: Center(
-                              child: CircularProgressIndicator(
-                                color: Color(0xFF4CAF50),
-                                strokeWidth: 2.5,
-                              ),
-                            ),
+                          _ProgressNote(
+                            label: AppStrings.get('loginSendingCode'),
+                            slowNote: _slow
+                                ? AppStrings.get('loginSlow')
+                                : null,
+                            onCancel: _cancelSend,
+                            onRetry: _slow ? _retrySend : null,
                           )
                         else ...[
                           Text(
@@ -670,6 +697,9 @@ class _PhoneVerificationScreenState extends State<PhoneVerificationScreen> {
   int? _resendToken;
   StreamSubscription<User?>? _authSub;
   bool _finished = false;
+  int _attempt = 0; // a cancelled check's late error is not shown
+  bool _slow = false;
+  Timer? _slowTimer;
 
   @override
   void initState() {
@@ -692,7 +722,7 @@ class _PhoneVerificationScreenState extends State<PhoneVerificationScreen> {
 
   /// Signs in with [credential]. Returns false (and shows why) only when the
   /// resident is still signed out afterwards.
-  Future<bool> _signIn(PhoneAuthCredential credential) async {
+  Future<bool> _signIn(PhoneAuthCredential credential, {int? attempt}) async {
     try {
       final result = await FirebaseAuth.instance.signInWithCredential(
         credential,
@@ -706,9 +736,9 @@ class _PhoneVerificationScreenState extends State<PhoneVerificationScreen> {
       // Android's automatic check signed in first, so this code was already
       // used: the resident is in, which is all that matters.
       if (FirebaseAuth.instance.currentUser != null) return true;
-      if (mounted) {
+      if (mounted && (attempt == null || attempt == _attempt)) {
         setState(() {
-          _isLoading = false;
+          _stopChecking();
           _error = authErrorCodeOf(e) ?? 'unknown';
         });
       }
@@ -716,8 +746,22 @@ class _PhoneVerificationScreenState extends State<PhoneVerificationScreen> {
     }
   }
 
+  void _stopChecking() {
+    _slowTimer?.cancel();
+    _isLoading = false;
+    _slow = false;
+  }
+
+  // Stops waiting; if the check still succeeds later, the sign-in listener
+  // takes the resident in.
+  void _cancelCheck() {
+    _attempt++;
+    setState(_stopChecking);
+  }
+
   @override
   void dispose() {
+    _slowTimer?.cancel();
     _authSub?.cancel();
     _codeController.dispose();
     super.dispose();
@@ -728,16 +772,24 @@ class _PhoneVerificationScreenState extends State<PhoneVerificationScreen> {
       setState(() => _error = 'missing-verification-code');
       return;
     }
+    final attempt = ++_attempt;
     setState(() {
       _isLoading = true;
+      _slow = false;
       _error = null;
+    });
+    _slowTimer?.cancel();
+    _slowTimer = Timer(const Duration(seconds: 30), () {
+      if (mounted && attempt == _attempt && _isLoading) {
+        setState(() => _slow = true);
+      }
     });
 
     final credential = PhoneAuthProvider.credential(
       verificationId: _currentVerificationId,
       smsCode: _codeController.text,
     );
-    if (await _signIn(credential)) _finish();
+    if (await _signIn(credential, attempt: attempt)) _finish();
   }
 
   @override
@@ -833,11 +885,10 @@ class _PhoneVerificationScreenState extends State<PhoneVerificationScreen> {
               ],
               const SizedBox(height: 16),
               if (_isLoading)
-                const Center(
-                  child: CircularProgressIndicator(
-                    color: Color(0xFF4CAF50),
-                    strokeWidth: 2.5,
-                  ),
+                _ProgressNote(
+                  label: AppStrings.get('otpChecking'),
+                  slowNote: _slow ? AppStrings.get('otpSlow') : null,
+                  onCancel: _cancelCheck,
                 )
               else
                 SizedBox(
@@ -863,6 +914,68 @@ class _PhoneVerificationScreenState extends State<PhoneVerificationScreen> {
                 ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A spinner that says what it is waiting for, with Cancel, and once it has
+/// taken too long a note and (where it makes sense) Try again.
+class _ProgressNote extends StatelessWidget {
+  final String label;
+  final String? slowNote;
+  final VoidCallback onCancel;
+  final VoidCallback? onRetry;
+
+  const _ProgressNote({
+    required this.label,
+    required this.onCancel,
+    this.slowNote,
+    this.onRetry,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 32),
+      child: Semantics(
+        liveRegion: true,
+        child: Column(
+          children: [
+            const CircularProgressIndicator(strokeWidth: 2.5),
+            const SizedBox(height: 16),
+            Text(
+              label,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+            ),
+            if (slowNote != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                slowNote!,
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 14, height: 1.4, color: muted),
+              ),
+            ],
+            const SizedBox(height: 8),
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 8,
+              children: [
+                TextButton(
+                  onPressed: onCancel,
+                  child: Text(AppStrings.get('cancel')),
+                ),
+                if (onRetry != null)
+                  TextButton(
+                    onPressed: onRetry,
+                    child: Text(AppStrings.get('signInTryAgain')),
+                  ),
+              ],
+            ),
+          ],
         ),
       ),
     );

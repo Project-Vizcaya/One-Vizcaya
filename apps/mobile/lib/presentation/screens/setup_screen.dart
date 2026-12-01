@@ -1,15 +1,22 @@
 // Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
 // One Vizcaya. Use is governed by the LICENSE file at the repository root.
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:geolocator/geolocator.dart' show Position;
 import '../../core/constants/app_constants.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/services/nv_geofence.dart';
 import '../../data/services/geolocator_service.dart';
 import '../state/municipality_state.dart';
+import '../widgets/inline_error_banner.dart';
 import '../../features/auth/presentation/screens/privacy_policy_screen.dart';
+
+/// What "Complete Setup" is doing, so the button can say it.
+enum _Step { idle, locating, saving }
 
 class MunicipalitySetupScreen extends StatefulWidget {
   const MunicipalitySetupScreen({super.key});
@@ -23,7 +30,9 @@ class _MunicipalitySetupScreenState extends State<MunicipalitySetupScreen> {
   final _nameController = TextEditingController();
   String? _selectedTown;
   bool _hasAcceptedPrivacy = false;
-  bool _isSaving = false;
+  _Step _step = _Step.idle;
+  Completer<void>? _skipLocation; // completed by "Skip location"
+  String? _saveError; // AppStrings key, shown above the button
 
   Color _getMunicipalityColor(String? name) {
     if (name == null) return const Color(0xFF00796B);
@@ -41,24 +50,43 @@ class _MunicipalitySetupScreenState extends State<MunicipalitySetupScreen> {
       return;
     }
 
-    setState(() => _isSaving = true);
+    setState(() {
+      _step = _Step.locating;
+      _saveError = null;
+    });
+
+    // ── Residency check (GPS fast-path, Option 3) ───────────────────────
+    // Verify the registrant is physically inside Nueva Vizcaya. If so they
+    // are auto "gps_verified"; otherwise they remain "unverified" and can
+    // later be certified by their Barangay/Municipal LGU (document path).
+    // A spoofed (mock) location is never auto-verified.
+    final residency = await _checkResidency();
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    if (residency['lat'] == null) {
+      messenger.showSnackBar(
+        SnackBar(content: Text(AppStrings.get('setupNoLocation'))),
+      );
+    }
+    setState(() => _step = _Step.saving);
 
     try {
+      var savedOnPhoneOnly = false;
       final user = FirebaseAuth.instance.currentUser;
       if (user != null) {
         final ref = FirebaseFirestore.instance.collection('users').doc(user.uid);
-        // Check existence so createdAt is never overwritten on re-setup
-        final existing = await ref.get();
+        // Check existence so createdAt is never overwritten on re-setup. On a
+        // weak signal, the copy on the phone will do; with none, it fails
+        // below and the resident can try again.
+        DocumentSnapshot<Map<String, dynamic>> existing;
+        try {
+          existing = await ref.get().timeout(const Duration(seconds: 15));
+        } on TimeoutException {
+          existing = await ref.get(const GetOptions(source: Source.cache));
+        }
         final isNew = !existing.exists || existing.data()?['createdAt'] == null;
 
-        // ── Residency check (GPS fast-path, Option 3) ───────────────────────
-        // Verify the registrant is physically inside Nueva Vizcaya. If so they
-        // are auto "gps_verified"; otherwise they remain "unverified" and can
-        // later be certified by their Barangay/Municipal LGU (document path).
-        // A spoofed (mock) location is never auto-verified.
-        final residency = await _checkResidency();
-
-        await ref.set({
+        final write = ref.set({
           'uid': user.uid,
           'name': _nameController.text.trim(),
           'phoneNumber': user.phoneNumber ?? '',
@@ -78,16 +106,29 @@ class _MunicipalitySetupScreenState extends State<MunicipalitySetupScreen> {
             'residencyMocked': residency['mocked'],
           },
         }, SetOptions(merge: true));
+        try {
+          await write.timeout(const Duration(seconds: 20));
+        } on TimeoutException {
+          // Firestore keeps the write on this phone and sends it when the
+          // signal returns, so the resident can go on.
+          savedOnPhoneOnly = true;
+        }
       }
 
       oneVizcayaState.selectedMunicipality.value = _selectedTown!;
+      if (savedOnPhoneOnly) {
+        messenger.showSnackBar(
+          SnackBar(content: Text(AppStrings.get('setupSavedOffline'))),
+        );
+      }
       if (mounted) Navigator.of(context).pushReplacementNamed('/home');
     } catch (e) {
+      debugPrint('Setup save failed: $e');
       if (mounted) {
-        setState(() => _isSaving = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to save profile: $e')),
-        );
+        setState(() {
+          _step = _Step.idle;
+          _saveError = 'setupSaveFailed';
+        });
       }
     }
   }
@@ -95,9 +136,17 @@ class _MunicipalitySetupScreenState extends State<MunicipalitySetupScreen> {
   // Captures the registrant's GPS once and tests it against the Nueva Vizcaya
   // boundary. Returns the residency outcome; a missing/denied or spoofed (mock)
   // location yields 'unverified' (they can be certified by their LGU instead).
+  // Gives up after 30 s, or when the resident taps "Skip location".
   Future<Map<String, dynamic>> _checkResidency() async {
+    final skip = _skipLocation = Completer<void>();
     try {
-      final pos = await GeolocatorService().getCurrentLocation();
+      final pos = await Future.any<Position?>([
+        GeolocatorService().getCurrentLocation().timeout(
+          const Duration(seconds: 30),
+          onTimeout: () => null,
+        ),
+        skip.future.then((_) => null),
+      ]);
       if (pos == null) {
         return {'status': 'unverified', 'lat': null, 'lng': null, 'mocked': false};
       }
@@ -302,6 +351,11 @@ class _MunicipalitySetupScreenState extends State<MunicipalitySetupScreen> {
                   ),
                   const SizedBox(height: 24),
 
+                  if (_saveError != null) ...[
+                    InlineErrorBanner(message: AppStrings.get(_saveError!)),
+                    const SizedBox(height: 12),
+                  ],
+
                   // ── Complete Setup Button ──
                   AnimatedContainer(
                     duration: const Duration(milliseconds: 300),
@@ -318,9 +372,11 @@ class _MunicipalitySetupScreenState extends State<MunicipalitySetupScreen> {
                           : [],
                     ),
                     child: ElevatedButton(
-                      onPressed: (canProceed && !_isSaving)
-                          ? _completeSetup
-                          : null,
+                      // Busy: stays coloured (not greyed out) so its label
+                      // can be read, but does nothing.
+                      onPressed: _step != _Step.idle
+                          ? () {}
+                          : (canProceed ? _completeSetup : null),
                       style: ElevatedButton.styleFrom(
                         backgroundColor:
                             canProceed ? activeColor : Colors.grey.shade300,
@@ -331,12 +387,28 @@ class _MunicipalitySetupScreenState extends State<MunicipalitySetupScreen> {
                         ),
                         elevation: 0,
                       ),
-                      child: _isSaving
-                          ? const SizedBox(
-                              height: 20,
-                              width: 20,
-                              child: CircularProgressIndicator(
-                                  strokeWidth: 2, color: Colors.white),
+                      child: _step != _Step.idle
+                          ? Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const SizedBox(
+                                  height: 18,
+                                  width: 18,
+                                  child: CircularProgressIndicator(
+                                      strokeWidth: 2, color: Colors.white),
+                                ),
+                                const SizedBox(width: 10),
+                                Flexible(
+                                  child: Text(
+                                    AppStrings.get(_step == _Step.locating
+                                        ? 'setupGettingLocation'
+                                        : 'setupSaving'),
+                                    style: const TextStyle(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.w600),
+                                  ),
+                                ),
+                              ],
                             )
                           : const Text(
                               'Complete Setup',
@@ -347,6 +419,15 @@ class _MunicipalitySetupScreenState extends State<MunicipalitySetupScreen> {
                             ),
                     ),
                   ),
+                  if (_step == _Step.locating)
+                    TextButton(
+                      onPressed: () {
+                        if (!(_skipLocation?.isCompleted ?? true)) {
+                          _skipLocation!.complete();
+                        }
+                      },
+                      child: Text(AppStrings.get('setupSkipLocation')),
+                    ),
                   const SizedBox(height: 16),
                   Text(
                     'You can update your name and municipality later from your Profile.',

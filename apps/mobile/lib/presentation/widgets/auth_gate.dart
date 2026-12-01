@@ -97,7 +97,7 @@ class _AuthGateState extends State<AuthGate> {
       stream: FirebaseAuth.instance.authStateChanges(),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const SplashScreen();
+          return SplashScreen(message: AppStrings.get('gateChecking'));
         }
 
         final user = snapshot.data;
@@ -112,7 +112,7 @@ class _AuthGateState extends State<AuthGate> {
           future: _onboardingFuture,
           builder: (context, onbSnap) {
             if (onbSnap.connectionState == ConnectionState.waiting) {
-              return const SplashScreen();
+              return SplashScreen(message: AppStrings.get('gateChecking'));
             }
             if (onbSnap.data == true) return const OnboardingScreen();
 
@@ -120,7 +120,7 @@ class _AuthGateState extends State<AuthGate> {
               future: _setupFuture,
               builder: (context, setupSnap) {
                 if (setupSnap.connectionState == ConnectionState.waiting) {
-                  return const SplashScreen();
+                  return SplashScreen(message: AppStrings.get('gateChecking'));
                 }
                 switch (setupSnap.data) {
                   case ProfileCheck.needsSetup:
