@@ -32,7 +32,7 @@ Messaging.prototype.sendEachForMulticast = async function (msg) {
 beforeEach(async () => {
   sent = [];
   beforeSend = async () => {};
-  for (const c of ["users", "broadcasts", "announcements"]) {
+  for (const c of ["users", "broadcasts", "announcements", "audit_logs"]) {
     const snap = await db.collection(c).get();
     await Promise.all(snap.docs.map((d) => d.ref.delete()));
   }
@@ -109,6 +109,24 @@ test("an urgent broadcast goes out high priority with sound on Android and iOS",
   assert.equal(m.android.notification.defaultSound, true);
   assert.equal(m.apns.headers["apns-priority"], "10");
   assert.equal(m.apns.payload.aps.sound, "default");
+});
+
+test("each send is in the Audit Log with its sender and delivery counts", async () => {
+  await db.doc("users/sender").set({ role: "municipal_admin", municipality: "Bambang", name: "Bambang MDRRMO" });
+  await fire(fns.onNewBroadcast, "broadcasts/b7",
+    { title: "Flood watch", body: "Avoid the river.", scope: "municipality", municipality: "Bambang", sentBy: "sender" });
+  const log = (await db.collection("audit_logs").get()).docs.map((d) => d.data());
+  assert.equal(log.length, 1);
+  const [a] = log;
+  assert.equal(a.action, "broadcast_sent");
+  assert.equal(a.targetType, "broadcast");
+  assert.equal(a.targetId, "b7");
+  assert.equal(a.actorUid, "sender");
+  assert.equal(a.actorName, "Bambang MDRRMO");
+  assert.equal(a.municipality, "Bambang");
+  assert.deepEqual(a.delivery, { attempted: 3, delivered: 1, failed: 2, invalidTokensRemoved: 1 });
+  assert.ok(a.at instanceof admin.firestore.Timestamp);
+  assert.match(a.summary, /Accepted for 1 of 3 phones/);
 });
 
 test("announcements are accounted for the same way", async () => {

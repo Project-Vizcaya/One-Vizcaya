@@ -6,7 +6,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const {
-  needsSecondApprover, canPropose, decisionError, escalationNote, escalationError, eligibleApprovers,
+  needsSecondApprover, canPropose, decisionError, escalationNote, escalationError, eligibleApprovers, draftLabel,
 } = require("./approval");
 
 const NOW = 1_000_000;
@@ -136,4 +136,15 @@ test("eligible approvers follow the same rule", () => {
   assert.deepEqual(ids(draft({ requestedBy: "p", requestedByRole: "provincial_admin", municipality: null })), ["su"]);
   assert.deepEqual(ids(draft({ requestedBy: "su", requestedByRole: "super_admin" })), ["a", "b", "p"]);
   assert.deepEqual(ids(draft()), ["a", "b", "p", "su"], "automated draft: any in-scope admin");
+});
+
+test("audit summaries name the alert readably", () => {
+  assert.equal(draftLabel({ title: "Evacuate", urgent: true, municipality: "Bambang", requestedBy: "a" }),
+    "an urgent alert to Bambang: “Evacuate”");
+  assert.equal(draftLabel({ title: "Signal 2", urgent: false, municipality: null, requestedBy: "a" }),
+    "an alert to the whole province: “Signal 2”");
+  assert.equal(draftLabel({ title: "Rain", urgent: false, municipality: "Solano" }),
+    "an automated alert to Solano: “Rain”");
+  assert.equal(draftLabel({ title: "Wind", urgent: true, municipality: "Solano" }),
+    "an urgent automated alert to Solano: “Wind”");
 });

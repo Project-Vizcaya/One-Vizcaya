@@ -20,6 +20,14 @@ const fns = require("../../apps/functions/index.js");
 const decide = fft.wrap(fns.decideAlertDraft);
 const db = admin.firestore();
 
+// "Approval needed" pushes are recorded instead of sent.
+let pushes = [];
+const { Messaging } = require("firebase-admin/messaging");
+Messaging.prototype.sendEachForMulticast = async function (msg) {
+  pushes.push(msg);
+  return { responses: msg.tokens.map(() => ({ success: true })) };
+};
+
 const USERS = {
   prov: { role: "provincial_admin" },
   muni: { role: "municipal_admin", municipality: "Bambang" },
@@ -54,6 +62,7 @@ const audits = async () => (await db.collection("audit_logs").get()).docs.map((d
 
 before(async () => { await clear(); });
 beforeEach(async () => {
+  pushes = [];
   await clear();
   await Promise.all(Object.entries(USERS).map(([uid, u]) => db.collection("users").doc(uid).set(u)));
 });
@@ -78,8 +87,15 @@ test("the town's admin approves: broadcast created with approvedBy, draft decide
   assert.equal(d.broadcastId, r.broadcastId);
 
   const [a] = await audits();
-  assert.equal(a.action, "automated_alert_approved");
+  assert.equal(a.action, "alert_draft_approved");
   assert.equal(a.decidedBy, "muni");
+  assert.equal(a.actorUid, "muni");
+  assert.equal(a.actorRole, "municipal_admin");
+  assert.equal(a.targetType, "alert_draft");
+  assert.equal(a.targetId, "d1");
+  assert.equal(a.broadcastId, r.broadcastId);
+  assert.ok(a.at instanceof admin.firestore.Timestamp, "server time");
+  assert.match(a.summary, /^Approved and sent an urgent automated alert to Bambang/);
 });
 
 test("a provincial admin may approve any town's draft", async () => {
@@ -126,7 +142,9 @@ test("rejection sends nothing, records the note, and is audited", async () => {
   const d = (await db.collection("alert_drafts").doc("d1").get()).data();
   assert.equal(d.status, "rejected");
   assert.equal(d.note, "Gusts already easing per MDRRMO.");
-  assert.equal((await audits())[0].action, "automated_alert_rejected");
+  const [a] = await audits();
+  assert.equal(a.action, "alert_draft_rejected");
+  assert.match(a.summary, /^Rejected .*Gusts already easing/);
 });
 
 test("invalid input is refused", async () => {
@@ -160,7 +178,7 @@ test("an urgent town alert waits for a second admin, then goes out", async () =>
   assert.equal(b.sentBy, "muni");
   assert.equal(b.approvedBy, "muni2");
   const actions = (await audits()).map((a) => a.action).sort();
-  assert.deepEqual(actions, ["admin_alert_approved", "admin_alert_proposed"]);
+  assert.deepEqual(actions, ["admin_alert_proposed", "alert_draft_approved"]);
 });
 
 test("a province-wide alert needs a second PROVINCIAL admin and goes out with scope 'all'", async () => {
@@ -174,6 +192,7 @@ test("a province-wide alert needs a second PROVINCIAL admin and goes out with sc
 });
 
 test("the proposer can withdraw their own alert", async () => {
+  await db.doc("users/muni2").set({ role: "municipal_admin", municipality: "Bambang" });
   const { draftId } = await proposeAs("muni", { title: "Test alert", body: "Sent by mistake.", urgent: true, municipality: "Bambang" });
   await call("muni", { draftId, decision: "reject", note: "Sent by mistake" });
   assert.equal((await db.doc(`alert_drafts/${draftId}`).get()).data().status, "rejected");
@@ -190,4 +209,105 @@ test("proposals are scope-checked and only for alerts that need approval", async
   await assert.rejects(proposeAs("muni", { title: "Routine", body: "Water interruption.", urgent: false, municipality: "Bambang" }),
     rejectsWith("invalid-argument"));
   assert.equal((await drafts()).length, 0);
+});
+
+// ── decision 8: the second approver for a municipal urgent alert ───────────
+
+const escalate = fft.wrap(fns.escalateAlertDraft);
+const escalateAs = (uid, data) => escalate({ data, auth: { uid, token: {} } });
+const urgentBambang = { title: "Evacuate Purok 3", body: "River rising fast; go to the school.", urgent: true, municipality: "Bambang" };
+const NOTE = "No other Bambang admin reachable; typhoon signal 3";
+const pushedTo = () => pushes.flatMap((m) => m.tokens).sort();
+
+test("a provincial admin cannot approve a municipal admin's alert that was not passed to the province", async () => {
+  await db.doc("users/muni2").set({ role: "municipal_admin", municipality: "Bambang", fcmToken: "tok-muni2" });
+  await db.doc("users/prov").set({ ...USERS.prov, fcmToken: "tok-prov" });
+  const r = await proposeAs("muni", urgentBambang);
+  assert.equal(r.approvers, 1);
+  assert.deepEqual(pushedTo(), ["tok-muni2"], "only the other Bambang admin is asked");
+  await assert.rejects(call("prov", { draftId: r.draftId, decision: "approve" }), rejectsWith("permission-denied"));
+  assert.equal((await broadcasts()).length, 0);
+});
+
+test("no other admin in town: the request is refused with a way to ask the province, and nothing is drafted", async () => {
+  await assert.rejects(proposeAs("muni", urgentBambang), (e) =>
+    e.code === "failed-precondition" && e.details.canEscalate === true &&
+    /No other Bambang admin is available to approve this alert/.test(e.message));
+  assert.equal((await drafts()).length, 0);
+});
+
+test("asked the province with a note: a provincial admin approves, and every step is audited", async () => {
+  await db.doc("users/prov").set({ ...USERS.prov, name: "PDRRMO Officer", fcmToken: "tok-prov" });
+  const r = await proposeAs("muni", { ...urgentBambang, escalationNote: `  ${NOTE} ` });
+  assert.equal(r.escalatedToProvince, true);
+  const d = (await db.doc(`alert_drafts/${r.draftId}`).get()).data();
+  assert.equal(d.escalatedToProvince, true);
+  assert.equal(d.escalationNote, NOTE);
+  assert.equal(d.escalatedBy, "muni");
+  assert.equal(d.requestedByRole, "municipal_admin");
+  assert.deepEqual(pushedTo(), ["tok-prov"]);
+  assert.match(pushes[0].notification.body, /typhoon signal 3/);
+
+  await assert.rejects(call("muni", { draftId: r.draftId, decision: "approve" }), rejectsWith("permission-denied"),
+    "still never their own");
+  await call("prov", { draftId: r.draftId, decision: "approve" });
+  const [b] = await broadcasts();
+  assert.equal(b.urgent, true);
+  assert.equal(b.approvedBy, "prov");
+
+  const log = await audits();
+  assert.deepEqual(log.map((a) => a.action).sort(),
+    ["admin_alert_proposed", "alert_draft_approved", "alert_draft_escalated"]);
+  for (const a of log) {
+    assert.ok(a.at instanceof admin.firestore.Timestamp);
+    assert.equal(a.targetType, "alert_draft");
+    assert.equal(a.targetId, r.draftId);
+  }
+  assert.match(log.find((a) => a.action === "alert_draft_escalated").summary, /typhoon signal 3/);
+  assert.equal(log.find((a) => a.action === "alert_draft_approved").actorName, "PDRRMO Officer");
+});
+
+test("a note is required to ask the province", async () => {
+  await assert.rejects(proposeAs("muni", { ...urgentBambang, escalationNote: "  " }), rejectsWith("invalid-argument"));
+  assert.equal((await drafts()).length, 0);
+});
+
+test("nobody at all to approve: a plain refusal", async () => {
+  await db.doc("users/prov").delete();
+  await assert.rejects(proposeAs("muni", urgentBambang), (e) =>
+    e.code === "failed-precondition" && e.details.canEscalate === false &&
+    e.message === "No other admin is available to approve this alert.");
+  await assert.rejects(proposeAs("muni", { ...urgentBambang, escalationNote: NOTE }), rejectsWith("failed-precondition"));
+  // A province-wide alert with no second provincial admin is refused the same way.
+  await db.doc("users/prov").set(USERS.prov);
+  await assert.rejects(proposeAs("prov", { title: "Signal 2", body: "Prepare.", urgent: false }), (e) =>
+    e.code === "failed-precondition" && e.message === "No other admin is available to approve this alert.");
+  assert.equal((await drafts()).length, 0);
+});
+
+test("a pending alert no town admin acted on: the requester asks the province, then a provincial admin approves", async () => {
+  await db.doc("users/muni2").set({ role: "municipal_admin", municipality: "Bambang", fcmToken: "tok-muni2" });
+  await db.doc("users/prov").set({ ...USERS.prov, fcmToken: "tok-prov" });
+  const { draftId } = await proposeAs("muni", urgentBambang);
+  pushes = [];
+
+  await assert.rejects(escalateAs("muni2", { draftId, note: NOTE }), rejectsWith("permission-denied"), "only the requester");
+  await assert.rejects(escalateAs("muni", { draftId, note: "" }), rejectsWith("invalid-argument"));
+  const r = await escalateAs("muni", { draftId, note: NOTE });
+  assert.equal(r.escalatedToProvince, true);
+  assert.deepEqual(pushedTo(), ["tok-prov"]);
+  await assert.rejects(escalateAs("muni", { draftId, note: NOTE }), rejectsWith("failed-precondition"), "only once");
+
+  await call("prov", { draftId, decision: "approve" });
+  assert.equal((await broadcasts()).length, 1);
+  assert.deepEqual((await audits()).map((a) => a.action).sort(),
+    ["admin_alert_proposed", "alert_draft_approved", "alert_draft_escalated"]);
+});
+
+test("a provincial admin's town alert keeps the existing rule (another provincial or a town admin)", async () => {
+  await db.doc("users/super").set({ role: "super_admin" });
+  const { draftId } = await proposeAs("super", urgentBambang);
+  await assert.rejects(escalateAs("super", { draftId, note: NOTE }), rejectsWith("failed-precondition"));
+  await call("prov", { draftId, decision: "approve" });
+  assert.equal((await broadcasts()).length, 1);
 });

@@ -155,7 +155,13 @@ function eligibleApprovers(d, admins, nowMs) {
   }) === null);
 }
 
+/** "an urgent alert to Bambang: “Title”", for Audit Log summaries. */
+function draftLabel(d) {
+  const noun = [d.urgent ? "urgent" : null, d.requestedBy ? null : "automated", "alert"].filter(Boolean).join(" ");
+  return `${/^[aeiou]/.test(noun) ? "an" : "a"} ${noun} to ${d.municipality || "the whole province"}: “${d.title}”`;
+}
+
 module.exports = {
   needsSecondApprover, canPropose, decisionError, awaitsTownAdmin,
-  escalationNote, escalationError, eligibleApprovers, PROVINCIAL_ROLES,
+  escalationNote, escalationError, eligibleApprovers, draftLabel, PROVINCIAL_ROLES,
 };
