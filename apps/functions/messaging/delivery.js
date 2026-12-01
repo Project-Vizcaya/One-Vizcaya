@@ -11,6 +11,11 @@
 // error codes mean "this token will never work again"; anything else (quota,
 // server unavailable, a bad payload) is a failure of this send, not of the
 // token, and must not cause a token to be deleted.
+//
+// A token identifies one app install (one phone). The same token can sit on
+// two profiles when one phone was signed in to two accounts (D4.2), so
+// recipients are one entry per TOKEN, listing every profile that holds it:
+// each phone gets one message, and the counts are phones, not profiles.
 
 const BATCH = 500; // FCM multicast limit
 const DEAD_TOKEN_CODES = new Set([
@@ -20,10 +25,10 @@ const DEAD_TOKEN_CODES = new Set([
 
 /**
  * @param {{sendEachForMulticast: Function}} messaging  admin.messaging()
- * @param {{uid: string, token: string}[]} recipients
+ * @param {{token: string, uids: string[]}[]} recipients  one entry per token
  * @param {object} message  multicast message without `tokens`
  * @returns {Promise<{attempted: number, delivered: number, failed: number,
- *   deadTokens: {uid: string, token: string}[]}>}
+ *   deadTokens: {token: string, uids: string[]}[]}>}
  */
 async function sendWithAccounting(messaging, recipients, message) {
   const out = { attempted: recipients.length, delivered: 0, failed: 0, deadTokens: [] };
@@ -48,13 +53,20 @@ async function sendWithAccounting(messaging, recipients, message) {
 }
 
 /**
- * Users with a token, one entry per user, ready for sendWithAccounting.
+ * Users with a token, one entry per distinct token (= per phone), with the
+ * profiles that hold it, ready for sendWithAccounting.
  * @param {{id: string, data: () => object}[]} userDocs
+ * @returns {{token: string, uids: string[]}[]}
  */
 function recipientsFrom(userDocs) {
-  return userDocs
-    .map((d) => ({ uid: d.id, token: d.data().fcmToken }))
-    .filter((r) => typeof r.token === "string" && r.token.length > 0);
+  const byToken = new Map();
+  for (const d of userDocs) {
+    const token = d.data().fcmToken;
+    if (typeof token !== "string" || token.length === 0) continue;
+    if (byToken.has(token)) byToken.get(token).uids.push(d.id);
+    else byToken.set(token, { token, uids: [d.id] });
+  }
+  return [...byToken.values()];
 }
 
 module.exports = { sendWithAccounting, recipientsFrom, DEAD_TOKEN_CODES, BATCH };

@@ -78,6 +78,39 @@ test("no recipients still records a delivery of zero", async () => {
   assert.deepEqual([d.attempted, d.delivered, d.failed], [0, 0, 0]);
 });
 
+test("a phone signed in to two accounts gets ONE copy and counts as one phone (D4.2)", async () => {
+  // The same phone used for an admin and a citizen login: both profiles hold its token.
+  await db.doc("users/admin").set({ role: "super_admin", municipality: "Bambang", fcmToken: "good-a" });
+  const d = await fire(fns.onNewBroadcast, "broadcasts/b4",
+    { title: "Flood watch", body: "Avoid the river.", scope: "municipality", municipality: "Bambang" });
+  assert.equal(sent.length, 1);
+  assert.deepEqual(sent[0].tokens.sort(), ["busy-c", "dead-b", "good-a"], "each token once");
+  assert.equal(d.attempted, 3, "phones, not profiles");
+  // Any copy that still slips through replaces the first in the tray.
+  assert.equal(sent[0].android.notification.tag, "b4");
+  assert.equal(sent[0].apns.headers["apns-collapse-id"], "b4");
+});
+
+test("a dead token shared by two profiles is removed from both", async () => {
+  await db.doc("users/admin").set({ role: "super_admin", municipality: "Bambang", fcmToken: "dead-b" });
+  const d = await fire(fns.onNewBroadcast, "broadcasts/b5",
+    { title: "t", body: "b", scope: "municipality", municipality: "Bambang" });
+  assert.equal(d.invalidTokensRemoved, 1, "one phone");
+  assert.equal((await db.doc("users/b").get()).data().fcmToken, undefined);
+  assert.equal((await db.doc("users/admin").get()).data().fcmToken, undefined);
+});
+
+test("an urgent broadcast goes out high priority with sound on Android and iOS", async () => {
+  await fire(fns.onNewBroadcast, "broadcasts/b6",
+    { title: "Evacuate", body: "River rising.", scope: "Bambang", urgent: true });
+  const m = sent[0];
+  assert.equal(m.android.priority, "high");
+  assert.equal(m.android.notification.channelId, "one_vizcaya_urgent");
+  assert.equal(m.android.notification.defaultSound, true);
+  assert.equal(m.apns.headers["apns-priority"], "10");
+  assert.equal(m.apns.payload.aps.sound, "default");
+});
+
 test("announcements are accounted for the same way", async () => {
   const d = await fire(fns.onNewAnnouncement, "announcements/a1",
     { title: "Road closed", body: "Use the bypass.", municipality: "Bambang" });

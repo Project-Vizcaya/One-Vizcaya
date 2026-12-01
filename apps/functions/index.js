@@ -749,6 +749,7 @@ const { sendWithAccounting, recipientsFrom } = require("./messaging/delivery");
 // tokens FCM reported as permanently dead, so future alerts do not keep
 // counting them as failures. A token is removed only if the profile still holds
 // that same token (the app may have registered a new one in the meantime).
+// Counts are per phone (distinct token); see messaging/delivery.js.
 async function finishDelivery(ref, result) {
   const db = admin.firestore();
   await ref.update({
@@ -760,14 +761,16 @@ async function finishDelivery(ref, result) {
       completedAt: admin.firestore.FieldValue.serverTimestamp(),
     },
   });
-  for (const { uid, token } of result.deadTokens) {
-    const userRef = db.collection("users").doc(uid);
-    await db.runTransaction(async (tx) => {
-      const snap = await tx.get(userRef);
-      if (snap.exists && snap.data().fcmToken === token) {
-        tx.update(userRef, { fcmToken: admin.firestore.FieldValue.delete() });
-      }
-    }).catch((e) => console.error(`Could not prune token for ${uid}:`, e));
+  for (const { uids, token } of result.deadTokens) {
+    for (const uid of uids) {
+      const userRef = db.collection("users").doc(uid);
+      await db.runTransaction(async (tx) => {
+        const snap = await tx.get(userRef);
+        if (snap.exists && snap.data().fcmToken === token) {
+          tx.update(userRef, { fcmToken: admin.firestore.FieldValue.delete() });
+        }
+      }).catch((e) => console.error(`Could not prune token for ${uid}:`, e));
+    }
   }
 }
 
@@ -817,8 +820,14 @@ exports.onNewBroadcast = onDocumentCreated(
     // The raw title/body are still sent in the data payload so the in-app
     // presenter can render its own urgent takeover without the prefix.
     const pushTitle = urgent ? `🚨 URGENT · ${title}` : title;
+    // Safety net against duplicates (D4.2): every copy of this broadcast carries
+    // the same Android tag and iOS collapse id, so a second copy that still
+    // reaches a phone replaces the first in the tray instead of stacking.
+    const broadcastId = event.data.id;
 
     // Batches of 500 (FCM limit) and per-token accounting: messaging/delivery.js.
+    // One delivery method: direct to tokens, one message per distinct token
+    // (no topics are used anywhere).
     const result = await sendWithAccounting(admin.messaging(), recipients, {
       notification: { title: pushTitle, body },
       // Data payload lets the app recognise a broadcast: in the foreground it
@@ -838,7 +847,14 @@ exports.onNewBroadcast = onDocumentCreated(
           visibility: "public",
           defaultSound: true,
           color: urgent ? "#8B0000" : "#1B5E20",
+          tag: broadcastId,
         },
+      },
+      // iOS: deliver immediately and play the default sound (without `sound`
+      // an iOS notification is silent), matching Android's defaultSound.
+      apns: {
+        headers: { "apns-priority": "10", "apns-collapse-id": broadcastId },
+        payload: { aps: { sound: "default" } },
       },
     });
     await finishDelivery(event.data.ref, result);
