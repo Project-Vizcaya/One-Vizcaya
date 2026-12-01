@@ -5,11 +5,14 @@ import { useState, useMemo, useEffect } from "react";
 import {
   APIProvider, Map, AdvancedMarker, InfoWindow, Polygon, useMap,
 } from "@vis.gl/react-google-maps";
+import { BoundaryLayer, FitToBorders, BorderDataSelect } from "@/components/map/BoundaryLayer";
+import { boundarySet, useBorderSource } from "@/lib/boundaries";
+import { clusterByGrid, useMapZoom, zoomToCluster, type Cluster } from "@/lib/mapCluster";
 import { MAPS_API_KEY, NV_CENTER, NV_ZOOM } from "@/lib/firebase";
 import { MUNICIPALITIES } from "@/data/municipalities";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Layers, MapPin, Shield, Hexagon } from "lucide-react";
+import { Layers, MapPin, Shield, Hexagon, Spline } from "lucide-react";
 import { cn, isOpenReport } from "@/lib/utils";
 import { useAuthStore } from "@/stores/authStore";
 import { barangayShapesOf, barangayNamesOf } from "@/lib/barangayGeo";
@@ -74,6 +77,64 @@ function stableOffset(id: string): { lat: number; lng: number } {
   };
 }
 
+// Facility pills say what the place is (PNP, BFP, MDRRMO…), not the first word
+// of its name, which gave "Santa" for Santa Fe and two "Kayapa" pills. The full
+// name is in the tooltip and the popup.
+const FACILITY_SHORT: Record<string, string> = {
+  police: "PNP", fire: "BFP", mdrrmo: "MDRRMO", disaster: "MDRRMO", hospital: "Hospital",
+  medical: "Hospital", health: "Health", dpwh: "DPWH", infrastructure: "DPWH",
+};
+const facilityShort = (r: Responder) =>
+  /^PDRRMO/i.test(r.name) ? "PDRRMO" : FACILITY_SHORT[r.type] ?? r.name.split(" ")[0];
+
+// Facility pills, grouped into one pill with a count where they would overlap
+// at the current zoom. Clicking a group zooms onto it, or lists the places
+// when they share one spot.
+function FacilityPills({ responders, onSelect, onList }: {
+  responders: Responder[];
+  onSelect: (r: Responder) => void;
+  onList: (c: Cluster<Responder>) => void;
+}) {
+  const map = useMap();
+  const zoom = useMapZoom();
+  const clusters = useMemo(
+    () => (zoom === null ? [] : clusterByGrid(responders, (r) => ({ lat: r.lat!, lng: r.lng! }), zoom, 64)),
+    [responders, zoom],
+  );
+  return (
+    <>
+      {clusters.map((c) => {
+        if (c.items.length === 1) {
+          const r = c.items[0];
+          return (
+            <AdvancedMarker key={`resp-${r.id}`} position={{ lat: r.lat!, lng: r.lng! }}
+              title={`${r.name} (${r.municipality})`} onClick={() => onSelect(r)}>
+              <div
+                className="bg-blue-700 text-white text-xs px-1.5 py-0.5 rounded shadow-md font-semibold cursor-pointer hover:bg-blue-800 transition-colors whitespace-nowrap border border-white/20"
+                aria-label={`Responder: ${r.name}`}
+              >
+                {facilityShort(r)}
+              </div>
+            </AdvancedMarker>
+          );
+        }
+        return (
+          <AdvancedMarker key={`resp-c-${c.key}`} position={c.position}
+            title={c.items.map((r) => r.name).join("\n")}
+            onClick={() => { if (!zoomToCluster(map, c)) onList(c); }}>
+            <div
+              className="bg-blue-700 text-white text-xs px-2 py-0.5 rounded-full shadow-md font-bold cursor-pointer hover:bg-blue-800 transition-colors whitespace-nowrap border-2 border-white"
+              aria-label={`${c.items.length} responder places`}
+            >
+              {c.items.length} <span className="font-semibold opacity-90">places</span>
+            </div>
+          </AdvancedMarker>
+        );
+      })}
+    </>
+  );
+}
+
 interface MapViewProps {
   reports: Report[];
   responders: Responder[];
@@ -93,6 +154,9 @@ export function MapView({ reports, responders }: MapViewProps) {
   const [showResponders, setShowResponders] = useState(true);
   const [showPins,       setShowPins]       = useState(false);
   const [showBarangays,  setShowBarangays]  = useState(true);
+  const [showBorders,    setShowBorders]    = useState(true);
+  const [borderSource,   setBorderSource]   = useBorderSource();
+  const borderSet = useMemo(() => boundarySet(borderSource), [borderSource]);
   const [muniFilter,     setMuniFilter]     = useState(scopedMuni);
   // N9: barangay drill-down within the selected municipality.
   const [barangayFilter, setBarangayFilter] = useState("all");
@@ -115,6 +179,7 @@ export function MapView({ reports, responders }: MapViewProps) {
   const [timeRange,      setTimeRange]      = useState<TimeRange>("all");
   const [selectedReport,    setSelectedReport]    = useState<Report | null>(null);
   const [selectedResponder, setSelectedResponder] = useState<Responder | null>(null);
+  const [selectedPlaces,    setSelectedPlaces]    = useState<Cluster<Responder> | null>(null);
 
   // First stage: keep only reports inside the selected time window. Every
   // aggregation below is derived from this so the heatmap, zone counts, and
@@ -162,16 +227,11 @@ export function MapView({ reports, responders }: MapViewProps) {
       : NV_CENTER;
   }, [muniFilter, barangayFilter, barangayShapes]);
 
-  // Convert GeoJSON [lng, lat] coordinate format to LatLngLiteral for the Polygon component
-  const muniPolygons = useMemo(() =>
-    MUNICIPALITIES.map((muni) => ({
-      muni,
-      paths: muni.coordinates.map((ring) =>
-        ring.map(([lng, lat]) => ({ lat, lng }))
-      ),
-      color: choroplethColor(intensityByMuni[muni.name] ?? 0, maxIntensity),
-    })),
-  [intensityByMuni, maxIntensity]);
+  // Zone bubbles sit where the border set puts each town's name (inside the town).
+  const labelPoint = useMemo(
+    () => Object.fromEntries(borderSet.towns.map((t) => [t.name, t.label])),
+    [borderSet],
+  );
 
   // Report pin positions — use exact GPS if available, otherwise municipality centre + jitter
   const reportPins = useMemo(() =>
@@ -239,10 +299,13 @@ export function MapView({ reports, responders }: MapViewProps) {
           <ToggleButton active={showZones}      onClick={() => setShowZones(!showZones)}           icon={<span className="h-3.5 w-3.5 flex items-center justify-center text-[9px] font-black leading-none" aria-hidden>●</span>} label="Zones" />
           <ToggleButton active={showResponders} onClick={() => setShowResponders(!showResponders)} icon={<Shield  className="h-3.5 w-3.5" aria-hidden />} label="Responders" />
           <ToggleButton active={showPins}       onClick={() => setShowPins(!showPins)}             icon={<MapPin  className="h-3.5 w-3.5" aria-hidden />} label="Pins" />
+          <ToggleButton active={showBorders}    onClick={() => setShowBorders(!showBorders)}       icon={<Spline  className="h-3.5 w-3.5" aria-hidden />} label="Borders" />
           {muniFilter !== "all" && (
             <ToggleButton active={showBarangays} onClick={() => setShowBarangays(!showBarangays)}   icon={<Hexagon className="h-3.5 w-3.5" aria-hidden />} label="Barangays" />
           )}
         </div>
+
+        <BorderDataSelect value={borderSource} onChange={setBorderSource} />
 
         <span className="text-xs text-muted-foreground ml-auto hidden sm:block">
           {filteredReports.length} report{filteredReports.length === 1 ? "" : "s"} · {RANGE_LABEL[timeRange]}
@@ -258,24 +321,23 @@ export function MapView({ reports, responders }: MapViewProps) {
             defaultCenter={mapCenter}
             defaultZoom={NV_ZOOM}
             gestureHandling="greedy"
+            clickableIcons={false}
           >
-            <CameraController
-              center={mapCenter}
-              zoom={barangayFilter !== "all" ? 13 : muniFilter === "all" ? NV_ZOOM : 11}
+            {/* A chosen barangay centres the camera on it; otherwise the map is
+                framed on the town in scope, or on the whole province. */}
+            {barangayFilter !== "all"
+              ? <CameraController center={mapCenter} zoom={13} />
+              : <FitToBorders set={borderSet} scope={muniFilter === "all" ? null : muniFilter} />}
+
+            {/* Province outline and municipal borders (shared with Hazard Watch),
+                filled with the choropleth intensity green→yellow→red when on. */}
+            <BoundaryLayer
+              set={borderSet}
+              scope={muniFilter === "all" ? null : muniFilter}
+              borders={showBorders}
+              fillFor={showHeatmap ? (name) => choroplethColor(intensityByMuni[name] ?? 0, maxIntensity) : undefined}
+              labelOffsetPx={showZones ? 24 : 0}
             />
-            {/* Choropleth intensity overlay — municipality polygons coloured green→yellow→red */}
-            {showHeatmap && muniPolygons.map(({ muni, paths, color }) => (
-              <Polygon
-                key={`heat-${muni.name}`}
-                paths={paths}
-                strokeColor={color.stroke}
-                strokeOpacity={0.8}
-                strokeWeight={1.5}
-                fillColor={color.fill}
-                fillOpacity={color.opacity}
-                clickable={false}
-              />
-            ))}
 
             {/* Barangay boundary polygons for the selected town (N9). The chosen
                 barangay is highlighted; the rest are faint outlines for context.
@@ -294,18 +356,20 @@ export function MapView({ reports, responders }: MapViewProps) {
                   fillOpacity={selected ? 0.18 : 0}
                   clickable
                   onClick={() => setBarangayFilter(selected ? "all" : shape.barangay)}
+                  zIndex={3}
                 />
               ));
             })}
 
             {/* Zone bubble markers — count per municipality */}
             {showZones && MUNICIPALITIES.map((muni) => {
-              if (!muni.center) return null;
+              const pos = labelPoint[muni.name] ?? muni.center;
+              if (!pos) return null;
               const count     = countByMuni[muni.name] ?? 0;
               const intensity = count / maxCount;
               const size      = Math.max(28, 22 + count * 3);
               return (
-                <AdvancedMarker key={`zone-${muni.name}`} position={muni.center} title={`${muni.name}: ${count} reports`}>
+                <AdvancedMarker key={`zone-${muni.name}`} position={pos} title={`${muni.name}: ${count} reports`}>
                   <div
                     className="rounded-full flex items-center justify-center text-white font-bold shadow-lg border-2 border-white/30 cursor-default select-none"
                     style={{
@@ -339,22 +403,14 @@ export function MapView({ reports, responders }: MapViewProps) {
               </AdvancedMarker>
             ))}
 
-            {/* Responder labels */}
-            {showResponders && filteredResponders.filter((r) => r.lat && r.lng).map((r) => (
-              <AdvancedMarker
-                key={`resp-${r.id}`}
-                position={{ lat: r.lat!, lng: r.lng! }}
-                title={`${r.name} (${r.type})`}
-                onClick={() => { setSelectedResponder(r); setSelectedReport(null); }}
-              >
-                <div
-                  className="bg-blue-700 text-white text-xs px-1.5 py-0.5 rounded shadow-md font-semibold cursor-pointer hover:bg-blue-800 transition-colors whitespace-nowrap border border-white/20"
-                  aria-label={`Responder: ${r.name}`}
-                >
-                  {r.name.split(" ")[0]}
-                </div>
-              </AdvancedMarker>
-            ))}
+            {/* Responder (facility) pills, grouped where they would overlap */}
+            {showResponders && (
+              <FacilityPills
+                responders={filteredResponders.filter((r) => r.lat && r.lng)}
+                onSelect={(r) => { setSelectedResponder(r); setSelectedReport(null); setSelectedPlaces(null); }}
+                onList={(c) => { setSelectedPlaces(c); setSelectedResponder(null); setSelectedReport(null); }}
+              />
+            )}
 
             {/* Report info popup */}
             {selectedReport && (() => {
@@ -375,6 +431,22 @@ export function MapView({ reports, responders }: MapViewProps) {
                 </InfoWindow>
               ) : null;
             })()}
+
+            {/* Places that share one spot: pick one */}
+            {selectedPlaces && (
+              <InfoWindow position={selectedPlaces.position} onCloseClick={() => setSelectedPlaces(null)}>
+                <ul className="text-sm space-y-1 min-w-[180px]">
+                  {selectedPlaces.items.map((r) => (
+                    <li key={r.id}>
+                      <button className="text-left hover:underline" onClick={() => { setSelectedResponder(r); setSelectedPlaces(null); }}>
+                        <span className="font-semibold">{r.name}</span>
+                        <span className="text-xs text-muted-foreground"> · {r.municipality}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </InfoWindow>
+            )}
 
             {/* Responder info popup */}
             {selectedResponder?.lat && selectedResponder?.lng && (
