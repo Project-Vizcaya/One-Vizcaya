@@ -890,6 +890,9 @@ exports.onNewAnnouncement = onDocumentCreated(
 // admin of the caller's town, and the barangay admin of the caller's barangay —
 // so dispatch starts immediately instead of waiting for someone to be watching
 // a screen. The push carries the coordinates so it can deep-link to the map.
+const sosLifecycle = require("./lib/sos");
+const sosAudit = require("./lib/audit");
+
 exports.onSosAlertCreated = onDocumentCreated(
   "sos_alerts/{alertId}",
   async (event) => {
@@ -907,6 +910,7 @@ exports.onSosAlertCreated = onDocumentCreated(
     // history of false/abuse dispositions. Flagged alerts are shown last and
     // marked "verify before dispatch" — a real emergency is never dropped.
     let flagReason = null;
+    let prior = null;
     try {
       // Burst detection: > 3 SOS within a 10-minute rolling window.
       const rateRef = db.collection("sos_rate").doc(uid);
@@ -932,20 +936,40 @@ exports.onSosAlertCreated = onDocumentCreated(
         if (count > 3) flagReason = "rapid repeated SOS";
       });
 
-      // Prior-abuse history on the citizen's profile.
-      if (!flagReason && uid) {
-        const u = (await db.collection("users").doc(uid).get()).data() || {};
-        if (u.sosFlagged === true || (u.sosAbuseCount || 0) >= 2) {
-          flagReason = "prior false / abuse reports";
-        }
+      // Earlier staff closures of this person's SOS (sos_history, written only
+      // by onSosAlertUpdated; misuse counted on the profile before that).
+      // Copied onto the beacon so staff see them and call back first; repeated
+      // misuse also flags it. Never delays or blocks the SOS.
+      if (uid) {
+        const [h, u] = await Promise.all([
+          db.collection("sos_history").doc(uid).get(),
+          db.collection("users").doc(uid).get(),
+        ]);
+        prior = sosLifecycle.priorClosures(h.data());
+        if (!flagReason) flagReason = sosLifecycle.priorFlagReason(prior, u.data());
       }
     } catch (e) {
       console.error("SOS anti-abuse check failed (fail-open):", e);
     }
-    if (flagReason) {
-      await alertRef.set({ flagged: true, flagReason }, { merge: true })
-        .catch((e) => console.error("SOS flag write failed:", e));
+    if (flagReason || prior) {
+      await alertRef.set({
+        ...(flagReason ? { flagged: true, flagReason } : {}),
+        ...(prior ? { priorClosures: prior } : {}),
+      }, { merge: true }).catch((e) => console.error("SOS flag write failed:", e));
     }
+
+    // Audit Log (D7): every SOS, attributed to the resident who sent it.
+    await sosAudit.writeAudit(db, {
+      action: "sos_opened",
+      actorUid: uid || null,
+      municipality: municipality || null,
+      targetType: "sos",
+      targetId: event.params.alertId,
+      summary: sosLifecycle.openedSummary(data, flagReason),
+      after: { status: data.status || "active" },
+      source: "app",
+      extra: flagReason ? { flagReason } : undefined,
+    }).catch((e) => console.error("SOS audit failed:", e));
 
     // Admin roles are held by very few users, so query by role and filter scope
     // in memory — avoids scanning a whole town's citizens.
@@ -1012,44 +1036,78 @@ exports.onSosAlertCreated = onDocumentCreated(
   }
 );
 
-// ── SOS abuse accounting ─────────────────────────────────────────────────────
-// When an operator closes an SOS as 'abuse', increment that citizen's abuse
-// tally; once it reaches the threshold the profile is flagged so their FUTURE
-// SOS are auto-marked "verify first" (they are never blocked — an operator
-// still checks every one, guarding against false positives). Every decision is
-// audited.
+// ── SOS closure (P0) and abuse accounting ────────────────────────────────────
+// When staff close an SOS (status 'resolved' + closureReason), the resident's
+// phone gets a push: a notice for how it ended (lib/sos.js NOTICES), plus a
+// data part (type "sos_closed") so an app version that handles it can stop
+// location sharing in the background. Every closure, by staff or by the resident ("I'm safe now"),
+// is audited as sos_closed.
+//
+// When staff close an SOS as a false alarm or misuse, the resident's record of
+// staff closures (sos_history/{uid}: counts and last dates, server-only) is
+// updated. Their next SOS shows it to staff, and repeated misuse flags it so
+// staff call back first. An SOS is never limited, delayed or blocked; the
+// resident gets a warning only (project lead, DECISIONS 4).
 exports.onSosAlertUpdated = onDocumentUpdated(
   "sos_alerts/{alertId}",
   async (event) => {
     const before = event.data.before.data();
     const after = event.data.after.data();
     if (!before || !after) return;
-    if (before.disposition === after.disposition) return; // only on decision
     const uid = after.uid;
-    if (!uid) return;
-
+    const alertId = event.params.alertId;
     const db = admin.firestore();
-    if (after.disposition === "abuse") {
-      const userRef = db.collection("users").doc(uid);
-      const newCount = await db.runTransaction(async (tx) => {
-        const snap = await tx.get(userRef);
-        const c = ((snap.data() || {}).sosAbuseCount || 0) + 1;
-        tx.set(userRef, {
-          sosAbuseCount: c,
-          sosFlagged: c >= 2, // auto-flag once a pattern emerges
+
+    let history = null;
+    const change = sosLifecycle.historyChange(before, after);
+    if (uid && change) {
+      const ref = db.collection("sos_history").doc(uid);
+      history = await db.runTransaction(async (tx) => {
+        const snap = await tx.get(ref);
+        const prev = snap.data();
+        if (event.id && prev && prev.lastEventId === event.id) return prev; // retried delivery
+        const next = sosLifecycle.applyHistory(prev, change, alertId,
+          admin.firestore.FieldValue.serverTimestamp());
+        tx.set(ref, {
+          ...next,
+          lastEventId: event.id || null,
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
         }, { merge: true });
-        return c;
-      });
-      await db.collection("audit_logs").add({
-        action: "sos_marked_abuse",
-        targetUid: uid,
-        alertId: event.params.alertId,
-        municipality: after.municipality || null,
-        abuseCount: newCount,
-        decidedBy: after.resolvedBy || null,
-        at: admin.firestore.FieldValue.serverTimestamp(),
+        return next;
       });
     }
+
+    const closure = sosLifecycle.closureOf(before, after);
+    if (!closure) return;
+
+    if (closure.by === "staff" && uid) {
+      try {
+        const token = (await db.collection("users").doc(uid).get()).data()?.fcmToken;
+        if (token) {
+          await admin.messaging().send(
+            sosLifecycle.closureMessage(token, alertId, closure.reason, history ? history.abuseCount : 0));
+        }
+      } catch (e) {
+        console.error("SOS closure push failed:", e);
+      }
+    }
+
+    const actor = await sosAudit.actorInfo(db, closure.actorUid);
+    await sosAudit.writeAudit(db, {
+      action: "sos_closed",
+      actor,
+      municipality: after.municipality || null,
+      targetType: "sos",
+      targetId: alertId,
+      summary: sosLifecycle.closedSummary(after, closure, actor.actorName),
+      before: { status: before.status },
+      after: { status: closure.reason },
+      source: closure.by === "resident" ? "app" : "function",
+      extra: {
+        residentUid: uid || null,
+        ...(history ? { falseAlarmCount: history.falseAlarmCount, abuseCount: history.abuseCount } : {}),
+      },
+    });
   }
 );
 
@@ -2035,6 +2093,8 @@ exports.deleteOldArchivedReports = scheduled("deleteOldArchivedReports",
 // PNP numbers are verified; BFP numbers marked as UNVERIFIED use a placeholder
 // pattern (09171112222 etc.) from the mobile app and must be confirmed with each
 // Municipal BFP station before use. Call this once from Firebase Console.
+const responderOffices = require("./lib/offices");
+
 exports.seedResponders = callable("seedResponders", async (request) => {
   if (!request.auth) throw new HttpsError("unauthenticated", "Must be authenticated.");
   const callerRole = await resolveCallerRole(request);
@@ -2148,20 +2208,31 @@ exports.seedResponders = callable("seedResponders", async (request) => {
 
   const allResponders = [...nationalContacts.map(r => ({ ...r, verified: true })), ...localResponders];
 
+  // D2: an entry whose record is gone is NOT re-created when the directory
+  // already has the same office under another record (added by hand, or kept
+  // when duplicates were merged) — re-syncing used to bring duplicates back.
+  const existing = await db.collection("responders").get();
+  const existingIds = new Set(existing.docs.map((d) => d.id));
+  const existingOffices = new Set(existing.docs.map((d) => responderOffices.duplicateKey(d.data())));
+  const skipped = [];
+
   let batch = db.batch();
   let opCount = 0;
   let written = 0;
 
   for (const responder of allResponders) {
     // Use a deterministic ID so re-seeding is idempotent
-    const id = `${responder.municipality}_${responder.type}_${responder.name}`
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "_")
-      .slice(0, 100);
+    const id = responderOffices.seedId(responder);
+
+    if (!existingIds.has(id) && existingOffices.has(responderOffices.duplicateKey(responder))) {
+      skipped.push(`${responder.name} (${responder.municipality})`);
+      continue;
+    }
 
     const ref = db.collection("responders").doc(id);
     batch.set(ref, {
       ...responder,
+      officeType: responderOffices.officeTypeOf(responder),
       // Names the caller in the audit log (auditResponderChange).
       updatedBy: request.auth.uid,
       updatedAt: admin.firestore.FieldValue.serverTimestamp(),
@@ -2181,6 +2252,7 @@ exports.seedResponders = callable("seedResponders", async (request) => {
   return {
     message: "Responders seeded successfully.",
     total: written,
+    skipped,
     note: "BFP numbers marked verified:false are placeholder values — confirm with each municipal BFP station.",
   };
 });

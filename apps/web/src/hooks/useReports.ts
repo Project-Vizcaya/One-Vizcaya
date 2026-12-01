@@ -49,6 +49,7 @@ function toReport(d: {
       timestamp: toDate(n.timestamp),
     })),
     assignedResponder: data.assignedResponder as string | undefined,
+    assignedResponderId: data.assignedResponderId as string | undefined,
     satisfactionRating:data.satisfactionRating as number | undefined,
     imageUrl:          data.imageUrl as string | undefined,
     photoSource:       data.photoSource as Report["photoSource"],
@@ -224,9 +225,14 @@ export async function referReport(
   });
 }
 
-export async function assignResponder(userId: string, reportId: string, responder: string) {
+// Assign = the office that responds on site (D2). Kept apart from `referral`
+// (Refer to office = a hand-off), so the record says which happened and by whom.
+export async function assignResponder(userId: string, reportId: string, responder: { id: string; name: string }) {
   await updateDoc(doc(db, "users", userId, "reports", reportId), {
-    assignedResponder: responder,
+    assignedResponder: responder.name,
+    assignedResponderId: responder.id,
+    assignedBy: auth.currentUser?.uid ?? null,
+    assignedAt: serverTimestamp(),
     ...actorStamp(),
     lastModified: Timestamp.now(),
   });
