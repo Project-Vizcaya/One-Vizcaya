@@ -1,6 +1,8 @@
 // Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
 // One Vizcaya. Use is governed by the LICENSE file at the repository root.
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -9,6 +11,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/theme/app_colors.dart';
+import '../../features/auth/data/repositories/auth_repository.dart';
 import '../screens/home_screen.dart';
 import '../screens/login_screen.dart';
 import '../screens/onboarding_screen.dart';
@@ -49,6 +52,23 @@ class _AuthGateState extends State<AuthGate> {
   String? _cachedUid;
   Future<bool>? _onboardingFuture;
   Future<ProfileCheck>? _setupFuture;
+  StreamSubscription<User?>? _signOutWatch;
+
+  @override
+  void initState() {
+    super.initState();
+    // Every way a session ends (Log Out, account deletion, an expired
+    // session) passes through here: forget the saved sign-in data.
+    _signOutWatch = FirebaseAuth.instance.authStateChanges().listen((user) {
+      if (user == null) unawaited(AuthRepository.clearSavedSignIn());
+    });
+  }
+
+  @override
+  void dispose() {
+    _signOutWatch?.cancel();
+    super.dispose();
+  }
 
   Future<bool> _needsOnboarding() async {
     final prefs = await SharedPreferences.getInstance();

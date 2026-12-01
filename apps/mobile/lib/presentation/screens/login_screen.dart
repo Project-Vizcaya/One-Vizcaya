@@ -6,8 +6,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:local_auth/local_auth.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/utils/auth_error_messages.dart';
 import '../../core/utils/phone_number.dart';
@@ -49,15 +47,11 @@ class _LoginScreenState extends State<LoginScreen>
   int _attempt = 0;
   bool _slow = false; // the send has taken long enough to offer Try again
   Timer? _slowTimer;
-  bool _showBiometric = false;
-  bool _isBiometricLoading = false;
-  int _biometricFailCount = 0;
 
   final _phoneController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
   late AnimationController _fadeController;
   late Animation<double> _fadeAnimation;
-  final LocalAuthentication _localAuth = LocalAuthentication();
 
   @override
   void initState() {
@@ -72,19 +66,6 @@ class _LoginScreenState extends State<LoginScreen>
     );
     _fadeController.forward();
     _phoneController.addListener(_checkInput);
-    _checkBiometricAvailability();
-  }
-
-  Future<void> _checkBiometricAvailability() async {
-    try {
-      final canCheck = await _localAuth.canCheckBiometrics;
-      if (!canCheck) return;
-      final prefs = await SharedPreferences.getInstance();
-      final savedPhone = prefs.getString('saved_phone_number');
-      if (savedPhone != null && savedPhone.isNotEmpty) {
-        if (mounted) setState(() => _showBiometric = true);
-      }
-    } catch (_) {}
   }
 
   void _checkInput() {
@@ -153,11 +134,6 @@ class _LoginScreenState extends State<LoginScreen>
             final result = await FirebaseAuth.instance.signInWithCredential(
               credential,
             );
-            final prefs = await SharedPreferences.getInstance();
-            await prefs.setString(
-              'saved_phone_number',
-              _phoneController.text.trim(),
-            );
             if (result.user != null) {
               unawaited(AuthRepository.recordSignIn(result.user!));
             }
@@ -209,84 +185,6 @@ class _LoginScreenState extends State<LoginScreen>
           _stopSending();
           _error = authErrorCodeOf(e) ?? 'unknown';
         });
-      }
-    }
-  }
-
-  Future<void> _loginWithBiometric() async {
-    try {
-      final canCheck = await _localAuth.canCheckBiometrics;
-      if (!canCheck) {
-        ToastUtils.showError(
-          'Biometric authentication not set up on this device',
-        );
-        return;
-      }
-      final availableBiometrics = await _localAuth.getAvailableBiometrics();
-      if (availableBiometrics.isEmpty) {
-        ToastUtils.showError(
-          'Biometric authentication not set up on this device',
-        );
-        return;
-      }
-    } catch (_) {
-      ToastUtils.showError(
-        'Biometric authentication not set up on this device',
-      );
-      return;
-    }
-
-    if (_biometricFailCount >= 3) {
-      ToastUtils.showError(
-        'Too many failed attempts. Please log in with your phone number.',
-      );
-      return;
-    }
-
-    setState(() => _isBiometricLoading = true);
-
-    try {
-      final authenticated = await _localAuth.authenticate(
-        localizedReason: 'Verify your identity to sign in',
-      );
-
-      if (!mounted) return;
-
-      if (!authenticated) {
-        setState(() => _isBiometricLoading = false);
-        return;
-      }
-
-      final prefs = await SharedPreferences.getInstance();
-      if (!mounted) return;
-      final savedPhone = prefs.getString('saved_phone_number');
-      if (savedPhone == null || savedPhone.isEmpty) {
-        setState(() => _isBiometricLoading = false);
-        ToastUtils.showError(
-          'No saved phone number. Please log in manually first.',
-        );
-        return;
-      }
-
-      _phoneController.text = savedPhone;
-      _checkInput();
-      setState(() => _isBiometricLoading = false);
-      await _loginWithPhone();
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _isBiometricLoading = false;
-        _biometricFailCount++;
-      });
-      if (_biometricFailCount >= 3) {
-        ToastUtils.showError(
-          'Too many failed attempts. Please log in with your phone number.',
-        );
-      } else {
-        final errStr = e.toString().toLowerCase();
-        if (!errStr.contains('cancel') && !errStr.contains('user_cancel')) {
-          ToastUtils.showError('Biometric authentication failed.');
-        }
       }
     }
   }
@@ -596,81 +494,7 @@ class _LoginScreenState extends State<LoginScreen>
                     ),
                   ),
                 ),
-                if (_showBiometric) ...[
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 24),
-                    child: Row(
-                      children: [
-                        Expanded(child: Divider(color: Colors.grey.shade300)),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                          child: Text(
-                            'or',
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: Theme.of(context).colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ),
-                        Expanded(child: Divider(color: Colors.grey.shade300)),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-                    child: InkWell(
-                      onTap: _isBiometricLoading ? null : _loginWithBiometric,
-                      borderRadius: BorderRadius.circular(12),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          vertical: 14,
-                          horizontal: 20,
-                        ),
-                        decoration: BoxDecoration(
-                          border: Border.all(
-                            color: const Color(
-                              0xFF4CAF50,
-                            ).withValues(alpha: 0.4),
-                          ),
-                          borderRadius: BorderRadius.circular(12),
-                          color: const Color(
-                            0xFF4CAF50,
-                          ).withValues(alpha: 0.05),
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            _isBiometricLoading
-                                ? const SizedBox(
-                                    width: 20,
-                                    height: 20,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color: Color(0xFF4CAF50),
-                                    ),
-                                  )
-                                : const Icon(
-                                    Icons.fingerprint,
-                                    color: Color(0xFF4CAF50),
-                                    size: 24,
-                                  ),
-                            const SizedBox(width: 10),
-                            const Text(
-                              'Sign in with Biometrics',
-                              style: TextStyle(
-                                color: Color(0xFF4CAF50),
-                                fontWeight: FontWeight.w600,
-                                fontSize: 15,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ] else
-                  const SizedBox(height: 24),
+                const SizedBox(height: 24),
               ],
             ],
           ),
