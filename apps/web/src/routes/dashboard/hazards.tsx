@@ -15,6 +15,7 @@ import { useReports } from "@/hooks/useReports";
 import { useSosAlerts } from "@/hooks/useSosAlerts";
 import { usePagasaProduct } from "@/hooks/usePagasaProduct";
 import { useResponders } from "@/hooks/useResponders";
+import { dedupeOffices, officeTypeOf } from "@/lib/offices";
 import { useQuakeSignals, useHazardFeedStatus, usePagasaMobileAlerts, useTransparencySettings } from "@/hooks/useHazards";
 import { FLOOD_CONTROL_META, FLOOD_CONTROL_PROJECTS } from "@/data/floodControl";
 import { OFFICIAL_HAZARD_LINKS } from "@/data/officialHazardLinks";
@@ -97,8 +98,10 @@ function HazardWatchPage() {
     [reports, sos, pagasa, pagasaAlerts, quakes]);
   const counts = hazardCounts(items);
   const shown = items.filter(FILTERS.find((f) => f.key === filter)!.match);
-  const hotlines = responders.filter((r) => (r.municipality === "All" || r.municipality === municipality) &&
-    r.type === "mdrrmo" && !r.phone.includes("#")).slice(0, 6);
+  // DRRM offices by office type, one record per office (D2): the seeded,
+  // verified numbers, not the old imported ones tagged "mdrrmo".
+  const hotlines = dedupeOffices(responders).kept.filter((r) => (r.municipality === "All" || r.municipality === municipality) &&
+    ["MDRRMO", "BDRRMC", "PDRRMO"].includes(officeTypeOf(r)) && !r.phone.includes("#")).slice(0, 6);
 
   const feedLine = (key: "usgs" | "phivolcs", name: string) => {
     const f = feeds[key];
