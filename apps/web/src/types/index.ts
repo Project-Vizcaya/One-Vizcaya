@@ -96,6 +96,8 @@ export interface Responder {
   officeType?: ReferralOfficeType;
   municipality: string;
   phone: string;
+  /** A second number of the same office, e.g. the NDRRMC Hotline's mobile. */
+  altPhone?: string;
   email?: string;
   address?: string;
   lat?: number;

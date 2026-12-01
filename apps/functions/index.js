@@ -2573,7 +2573,9 @@ exports.seedResponders = callable("seedResponders", async (request) => {
   // National / provincial contacts shared across all municipalities
   const nationalContacts = [
     { name: "National Emergency Hotline",  phone: "911",            type: "general",        municipality: "All" },
-    { name: "NDRRMC Operations Center",    phone: "02-8911-5061",   type: "disaster",       municipality: "All" },
+    // altPhone: the NDRRMC Hotline's mobile number, a second number of the
+    // same office (project lead, round 2; responder-duplicates.md).
+    { name: "NDRRMC Operations Center",    phone: "02-8911-5061",   altPhone: "09178990098", type: "disaster", municipality: "All" },
     { name: "NDRRMC Hotline",              phone: "09178990098",    type: "disaster",       municipality: "All" },
     { name: "DPWH – Region II Hotline",    phone: "078-396-0796",   type: "infrastructure", municipality: "All" },
     { name: "DPWH Nueva Vizcaya DEO",      phone: "09175000100 #",    type: "infrastructure", municipality: "All" },
