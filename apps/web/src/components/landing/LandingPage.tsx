@@ -183,8 +183,11 @@ export function LandingPage() {
                     </TabsTrigger>
                   ))}
                 </TabsList>
+                {/* Fix 2.5: all three panels stay mounted in one grid cell, so the tallest sets the
+                    height (switching tabs never moves the page), and they share one text width. */}
+                <div className="mt-7 grid">
                 {FEATURES.map((f) => (
-                  <TabsContent key={f.id} value={f.id} className="mt-7">
+                  <TabsContent key={f.id} value={f.id} forceMount className="col-start-1 row-start-1 mt-0 min-w-0 max-w-xl data-[state=inactive]:invisible">
                     <h3 className="text-balance text-2xl font-extrabold">{f.title}</h3>
                     <p className="mt-3 max-w-xl text-[17px] leading-relaxed text-[var(--site-muted)]">{f.body}</p>
                     <ul className="mt-5 space-y-2.5">
@@ -198,6 +201,7 @@ export function LandingPage() {
                     <div className="mt-8 md:hidden"><Phone label={`One Vizcaya app: ${f.label} screen`}>{f.screen}</Phone></div>
                   </TabsContent>
                 ))}
+                </div>
               </div>
               <div className="hidden md:block">
                 <Phone label={`One Vizcaya app: ${current.label} screen`}>{current.screen}</Phone>
