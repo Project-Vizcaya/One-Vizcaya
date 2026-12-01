@@ -695,7 +695,7 @@ exports.deleteMyAccount = callable("deleteMyAccount", async (request) => {
 });
 
 /** A Super Admin deletes one or more accounts from the console Users page. */
-exports.deleteUsers = callable("deleteUsers", async (request) => {
+exports.deleteUsers = callable("deleteUsers", { timeoutSeconds: 300 }, async (request) => {
   await requireSuperAdmin(request);
   const { uids, reason } = request.data || {};
   if (!Array.isArray(uids) || uids.length === 0 || uids.length > 50 ||
