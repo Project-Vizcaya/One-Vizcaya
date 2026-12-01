@@ -225,9 +225,13 @@ class _MunicipalitySetupScreenState extends State<MunicipalitySetupScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(
-          AppStrings.get('setupWelcome'),
-          style: TextStyle(color: onActive, fontWeight: FontWeight.w600),
+        // Shrinks to fit the longer Tagalog and Ilocano titles.
+        title: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            AppStrings.get('setupWelcome'),
+            style: TextStyle(color: onActive, fontWeight: FontWeight.w600),
+          ),
         ),
         centerTitle: true,
         backgroundColor: activeColor,
