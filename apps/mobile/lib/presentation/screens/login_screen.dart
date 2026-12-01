@@ -8,11 +8,19 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/l10n/app_strings.dart';
+import '../../core/utils/auth_error_messages.dart';
 import '../../core/utils/phone_number.dart';
 import '../../core/utils/toast_utils.dart';
 import '../../features/auth/presentation/screens/privacy_policy_screen.dart';
 import '../../core/widgets/sms_cooldown_button.dart';
 import '../state/municipality_state.dart';
+import '../widgets/inline_error_banner.dart';
+
+/// The sign-in error [code] as a banner that stays under the field.
+Widget _authErrorBanner(String code) => InlineErrorBanner(
+  message: authErrorMessage(code),
+  detail: authErrorSupportDetail(code),
+);
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -25,6 +33,9 @@ class _LoginScreenState extends State<LoginScreen>
     with SingleTickerProviderStateMixin {
   bool _isLoading = false;
   bool _hasValidInput = false;
+  // Firebase error code of the last failed attempt; shown until the number
+  // changes or the next attempt starts.
+  String? _error;
   bool _showBiometric = false;
   bool _isBiometricLoading = false;
   int _biometricFailCount = 0;
@@ -65,8 +76,11 @@ class _LoginScreenState extends State<LoginScreen>
 
   void _checkInput() {
     final isValid = normalizePhMobile(_phoneController.text) != null;
-    if (isValid != _hasValidInput) {
-      setState(() => _hasValidInput = isValid);
+    if (isValid != _hasValidInput || _error != null) {
+      setState(() {
+        _hasValidInput = isValid;
+        _error = null;
+      });
     }
   }
 
@@ -79,7 +93,10 @@ class _LoginScreenState extends State<LoginScreen>
 
   Future<void> _loginWithPhone() async {
     if (!_formKey.currentState!.validate()) return;
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
 
     final phoneNumber = normalizePhMobile(_phoneController.text)!;
 
@@ -102,11 +119,10 @@ class _LoginScreenState extends State<LoginScreen>
         },
         verificationFailed: (FirebaseAuthException e) {
           if (mounted) {
-            setState(() => _isLoading = false);
-            // Surface the error CODE too (e.g. quota-exceeded,
-            // too-many-requests, missing-app-credential) so the cause can be
-            // diagnosed on-device, without a USB cable / adb logcat.
-            ToastUtils.showError('Verification failed [${e.code}]: ${e.message}');
+            setState(() {
+              _isLoading = false;
+              _error = e.code;
+            });
           }
         },
         codeSent: (String verificationId, int? resendToken) {
@@ -126,8 +142,10 @@ class _LoginScreenState extends State<LoginScreen>
       );
     } catch (e) {
       if (mounted) {
-        setState(() => _isLoading = false);
-        ToastUtils.showError('An error occurred: $e');
+        setState(() {
+          _isLoading = false;
+          _error = authErrorCodeOf(e) ?? 'unknown';
+        });
       }
     }
   }
@@ -409,6 +427,10 @@ class _LoginScreenState extends State<LoginScreen>
                               return null;
                             },
                           ),
+                          if (_error != null) ...[
+                            const SizedBox(height: 12),
+                            _authErrorBanner(_error!),
+                          ],
                           const SizedBox(height: 16),
                           Center(
                             child: TextButton(
@@ -607,6 +629,7 @@ class PhoneVerificationScreen extends StatefulWidget {
 class _PhoneVerificationScreenState extends State<PhoneVerificationScreen> {
   final _codeController = TextEditingController();
   bool _isLoading = false;
+  String? _error; // Firebase error code, shown under the code field
   late String _currentVerificationId;
 
   @override
@@ -623,10 +646,13 @@ class _PhoneVerificationScreenState extends State<PhoneVerificationScreen> {
 
   Future<void> _verifyCode() async {
     if (_codeController.text.length < 6) {
-      ToastUtils.showError('Please enter the complete 6-digit code.');
+      setState(() => _error = 'missing-verification-code');
       return;
     }
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
 
     try {
       final credential = PhoneAuthProvider.credential(
@@ -665,8 +691,10 @@ class _PhoneVerificationScreenState extends State<PhoneVerificationScreen> {
       }
     } catch (e) {
       if (mounted) {
-        setState(() => _isLoading = false);
-        ToastUtils.showError('Failed to verify code: $e');
+        setState(() {
+          _isLoading = false;
+          _error = authErrorCodeOf(e) ?? 'unknown';
+        });
       }
     }
   }
@@ -755,6 +783,9 @@ class _PhoneVerificationScreenState extends State<PhoneVerificationScreen> {
                     ),
                   ),
                 ),
+                onChanged: (_) {
+                  if (_error != null) setState(() => _error = null);
+                },
                 keyboardType: TextInputType.number,
                 maxLength: 6,
                 textAlign: TextAlign.center,
@@ -772,7 +803,7 @@ class _PhoneVerificationScreenState extends State<PhoneVerificationScreen> {
                       phoneNumber: widget.phoneNumber,
                       verificationCompleted: (_) {},
                       verificationFailed: (e) {
-                        ToastUtils.showError('Resend failed [${e.code}]: ${e.message}');
+                        if (mounted) setState(() => _error = e.code);
                       },
                       codeSent: (newVerificationId, _) {
                         _currentVerificationId = newVerificationId;
@@ -781,10 +812,16 @@ class _PhoneVerificationScreenState extends State<PhoneVerificationScreen> {
                       codeAutoRetrievalTimeout: (_) {},
                     );
                   } catch (e) {
-                    ToastUtils.showError('Resend failed: $e');
+                    if (mounted) {
+                      setState(() => _error = authErrorCodeOf(e) ?? 'unknown');
+                    }
                   }
                 },
               ),
+              if (_error != null) ...[
+                const SizedBox(height: 12),
+                _authErrorBanner(_error!),
+              ],
               const SizedBox(height: 16),
               if (_isLoading)
                 const Center(
