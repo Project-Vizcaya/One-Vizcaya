@@ -15,6 +15,15 @@ your answers to the open questions are in [`plan/decisions-round-1.md`](plan/dec
 [`plan/website-bug-hunt-2026-11-30.md`](plan/website-bug-hunt-2026-11-30.md) (residents' names replaced) and the
 app review list to [`plan/mobile-review-P1-P7.md`](plan/mobile-review-P1-P7.md).
 
+> **Stopping point, night of 1 Dec (PH):** the project lead asked to finish only the builds already in progress
+> (Maps, Landing page, round-2 follow-ups) and start nothing new. Left for January, in this order:
+> 1. finish any of those three parts not marked merged below (their backup branches hold the work);
+> 2. the independent reviews of every merged part (task files in `plan/tasks/`; the reviewer's checklist is in
+>    `plan/agent-brief.md`), with corrections as new PRs;
+> 3. review Phases 2–5 and the combined summary (`plan/review-brief.md`), then Phase 6 with the project lead;
+> 4. the app side of the SOS closure, once the mobile notes are in;
+> 5. deploy (§5) and a new test build.
+
 Legend: ✅ done · 🔀 built and merged into `main` (PRs #139, #140, #141), independent review still running · 🔨 built, waiting for review/merge · 🔄 being built now · ⏳ queued · ⏸ waiting for a decision ·
 ❌ not started
 
