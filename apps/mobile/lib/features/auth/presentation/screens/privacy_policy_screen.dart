@@ -150,7 +150,10 @@ class PrivacyPolicyScreen extends StatelessWidget {
               'based on the LGU\'s public-authority function and legal obligation '
               'to maintain official records, which is an exception to erasure '
               'under RA 10173. Access to these retained records is limited to '
-              'authorised LGU personnel.',
+              'authorised LGU personnel.\n\n'
+              'To prevent misuse, the phone number of a deleted account stays '
+              'blocked from making a new One Vizcaya account for 24 months. Your '
+              'MDRRMO or an administrator can lift the block if needed.',
             ),
 
             const _SectionTitle('8. Your Rights under RA 10173'),

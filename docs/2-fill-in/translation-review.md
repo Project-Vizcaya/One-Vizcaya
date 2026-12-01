@@ -128,7 +128,7 @@ Shown when a resident or official files a report for a person without a phone.
 | `annOfficial` | OFFICIAL ANNOUNCEMENT | OPISYAL NA ANUNSYO | OPISIAL NGA ANUNSYO | ☐ | |
 | `annProvincial` | PROVINCIAL ANNOUNCEMENT | ANUNSYO NG LALAWIGAN | ANUNSYO TI PROBINSIA | ☐ | |
 
-### A11. Delete account (Settings) — reports are kept as archived LGU records
+### A11. Delete account (Settings) — reports are kept as archived LGU records; the number stays blocked for 24 months
 
 | Key | English (source) | Tagalog | Ilocano | OK | Correction |
 |---|---|---|---|:-:|---|
@@ -138,7 +138,10 @@ Shown when a resident or official files a report for a person without a phone.
 | `deleteKeptTitle` | Your reports are kept | Mananatili ang iyong mga ulat | Maidulin dagiti report mo | ☐ | |
 | `deleteKeptBody` | Reports you sent, with their photos and your name, stay with your LGU as archived official records. They are deleted 24 months after they were filed. | Ang mga ulat na ipinadala mo, kasama ang mga larawan at iyong pangalan, ay mananatili sa iyong LGU bilang naka-archive na opisyal na rekord. Buburahin ang mga ito 24 na buwan matapos maipadala. | Dagiti report nga impatulodmo, agraman dagiti ladawan ken ti naganmo, ket agtalinaed iti LGU-m kas naka-archive nga opisial a rekord. Maikkatto dagitoy 24 a bulan kalpasan ti pannakaipatulodda. | ☐ | |
 | `deletingReports` | Archiving your reports... | Ina-archive ang iyong mga ulat... | Mai-archive dagiti report mo... | ☐ | |
-| `accountDeleted` | Your account has been deleted. Your reports are kept as archived LGU records. | Nabura na ang iyong account. Ang iyong mga ulat ay naka-archive bilang rekord ng LGU. | Naikkaten ti account mo. Dagiti report mo ket naka-archive kas rekord ti LGU. | ☐ | |
+| `accountDeleted` | Your account has been deleted. Your reports are kept as archived LGU records, and this number can't be used for a new account for 24 months. | Nabura na ang iyong account. Ang iyong mga ulat ay naka-archive bilang rekord ng LGU, at hindi magagamit ang numerong ito para sa bagong account sa loob ng 24 na buwan. | Naikkaten ti account mo. Dagiti report mo ket naka-archive kas rekord ti LGU, ken saan a mausar daytoy a numero para iti baro nga account iti uneg ti 24 a bulan. | ☐ | |
+| `deleteBlockedTitle` | Your number stays blocked for 24 months | Mananatiling naka-block ang iyong numero nang 24 na buwan | Agtalinaed a naka-block ti numero mo iti 24 a bulan | ☐ | |
+| `deleteBlockedBody` | To prevent misuse, this phone number can't be used to make a new One Vizcaya account for 24 months. Your MDRRMO or an administrator can lift the block if needed. | Upang maiwasan ang maling paggamit, hindi magagamit ang numerong ito para gumawa ng bagong One Vizcaya account sa loob ng 24 na buwan. Maaaring alisin ng iyong MDRRMO o ng administrator ang block kung kailangan. | Tapno malapdan ti di umiso a panangusar, saan a mausar daytoy a numero a pangaramid iti baro nga account ti One Vizcaya iti uneg ti 24 a bulan. Mabalin nga ikkaten ti MDRRMO mo wenno ti administrator ti block no kasapulan. | ☐ | |
+| `signInDisabledAccount` (login screen, deleted or deactivated account) | This number belonged to a One Vizcaya account that was deleted or deactivated, so it can't be used to sign in or sign up again for now. If this is a mistake, contact your MDRRMO. | Ang numerong ito ay ginamit ng One Vizcaya account na binura o in-deactivate, kaya hindi ito magagamit sa pag-sign in o pag-sign up muli sa ngayon. Kung ito ay pagkakamali, makipag-ugnayan sa iyong MDRRMO. | Daytoy a numero ket kukua ti One Vizcaya account a naikkaten wenno na-deactivate, isu a saan pay a mausar a pang-sign in wenno pang-sign up manen. No biddut daytoy, kontaken ti MDRRMO mo. | ☐ | |
 
 ---
 

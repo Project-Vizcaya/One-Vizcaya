@@ -1,6 +1,6 @@
 # Data Privacy Notice — One Vizcaya
 
-**Effective Date:** May 27, 2026 · **Last updated:** November 25, 2026
+**Effective Date:** May 27, 2026 · **Last updated:** December 1, 2026
 **App Version:** 1.8.0
 
 ---
@@ -74,6 +74,7 @@ We do **not** sell your data to third parties.
 | Archived reports | Deleted or anonymised after 24 months |
 | User profiles | Until account deletion request |
 | Reports of a deleted account | Archived; deleted 24 months after filing |
+| Phone number of a deleted account | Kept only in the disabled sign-in record, so it can't make a new account, for 24 months; then deleted |
 | Notification history | Kept; a retention period is still to be set |
 | Emergency SOS location records | Kept; a retention period is still to be set |
 
@@ -104,7 +105,7 @@ You can exercise these rights directly in the app: **Settings → Location & Pri
 - Passwords are not stored (the App uses phone-number OTP via Firebase Auth)
 - Phone numbers and notification tokens can be read only by you and by authorised LGU administrators
 - **Photos are stripped of EXIF metadata** (hidden GPS, camera serial, original timestamp) before upload. Camera photos carry a visible stamp with the place, coordinates and time so the LGU can confirm where they were taken
-- **Deleting your account removes your profile and sign-in.** Your reports, with their photos, are kept as archived LGU records and deleted 24 months after filing (Section 7). A residency photo you uploaded is also kept
+- **Deleting your account removes your profile and sign-in.** Your reports, with their photos, are kept as archived LGU records and deleted 24 months after filing (Section 7). To prevent misuse (making accounts to send false reports, deleting them, and starting again), your phone number stays blocked from making a new One Vizcaya account for 24 months; your MDRRMO or an administrator can lift the block if needed. A residency photo you uploaded is also kept
 
 ---
 
