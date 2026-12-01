@@ -530,6 +530,8 @@ service cloud.firestore {
       // set, which onNewBroadcast uses as the target. Urgent or province-wide
       // alerts go through proposeAdminAlert and need a second admin's approval
       // in decideAlertDraft, which writes the broadcast server-side.
+      // `sentBy` must be the writer: onNewBroadcast names them in the Audit
+      // Log (broadcast_sent, D4.1), so it cannot be someone else's uid.
       allow create: if (isProvincialAdmin()
                     || (role() == 'municipal_admin'
                         && actorMunicipality() != ''
@@ -538,7 +540,8 @@ service cloud.firestore {
                     && !('delivery' in request.resource.data)
                     && request.resource.data.get('urgent', false) == false
                     && request.resource.data.get('municipality', '') is string
-                    && request.resource.data.get('municipality', '') != '';
+                    && request.resource.data.get('municipality', '') != ''
+                    && request.resource.data.get('sentBy', '') == request.auth.uid;
       allow delete: if isProvincialAdmin();
     }
 

@@ -724,11 +724,15 @@ exports.onNewNotification = onDocumentCreated(
 
 // ── Push delivery accounting (P2) ───────────────────────────────────────────
 const { sendWithAccounting, recipientsFrom } = require("./messaging/delivery");
+// Audit Log entries for broadcasts and alert approvals (D4.1). Namespaced so
+// it cannot clash with a top-level writeAudit import elsewhere in this file.
+const auditLib = require("./lib/audit");
 
 // Writes the per-alert delivery counts onto the alert document and removes
 // tokens FCM reported as permanently dead, so future alerts do not keep
 // counting them as failures. A token is removed only if the profile still holds
 // that same token (the app may have registered a new one in the meantime).
+// Counts are per phone (distinct token); see messaging/delivery.js.
 async function finishDelivery(ref, result) {
   const db = admin.firestore();
   await ref.update({
@@ -740,16 +744,43 @@ async function finishDelivery(ref, result) {
       completedAt: admin.firestore.FieldValue.serverTimestamp(),
     },
   });
-  for (const { uid, token } of result.deadTokens) {
-    const userRef = db.collection("users").doc(uid);
-    await db.runTransaction(async (tx) => {
-      const snap = await tx.get(userRef);
-      if (snap.exists && snap.data().fcmToken === token) {
-        tx.update(userRef, { fcmToken: admin.firestore.FieldValue.delete() });
-      }
-    }).catch((e) => console.error(`Could not prune token for ${uid}:`, e));
+  for (const { uids, token } of result.deadTokens) {
+    for (const uid of uids) {
+      const userRef = db.collection("users").doc(uid);
+      await db.runTransaction(async (tx) => {
+        const snap = await tx.get(userRef);
+        if (snap.exists && snap.data().fcmToken === token) {
+          tx.update(userRef, { fcmToken: admin.firestore.FieldValue.delete() });
+        }
+      }).catch((e) => console.error(`Could not prune token for ${uid}:`, e));
+    }
   }
 }
+
+// ── FCM token ownership (D4.2) ──────────────────────────────────────────────
+// A phone's token belongs to the account signed in on it now. When a profile
+// gets a token, remove that same token from any other profile (e.g. the admin
+// account last used on this phone), so the phone stops receiving the other
+// account's pushes. Removal fires this trigger again, as a no-op.
+const { onDocumentWritten } = require("firebase-functions/v2/firestore");
+const { claimedToken } = require("./messaging/tokens");
+
+exports.onFcmTokenClaimed = onDocumentWritten("users/{userId}", async (event) => {
+  const token = claimedToken(event.data?.before?.data(), event.data?.after?.data());
+  if (!token) return;
+  const db = admin.firestore();
+  const holders = await db.collection("users").where("fcmToken", "==", token).get();
+  for (const doc of holders.docs) {
+    if (doc.id === event.params.userId) continue;
+    await db.runTransaction(async (tx) => {
+      const snap = await tx.get(doc.ref);
+      // Only if it still holds this token (it may have re-registered since).
+      if (snap.exists && snap.data().fcmToken === token) {
+        tx.update(doc.ref, { fcmToken: admin.firestore.FieldValue.delete() });
+      }
+    }).catch((e) => console.error(`Could not release token from ${doc.id}:`, e));
+  }
+});
 
 /**
  * Sends a push notification to all users in a municipality
@@ -797,8 +828,14 @@ exports.onNewBroadcast = onDocumentCreated(
     // The raw title/body are still sent in the data payload so the in-app
     // presenter can render its own urgent takeover without the prefix.
     const pushTitle = urgent ? `🚨 URGENT · ${title}` : title;
+    // Safety net against duplicates (D4.2): every copy of this broadcast carries
+    // the same Android tag and iOS collapse id, so a second copy that still
+    // reaches a phone replaces the first in the tray instead of stacking.
+    const broadcastId = event.data.id;
 
     // Batches of 500 (FCM limit) and per-token accounting: messaging/delivery.js.
+    // One delivery method: direct to tokens, one message per distinct token
+    // (no topics are used anywhere).
     const result = await sendWithAccounting(admin.messaging(), recipients, {
       notification: { title: pushTitle, body },
       // Data payload lets the app recognise a broadcast: in the foreground it
@@ -818,10 +855,43 @@ exports.onNewBroadcast = onDocumentCreated(
           visibility: "public",
           defaultSound: true,
           color: urgent ? "#8B0000" : "#1B5E20",
+          tag: broadcastId,
         },
+      },
+      // iOS: deliver immediately and play the default sound (without `sound`
+      // an iOS notification is silent), matching Android's defaultSound.
+      apns: {
+        headers: { "apns-priority": "10", "apns-collapse-id": broadcastId },
+        payload: { aps: { sound: "default" } },
       },
     });
     await finishDelivery(event.data.ref, result);
+
+    // The send itself, with its delivery counts (phones), in the Audit Log.
+    // The actor is whoever made it go out: the console sender, the admin who
+    // requested an approved alert, or the approver of an automated one.
+    const where = targetMuni || "the whole province";
+    await auditLib.writeAudit(db, {
+      action: "broadcast_sent",
+      actorUid: data.sentBy || data.approvedBy || null,
+      municipality: targetMuni,
+      targetType: "broadcast",
+      targetId: broadcastId,
+      summary: `Sent ${urgent ? "an urgent" : "a"} broadcast to ${where}: “${title}”. ` +
+        `Accepted for ${result.delivered} of ${result.attempted} phones.`,
+      after: { title, urgent: urgent === true, municipality: targetMuni },
+      extra: {
+        broadcastId,
+        draftId: data.draftId || null,
+        approvedBy: data.approvedBy || null,
+        delivery: {
+          attempted: result.attempted,
+          delivered: result.delivered,
+          failed: result.failed,
+          invalidTokensRemoved: result.deadTokens.length,
+        },
+      },
+    }).catch((e) => console.error("broadcast_sent audit failed:", e));
   }
 );
 
@@ -1275,7 +1345,10 @@ const NV_MUNICIPALITY_COORDS = {
 // through decideAlertDraft. In-scope admins are pushed an "approval needed"
 // notice (admins only, never the public).
 const ALERT_DRAFT_TTL_MS = 6 * 60 * 60 * 1000; // a stale weather alert must not go out late
-const { needsSecondApprover, canPropose, decisionError, PROVINCIAL_ROLES } = require("./alerts/approval");
+const {
+  needsSecondApprover, canPropose, decisionError, awaitsTownAdmin, escalationNote, escalationError,
+  eligibleApprovers, draftLabel, PROVINCIAL_ROLES,
+} = require("./alerts/approval");
 
 async function draftAutomatedAlert(db, { title, body, municipality, urgent, source, evidence }) {
   const ref = await db.collection("alert_drafts").add({
@@ -1314,15 +1387,43 @@ async function adminTokensFor(db, municipality, { includeProvincial = true } = {
   return Array.from(tokens);
 }
 
-async function notifyAdminsOfDraft(db, draftId, municipality, title, urgent, { kind = "automated", excludeToken = null } = {}) {
-  const list = (await adminTokensFor(db, municipality)).filter((t) => t !== excludeToken);
-  const who = kind === "admin" ? "a second admin" : "an admin";
+// Profiles of the admins who might decide a draft for `municipality` (null =
+// province-wide): provincial-tier admins, plus that town's municipal admins.
+// alerts/approval.js decides which of them actually may.
+async function draftDeciderProfiles(db, municipality) {
+  const [provSnap, muniSnap] = await Promise.all([
+    db.collection("users").where("role", "in", PROVINCIAL_ROLES).get(),
+    db.collection("users").where("role", "==", "municipal_admin").get(),
+  ]);
+  const out = [];
+  const add = (doc) => {
+    const u = doc.data();
+    out.push({ uid: doc.id, role: u.role, municipality: u.municipality, fcmToken: u.fcmToken });
+  };
+  provSnap.forEach(add);
+  muniSnap.forEach((doc) => { if (municipality && doc.data().municipality === municipality) add(doc); });
+  return out;
+}
+
+const tokensOf = (profiles) =>
+  [...new Set(profiles.map((u) => u.fcmToken).filter((t) => typeof t === "string" && t))];
+
+// `tokens`: exactly who to notify (the eligible approvers); without it, every
+// admin responsible for the town. kind "escalated": a municipal admin asked
+// the provincial admins (decision 8), with `note`.
+async function notifyAdminsOfDraft(db, draftId, municipality, title, urgent,
+  { kind = "automated", excludeToken = null, tokens = null, note = null } = {}) {
+  const list = (tokens || (await adminTokensFor(db, municipality))).filter((t) => t !== excludeToken);
+  const who = kind === "admin" ? "a second admin" : kind === "escalated" ? "a provincial admin" : "an admin";
+  const heading = kind === "escalated"
+    ? `Provincial approval requested: ${urgent ? "URGENT " : ""}alert for ${municipality}`
+    : `Approval needed: ${kind} ${urgent ? "URGENT " : ""}${municipality ? "" : "province-wide "}alert`;
   for (let i = 0; i < list.length; i += 500) {
     await admin.messaging().sendEachForMulticast({
       tokens: list.slice(i, i + 500),
       notification: {
-        title: `Approval needed: ${kind} ${urgent ? "URGENT " : ""}${municipality ? "" : "province-wide "}alert`,
-        body: `${title} — not sent to the public until ${who} approves it.`,
+        title: heading,
+        body: `${title} — not sent to the public until ${who} approves it.${note ? ` Note: ${note}` : ""}`,
       },
       data: { type: "alert_draft", draftId },
       android: {
@@ -1347,6 +1448,7 @@ exports.decideAlertDraft = callable("decideAlertDraft", async (request) => {
   const role = await resolveCallerRole(request);
   const profile = (await db.collection("users").doc(uid).get()).data() || {};
   const cleanNote = typeof note === "string" && note.trim() ? note.trim().slice(0, 500) : null;
+  const actor = await auditLib.actorInfo(db, uid);
 
   return db.runTransaction(async (tx) => {
     const ref = db.collection("alert_drafts").doc(draftId);
@@ -1387,19 +1489,31 @@ exports.decideAlertDraft = callable("decideAlertDraft", async (request) => {
       note: cleanNote,
       broadcastId,
     });
-    tx.set(db.collection("audit_logs").doc(), {
-      action: `${isAdminAlert ? "admin" : "automated"}_alert_${decision === "approve" ? "approved" : "rejected"}`,
-      requestedBy: d.requestedBy || null,
-      draftId,
-      broadcastId,
+    const approved = decision === "approve";
+    const verb = approved ? "Approved and sent" : d.requestedBy === uid ? "Withdrew" : "Rejected";
+    const by = isAdminAlert && d.requestedBy !== uid ? ` requested by ${d.requestedByName || "another admin"}` : "";
+    await auditLib.writeAudit(db, {
+      action: approved ? "alert_draft_approved" : "alert_draft_rejected",
+      actor,
       municipality: d.municipality || null,
-      urgent: d.urgent === true,
-      source: d.source || null,
-      decidedBy: uid,
-      note: cleanNote,
-      at: now,
-    });
-    return { status: decision === "approve" ? "approved" : "rejected", broadcastId };
+      targetType: "alert_draft",
+      targetId: draftId,
+      summary: `${verb} ${draftLabel(d)}${by}.${cleanNote ? ` Note: “${cleanNote}”` : ""}`,
+      before: { status: "pending" },
+      after: { status: approved ? "approved" : "rejected", broadcastId },
+      extra: {
+        kind: isAdminAlert ? "admin" : "automated",
+        requestedBy: d.requestedBy || null,
+        draftId,
+        broadcastId,
+        urgent: d.urgent === true,
+        alertSource: d.source || null,
+        escalatedToProvince: d.escalatedToProvince === true,
+        decidedBy: uid,
+        note: cleanNote,
+      },
+    }, { tx });
+    return { status: approved ? "approved" : "rejected", broadcastId };
   });
 });
 
@@ -1408,9 +1522,14 @@ exports.decideAlertDraft = callable("decideAlertDraft", async (request) => {
 // broadcast directly; it becomes a pending draft that decideAlertDraft sends
 // once a DIFFERENT in-scope admin approves it. Routine single-town alerts
 // are still written straight to `broadcasts` by the console.
+//
+// It refuses up front when nobody could approve the alert ("No other admin is
+// available…"), instead of leaving a draft nobody can send. When a municipal
+// admin has no other admin in their town, the refusal says they may ask a
+// provincial admin instead: they call again with `escalationNote` (decision 8).
 exports.proposeAdminAlert = callable("proposeAdminAlert", async (request) => {
   if (!request.auth) throw new HttpsError("unauthenticated", "Must be signed in.");
-  const { title, body, urgent, municipality } = request.data || {};
+  const { title, body, urgent, municipality, escalationNote: rawNote } = request.data || {};
   const t = typeof title === "string" ? title.trim() : "";
   const b = typeof body === "string" ? body.trim() : "";
   if (t.length < 3 || t.length > 120 || b.length < 3 || b.length > 1000) {
@@ -1432,8 +1551,7 @@ exports.proposeAdminAlert = callable("proposeAdminAlert", async (request) => {
 
   const ref = db.collection("alert_drafts").doc();
   const now = admin.firestore.FieldValue.serverTimestamp();
-  const batch = db.batch();
-  batch.set(ref, {
+  const draft = {
     title: t,
     body: b,
     municipality: town,
@@ -1444,21 +1562,130 @@ exports.proposeAdminAlert = callable("proposeAdminAlert", async (request) => {
     status: "pending",
     requestedBy: uid,
     requestedByName: typeof profile.name === "string" ? profile.name : null,
+    // Who may be the second approver depends on the requester's role
+    // (alerts/approval.js), so it is fixed at the time of the request.
+    requestedByRole: role,
     createdAt: now,
     expiresAt: admin.firestore.Timestamp.fromMillis(Date.now() + ALERT_DRAFT_TTL_MS),
-  });
-  batch.set(db.collection("audit_logs").doc(), {
+  };
+  // Asked the province from the start, with a note (decision 8).
+  const escalating = rawNote !== undefined && rawNote !== null;
+  if (escalating) {
+    const err = escalationError(draft, { uid, note: rawNote, nowMs: Date.now() });
+    if (err) throw new HttpsError(err.code, err.message);
+    Object.assign(draft, {
+      escalatedToProvince: true, escalationNote: escalationNote(rawNote), escalatedAt: now, escalatedBy: uid,
+    });
+  }
+
+  const deciders = await draftDeciderProfiles(db, town);
+  const approvers = eligibleApprovers(draft, deciders, Date.now());
+  if (approvers.length === 0) {
+    const canEscalate = awaitsTownAdmin(draft) &&
+      eligibleApprovers({ ...draft, escalatedToProvince: true }, deciders, Date.now()).length > 0;
+    throw new HttpsError("failed-precondition", canEscalate
+      ? `No other ${town} admin is available to approve this alert. You can ask a provincial admin instead, with a short note saying why.`
+      : "No other admin is available to approve this alert.",
+    { reason: "no_second_admin", canEscalate });
+  }
+
+  const batch = db.batch();
+  batch.set(ref, draft);
+  await auditLib.writeAudit(db, {
     action: "admin_alert_proposed",
-    draftId: ref.id,
+    actorUid: uid,
     municipality: town,
-    urgent: isUrgent,
-    requestedBy: uid,
-    at: now,
-  });
+    targetType: "alert_draft",
+    targetId: ref.id,
+    summary: `Requested approval for ${draftLabel(draft)}.`,
+    after: { title: t, urgent: isUrgent, municipality: town, status: "pending" },
+    source: "dashboard",
+    extra: { draftId: ref.id, urgent: isUrgent, requestedBy: uid },
+  }, { batch });
+  if (escalating) {
+    await auditLib.writeAudit(db, {
+      action: "alert_draft_escalated",
+      actorUid: uid,
+      municipality: town,
+      targetType: "alert_draft",
+      targetId: ref.id,
+      summary: `Asked the provincial admins to approve ${draftLabel(draft)} instead of another ${town} admin. ` +
+        `Note: “${draft.escalationNote}”`,
+      after: { escalatedToProvince: true, escalationNote: draft.escalationNote },
+      source: "dashboard",
+      extra: { draftId: ref.id },
+    }, { batch });
+  }
   await batch.commit();
-  await notifyAdminsOfDraft(db, ref.id, town, t, isUrgent, { kind: "admin", excludeToken: profile.fcmToken || null })
-    .catch((e) => console.error("draft notification failed:", e));
-  return { draftId: ref.id };
+  await notifyAdminsOfDraft(db, ref.id, town, t, isUrgent, {
+    kind: escalating ? "escalated" : "admin",
+    tokens: tokensOf(approvers),
+    excludeToken: profile.fcmToken || null,
+    note: draft.escalationNote || null,
+  }).catch((e) => console.error("draft notification failed:", e));
+  return { draftId: ref.id, approvers: approvers.length, escalatedToProvince: escalating };
+});
+
+// A municipal admin's pending urgent alert that no other admin of their town
+// has acted on: the requester asks the provincial admins to approve it
+// instead, with a short note saying why (decision 8). Only the requester can
+// do this; it is audited, and the provincial admins are notified.
+exports.escalateAlertDraft = callable("escalateAlertDraft", async (request) => {
+  if (!request.auth) throw new HttpsError("unauthenticated", "Must be signed in.");
+  const { draftId, note } = request.data || {};
+  if (typeof draftId !== "string" || !draftId) {
+    throw new HttpsError("invalid-argument", "draftId is required.");
+  }
+  const uid = request.auth.uid;
+  const db = admin.firestore();
+  const ref = db.collection("alert_drafts").doc(draftId);
+  const first = await ref.get();
+  if (!first.exists) throw new HttpsError("not-found", "Draft not found.");
+  const pre = escalationError(first.data(), { uid, note, nowMs: Date.now() });
+  if (pre) throw new HttpsError(pre.code, pre.message);
+  // Nobody at the province to ask: say so rather than escalate into a void.
+  const provincial = eligibleApprovers({ ...first.data(), escalatedToProvince: true },
+    await draftDeciderProfiles(db, first.data().municipality), Date.now())
+    .filter((u) => PROVINCIAL_ROLES.includes(u.role));
+  if (provincial.length === 0) {
+    throw new HttpsError("failed-precondition", "No other admin is available to approve this alert.",
+      { reason: "no_second_admin", canEscalate: false });
+  }
+  const cleanNote = escalationNote(note);
+  const actor = await auditLib.actorInfo(db, uid);
+  const me = (await db.collection("users").doc(uid).get()).data() || {};
+
+  const d = await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) throw new HttpsError("not-found", "Draft not found.");
+    const cur = snap.data();
+    const err = escalationError(cur, { uid, note, nowMs: Date.now() });
+    if (err) throw new HttpsError(err.code, err.message);
+    tx.update(ref, {
+      escalatedToProvince: true,
+      escalationNote: cleanNote,
+      escalatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      escalatedBy: uid,
+    });
+    await auditLib.writeAudit(db, {
+      action: "alert_draft_escalated",
+      actor,
+      municipality: cur.municipality || null,
+      targetType: "alert_draft",
+      targetId: draftId,
+      summary: `Asked the provincial admins to approve ${draftLabel(cur)}, as no other ${cur.municipality} ` +
+        `admin has acted on it. Note: “${cleanNote}”`,
+      before: { escalatedToProvince: false },
+      after: { escalatedToProvince: true, escalationNote: cleanNote },
+      source: "dashboard",
+      extra: { draftId },
+    }, { tx });
+    return cur;
+  });
+  await notifyAdminsOfDraft(db, draftId, d.municipality, d.title, d.urgent === true, {
+    kind: "escalated", tokens: tokensOf(provincial), excludeToken: me.fcmToken || null, note: cleanNote,
+  }).catch((e) => console.error("escalation notification failed:", e));
+  return { escalatedToProvince: true, approvers: provincial.length };
 });
 
 /**

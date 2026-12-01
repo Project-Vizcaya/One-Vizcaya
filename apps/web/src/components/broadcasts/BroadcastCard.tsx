@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
 // One Vizcaya. Use is governed by the LICENSE file at the repository root.
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Radio, Loader2, AlertTriangle, Building2, Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,7 +15,13 @@ import { httpsCallable } from "firebase/functions";
 import { functions } from "@/lib/firebase";
 import { useAuthStore } from "@/stores/authStore";
 import { toast } from "@/hooks/useToast";
+import { errorMessage } from "@/lib/callableError";
 import { MUNICIPALITIES } from "@/data/municipalities";
+
+// proposeAdminAlert refuses with details.reason "no_second_admin" when nobody
+// could approve the alert; canEscalate = a municipal admin may ask the
+// provincial admins instead, with a note (decision 8).
+interface NoApprover { message: string; canEscalate: boolean }
 
 export function BroadcastCard() {
   const { user } = useAuthStore();
@@ -36,6 +42,8 @@ export function BroadcastCard() {
   const [municipality, setMunicipality] = useState("");
   const [saving, setSaving] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [noApprover, setNoApprover] = useState<NoApprover | null>(null);
+  const [escalationNote, setEscalationNote] = useState("");
 
   // Effective target: forced to the scoped municipality when scoped.
   const effScope: "all" | "municipality" = isScoped ? "municipality" : scope;
@@ -48,7 +56,11 @@ export function BroadcastCard() {
   // in-scope admin approves under "Awaiting approval" above.
   const needsApproval = urgent || effScope === "all";
 
-  const handleSend = async () => {
+  // A refusal is about this target; a different one must be asked again.
+  useEffect(() => setNoApprover(null), [urgent, effScope, effMunicipality]);
+
+  // `note`: ask the provincial admins instead, with this note (decision 8).
+  const handleSend = async (note?: string) => {
     if (!user || !canSend) return;
     setSaving(true);
     try {
@@ -58,10 +70,13 @@ export function BroadcastCard() {
           body: body.trim(),
           urgent,
           municipality: effScope === "municipality" ? effMunicipality : null,
+          ...(note ? { escalationNote: note } : {}),
         });
         toast({
-          title: "Sent for approval",
-          description: "Nothing has gone out yet. Another admin must approve it; they have been notified.",
+          title: "Approval requested — waiting for a second admin.",
+          description: note
+            ? "Sent to the provincial admins with your note. Nothing goes out until one of them approves it."
+            : "Nothing has gone out yet. The admins who can approve it have been notified.",
         });
       } else {
         await sendBroadcast({
@@ -82,8 +97,19 @@ export function BroadcastCard() {
       setScope("all");
       setMunicipality("");
       setConfirmOpen(false);
+      setNoApprover(null);
+      setEscalationNote("");
     } catch (e) {
-      toast({ title: "Failed to send broadcast", description: (e as { message?: string })?.message, variant: "destructive" });
+      const message = errorMessage(e);
+      toast({
+        title: needsApproval ? "Couldn't request approval" : "Failed to send broadcast",
+        description: message,
+        variant: "destructive",
+      });
+      const details = (e as { details?: { reason?: string; canEscalate?: boolean } })?.details;
+      if (needsApproval && details?.reason === "no_second_admin") {
+        setNoApprover({ message, canEscalate: details.canEscalate === true });
+      }
     } finally {
       setSaving(false);
     }
@@ -171,6 +197,42 @@ export function BroadcastCard() {
             {urgent ? "Urgent" : "Province-wide"} alerts need a second admin's approval before anything is sent.
           </p>
         )}
+
+        {needsApproval && noApprover && (
+          <div role="alert" className="space-y-2 p-3 rounded-lg bg-amber-50 border border-amber-200 text-sm text-amber-900 dark:bg-amber-950/40 dark:border-amber-800 dark:text-amber-200">
+            <p className="flex items-start gap-2">
+              <AlertTriangle aria-hidden="true" className="h-4 w-4 mt-0.5 shrink-0" />
+              {noApprover.message}
+            </p>
+            {noApprover.canEscalate && (
+              <>
+                <div className="space-y-1">
+                  <Label htmlFor="escalation-note" className="text-xs">Note for the provincial admins *</Label>
+                  <Textarea
+                    id="escalation-note"
+                    value={escalationNote}
+                    onChange={(e) => setEscalationNote(e.target.value)}
+                    rows={2}
+                    maxLength={500}
+                    placeholder={`e.g. No other ${effMunicipality} admin reachable; typhoon signal 3`}
+                    className="resize-none bg-background"
+                  />
+                  <p className="text-xs">Say why no other {effMunicipality} admin can approve it. Saved with the alert and in the Audit Log.</p>
+                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="w-full sm:w-auto"
+                  disabled={saving || escalationNote.trim().length < 5}
+                  onClick={() => handleSend(escalationNote.trim())}
+                >
+                  {saving ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin mr-2" /> : null}
+                  Ask a provincial admin instead
+                </Button>
+              </>
+            )}
+          </div>
+        )}
       </div>
 
       <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
@@ -186,7 +248,7 @@ export function BroadcastCard() {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={handleSend} disabled={saving}>
+            <AlertDialogAction onClick={() => handleSend()} disabled={saving}>
               {saving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
               {needsApproval ? "Request approval" : "Send"}
             </AlertDialogAction>
