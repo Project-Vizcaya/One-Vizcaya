@@ -17,6 +17,7 @@ import '../../data/services/geolocator_service.dart';
 import '../../features/auth/data/repositories/auth_repository.dart';
 import '../state/municipality_state.dart';
 import '../widgets/inline_error_banner.dart';
+import '../widgets/setup_consent.dart';
 import '../../features/auth/presentation/screens/privacy_policy_screen.dart';
 
 /// The town colour as text, icon and outline colour on the setup page's
@@ -199,9 +200,12 @@ class _MunicipalitySetupScreenState extends State<MunicipalitySetupScreen> {
     final accent = setupAccent(activeColor, pageColor, theme.brightness);
     final onActive = ColorUtils.readableTextOn(activeColor);
     final phone = FirebaseAuth.instance.currentUser?.phoneNumber ?? '';
-    final canProceed = _selectedTown != null &&
-        _hasAcceptedPrivacy &&
-        _nameController.text.trim().isNotEmpty;
+    final missing = setupMissing(
+      hasName: _nameController.text.trim().isNotEmpty,
+      hasTown: _selectedTown != null,
+      agreed: _hasAcceptedPrivacy,
+    );
+    final canProceed = missing.isEmpty;
 
     return Scaffold(
       appBar: AppBar(
@@ -341,40 +345,19 @@ class _MunicipalitySetupScreenState extends State<MunicipalitySetupScreen> {
                   const SizedBox(height: 24),
 
                   // ── Privacy Consent ──
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      Checkbox(
-                        value: _hasAcceptedPrivacy,
-                        activeColor: accent,
-                        checkColor: ColorUtils.readableTextOn(accent),
-                        onChanged: (val) => setState(
-                            () => _hasAcceptedPrivacy = val ?? false),
+                  ConsentTile(
+                    value: _hasAcceptedPrivacy,
+                    accent: accent,
+                    onChanged: (val) =>
+                        setState(() => _hasAcceptedPrivacy = val),
+                    onOpenPolicy: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const PrivacyPolicyScreen(),
                       ),
-                      Expanded(
-                        child: GestureDetector(
-                          onTap: () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => const PrivacyPolicyScreen(),
-                            ),
-                          ),
-                          child: Text.rich(TextSpan(children: [
-                            const TextSpan(text: 'I agree to the '),
-                            TextSpan(
-                              text: 'Privacy Policy',
-                              style: TextStyle(
-                                color: accent,
-                                decoration: TextDecoration.underline,
-                              ),
-                            ),
-                            const TextSpan(text: ' (RA 10173)'),
-                          ])),
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 16),
 
                   if (_saveError != null) ...[
                     InlineErrorBanner(message: AppStrings.get(_saveError!)),
@@ -449,6 +432,8 @@ class _MunicipalitySetupScreenState extends State<MunicipalitySetupScreen> {
                             ),
                     ),
                   ),
+                  if (!canProceed && _step == _Step.idle)
+                    SetupMissingNote(missing: missing),
                   if (_step == _Step.locating)
                     TextButton(
                       onPressed: () {
