@@ -102,6 +102,7 @@ class AppStrings {
       'authErrAppCheck': "This phone didn't pass the sign-in security check. Check your internet connection and try again. If it keeps happening, update Google Play services or contact your MDRRMO.",
       'authErrUnknown': 'Something went wrong while signing in. Please try again. If it keeps happening, contact your MDRRMO.',
       'authErrorSupportCode': 'Code for support: {code}',
+      'otpLabel': '6-digit code',
       // ── end sign-in and setup ──
       'skip': 'Skip',
       'next': 'Next',
@@ -434,6 +435,7 @@ class AppStrings {
       'authErrAppCheck': 'Hindi pumasa ang teleponong ito sa security check ng pag-sign in. Suriin ang iyong internet at subukang muli. Kung paulit-ulit itong nangyayari, i-update ang Google Play services o makipag-ugnayan sa inyong MDRRMO.',
       'authErrUnknown': 'Nagkaproblema sa pag-sign in. Pakisubukang muli. Kung paulit-ulit itong nangyayari, makipag-ugnayan sa inyong MDRRMO.',
       'authErrorSupportCode': 'Code para sa suporta: {code}',
+      'otpLabel': '6 na numerong code',
       // ── end sign-in and setup ──
       'skip': 'Laktawan',
       'next': 'Susunod',
@@ -766,6 +768,7 @@ class AppStrings {
       'authErrAppCheck': 'Saan a nakapasar daytoy a telepono iti security check ti panag-sign in. Kitaem ti internet-mo sa padasem manen. No agtultuloy daytoy, i-update ti Google Play services wenno kontakem ti MDRRMO-yo.',
       'authErrUnknown': 'Adda problema iti panag-sign in. Pangngaasim ta padasem manen. No agtultuloy daytoy, kontakem ti MDRRMO-yo.',
       'authErrorSupportCode': 'Code para iti suporta: {code}',
+      'otpLabel': '6 a numero a code',
       // ── end sign-in and setup ──
       'skip': 'Lusoten',
       'next': 'Sumaganad',

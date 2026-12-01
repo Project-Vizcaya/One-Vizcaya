@@ -15,6 +15,7 @@ import '../../features/auth/presentation/screens/privacy_policy_screen.dart';
 import '../../core/widgets/sms_cooldown_button.dart';
 import '../state/municipality_state.dart';
 import '../widgets/inline_error_banner.dart';
+import '../widgets/otp_code_field.dart';
 
 /// The sign-in error [code] as a banner that stays under the field.
 Widget _authErrorBanner(String code) => InlineErrorBanner(
@@ -752,48 +753,12 @@ class _PhoneVerificationScreenState extends State<PhoneVerificationScreen> {
                 style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 14),
               ),
               const SizedBox(height: 32),
-              TextFormField(
+              OtpCodeField(
                 controller: _codeController,
-                decoration: InputDecoration(
-                  hintText: '• • • • • •',
-                  hintStyle: TextStyle(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    fontSize: 24,
-                    letterSpacing: 8,
-                  ),
-                  filled: true,
-                  fillColor: Theme.of(context).cardColor,
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 20,
-                    vertical: 18,
-                  ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(16),
-                    borderSide: BorderSide(color: Colors.grey.shade200),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(16),
-                    borderSide: BorderSide(color: Colors.grey.shade200),
-                  ),
-                  focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(16),
-                    borderSide: const BorderSide(
-                      color: Color(0xFF4CAF50),
-                      width: 1.5,
-                    ),
-                  ),
-                ),
                 onChanged: (_) {
                   if (_error != null) setState(() => _error = null);
                 },
-                keyboardType: TextInputType.number,
-                maxLength: 6,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 28,
-                  letterSpacing: 10,
-                  fontWeight: FontWeight.bold,
-                ),
+                onSubmitted: (_) => _verifyCode(),
               ),
               const SizedBox(height: 16),
               SmsCooldownButton(
