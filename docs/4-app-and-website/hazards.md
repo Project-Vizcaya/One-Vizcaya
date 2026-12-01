@@ -36,9 +36,9 @@ The map draws the province outline and the 15 municipal borders (the same
 layer as the Incident Map; **Borders** switch above the map; see
 [map-boundaries.md](map-boundaries.md)), follows the console's scope (the town
 in scope outlined, the others dimmed) and opens framed on the province or the
-town. Clicking a marker shows its municipality and barangay; when the record
-has none, they are worked out from the borders and marked "(from the map
-borders)".
+town. Clicking a marker shows its municipality and barangay; what the record
+lacks is worked out from the borders and marked "(estimated from map
+borders)" (the barangay borders are only approximate).
 
 Below the map: an optional **DPWH flood-control structures** layer and links
 to the **official hazard services** (PHIVOLCS, PAGASA flood information,

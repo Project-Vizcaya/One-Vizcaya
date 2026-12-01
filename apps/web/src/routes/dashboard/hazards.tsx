@@ -65,14 +65,16 @@ const ago = (d: Date | null) => (d ? `${formatDistanceToNowStrict(d)} ago` : "")
 
 /**
  * "Brgy. X, Town" for a marker. What the record says comes first; what it
- * lacks is read from the border polygons, and the line says so.
+ * lacks is read from the border polygons and marked as estimated, next to
+ * the part it applies to (the barangay borders are only approximate).
  */
 function placeLine(set: BoundarySet, lat: number, lng: number, municipality?: string | null, barangay?: string | null) {
+  const est = " (estimated from map borders)";
   const town = municipality || townAt(set, lat, lng);
   if (!town) return "Outside Nueva Vizcaya";
   const bgy = barangay || barangayAt(town, lat, lng);
-  const fromMap = !municipality || (!barangay && !!bgy);
-  return [bgy && `Brgy. ${bgy}`, townLabel(town)].filter(Boolean).join(", ") + (fromMap ? " (from the map borders)" : "");
+  if (!municipality) return [bgy && `Brgy. ${bgy}`, townLabel(town)].filter(Boolean).join(", ") + est;
+  return bgy ? `Brgy. ${bgy}${barangay ? "" : est}, ${townLabel(town)}` : townLabel(town);
 }
 
 // DPWH squares, grouped into one square with a count where they would overlap
