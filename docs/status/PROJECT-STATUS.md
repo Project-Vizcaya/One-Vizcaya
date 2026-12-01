@@ -1,6 +1,6 @@
 # One Vizcaya: project status (what's done, being built, queued)
 
-**Last updated:** 1 December 2026, 15:30 UTC. In `main`: Audit Log, SOS + responders, Broadcasts, Users + 6.3, App report flow (PR #139), App sign-in/setup (PR #140), Weather + Post Maker (PR #141). All 37 P1–P7 items built. Being built: Maps, Landing, round-2 follow-ups; then the independent reviews and review Phases 2–5.
+**Last updated:** 1 December 2026, ~16:00 UTC. In `main`: PRs #139–#142 (everything up to Weather + Post Maker). Maps going in through PR #143. Still being finished: Landing page, round-2 follow-ups.
 finishes. If it stops being updated, the newest state is whatever is on the branch below.
 
 **Where the work is:** `main`. At the project lead's request (1 Dec), every finished part is merged into
@@ -61,10 +61,10 @@ Legend: ✅ done · 🔀 built and merged into `main` (PRs #139, #140, #141), in
 | D2 | Responder duplicates: each office once ("ABBREV — Name"), hotlines call-only, duplicates blocked, list-only cleanup script, choices documented | 🔀 | `fix/sos` |
 | D3 | Weather: forecast error, PAGASA on/off (Super Admins), UV rounding, map centred on Nueva Vizcaya | 🔀 (PR #141) | `fix/weather` |
 | D5 | Post Maker: Download/Copy (real cause: toBlob misuse, now fixed), text fitting, Image summary option | 🔀 (PR #141) | `fix/weather` |
-| D1 | Hazard Watch borders, PSA/NAMRIA border data with an old/new switch, clustering, no business pins, sources status, Incident Map labels | ⏳ | `fix/maps` |
+| D1 | Hazard Watch borders, PSA/NAMRIA border data with an old/new switch (compare before deciding), clustering, sources status, Incident Map labels | 🔀 (PR #143). Business pins: needs a Map Style in Google Cloud Console (see map-boundaries.md) | `fix/maps` |
 | P1 1.1–1.2 | Landing motion; endorsement removed everywhere (incl. "Reviewed by the Province") | ⏳ | `fix/landing` |
 | P2 2.2–2.6 | Landing bugs (clipped button, header overlap, URL hash, tab width, empty phone) | ⏳ | `fix/landing` |
-| P2 2.7 + Coverage map | Accurate but stylized Coverage map, labels | ⏳ | `fix/maps` |
+| P2 2.7 + Coverage map | Accurate but stylized Coverage map, labels | 🔀 (PR #143) | `fix/maps` |
 | P3 copy | "Now in pilot…", "Archived, not erased" | ⏸ not changed without your approval | — |
 
 Round-2 follow-ups (your answers of 1 Dec), 🔄 being built on `fix/round2`: SOS history kept 24 months then deleted;
