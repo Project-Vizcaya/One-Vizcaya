@@ -68,18 +68,20 @@ class ReportProblemScreen extends StatefulWidget {
 }
 
 class _ReportProblemScreenState extends State<ReportProblemScreen> {
-  // Description length policy: a citizen must write enough to be actionable
-  // (min) but is kept concise so emergency reports don't create long queues
-  // (soft max). Characters typed beyond the max are shown struck-through in
-  // red so the reporter can trim before submitting.
-  static const int _descMin = 30;
-  static const int _descMax = 75;
+  // Description length: enough to act on (min), with room to explain
+  // (max). Same limits as the console's "File for a resident" form
+  // (ProxyReportDialog: 10–500); no rule or backend sets any.
+  static const int _descMin = 10;
+  static const int _descMax = 500;
 
   final _formKey = GlobalKey<FormState>();
   ReportCategory? _selectedCategory;
   bool _categoryError = false;
-  final _descriptionController =
-      _LimitHighlightTextEditingController(limit: _descMax);
+  final _descriptionController = TextEditingController();
+  // The counter turns red only once a too-short description is a real
+  // problem: after the field is left, or a submit was tried.
+  final _descFocus = FocusNode();
+  bool _descTouched = false;
   final _locationController = TextEditingController();
   // Proxy reporting (P3): filing for a resident without a smartphone.
   bool _forSomeoneElse = false;
@@ -124,6 +126,14 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
   @override
   void initState() {
     super.initState();
+    _descFocus.addListener(() {
+      if (!_descFocus.hasFocus &&
+          _descriptionController.text.isNotEmpty &&
+          !_descTouched &&
+          mounted) {
+        setState(() => _descTouched = true);
+      }
+    });
     _loadResidency();
     // Start in offline mode when there is genuinely no connection, instead of
     // letting the reporter submit "online" into a dead network.
@@ -267,6 +277,7 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
       ToastUtils.showError(AppStrings.get('rpPickCategory'));
       return;
     }
+    setState(() => _descTouched = true);
     if (!(_formKey.currentState?.validate() ?? false)) return;
     if (_isSubmitting) return;
 
@@ -538,6 +549,7 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
     _descriptionController.clear();
     if (!mounted) return;
     setState(() {
+      _descTouched = false;
       _selectedCategory = null;
       _selectedBarangay = null;
       _categoryError = false;
@@ -759,49 +771,38 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
                       labelStyle: TextStyle(color: primaryLguColor),
                     ),
                     maxLines: 4,
-                    // No hard cap: we let the reporter type past the max so the
-                    // overflow can be shown struck-through in red, then block
-                    // submission in the validator.
-                    buildCounter:
-                        (
-                          context, {
-                          required currentLength,
-                          required isFocused,
-                          maxLength,
-                        }) {
-                          final tooShort = currentLength < _descMin;
-                          final tooLong = currentLength > _descMax;
-                          return Text(
-                            tooShort
-                                ? '$currentLength / $_descMin min'
-                                : '$currentLength / $_descMax max',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: (tooShort || tooLong)
-                                  ? FontWeight.w600
-                                  : FontWeight.normal,
-                              color: (tooShort || tooLong)
-                                  ? Colors.red.shade400
-                                  : Colors.grey.shade600,
-                            ),
-                          );
-                        },
+                    focusNode: _descFocus,
+                    maxLength: _descMax,
+                    buildCounter: (
+                      context, {
+                      required currentLength,
+                      required isFocused,
+                      maxLength,
+                    }) {
+                      final short = _descTouched &&
+                          _descriptionController.text.trim().characters.length <
+                              _descMin;
+                      return Text(
+                        '$currentLength / $_descMax',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight:
+                              short ? FontWeight.w600 : FontWeight.normal,
+                          color: short
+                              ? Theme.of(context).colorScheme.error
+                              : Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      );
+                    },
                     onChanged: (_) => setState(() {}),
                     validator: (value) {
-                      final raw = value ?? '';
-                      final trimmed = raw.trim();
+                      final trimmed = (value ?? '').trim();
                       if (trimmed.isEmpty) {
-                        return 'Please enter a description';
+                        return AppStrings.get('rpDescEmpty');
                       }
-                      // Measure in grapheme clusters to match the counter and the
-                      // red strike-through highlighter (which also use .characters),
-                      // so emoji/accented input can't give a contradictory result.
                       if (trimmed.characters.length < _descMin) {
-                        return 'Description must be at least $_descMin characters';
-                      }
-                      if (raw.characters.length > _descMax) {
-                        return 'Description must be $_descMax characters or fewer '
-                            '(remove the text in red)';
+                        return AppStrings.get('rpDescTooShort')
+                            .replaceAll('{min}', '$_descMin');
                       }
                       return null;
                     },
@@ -966,6 +967,7 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
   void dispose() {
     _discardTempPhoto();
     _descriptionController.dispose();
+    _descFocus.dispose();
     _locationController.dispose();
     _proxyName.dispose();
     _proxyContact.dispose();
@@ -2016,54 +2018,6 @@ class _CategoryCard extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-/// A text controller that renders any characters typed beyond [limit] in red
-/// with a strike-through, so the user can see they have exceeded the allowed
-/// length without being hard-blocked from typing (submission is still gated by
-/// the field's validator).
-class _LimitHighlightTextEditingController extends TextEditingController {
-  final int limit;
-  _LimitHighlightTextEditingController({required this.limit});
-
-  @override
-  TextSpan buildTextSpan({
-    required BuildContext context,
-    TextStyle? style,
-    required bool withComposing,
-  }) {
-    final str = text;
-    // While an IME composing region is active, defer to the default rendering
-    // so the composing underline isn't broken; the overflow highlight reappears
-    // once composing commits.
-    final composing = value.composing;
-    if (str.characters.length <= limit ||
-        (withComposing && composing.isValid && !composing.isCollapsed)) {
-      return super.buildTextSpan(
-        context: context,
-        style: style,
-        withComposing: withComposing,
-      );
-    }
-    // Split on grapheme clusters so emoji/accented input isn't cut mid-glyph.
-    final allowed = str.characters.take(limit).toString();
-    final overflow = str.characters.skip(limit).toString();
-    return TextSpan(
-      style: style,
-      children: [
-        TextSpan(text: allowed),
-        TextSpan(
-          text: overflow,
-          style: (style ?? const TextStyle()).copyWith(
-            color: Colors.red.shade600,
-            decoration: TextDecoration.lineThrough,
-            decorationColor: Colors.red.shade600,
-            decorationThickness: 2,
-          ),
-        ),
-      ],
     );
   }
 }

@@ -277,4 +277,29 @@ void main() {
       });
     }
   });
+
+  group('description length (item 32)', () {
+    testWidgets('10–500 characters; the counter is not red while typing', (t) async {
+      await pumpReportScreen(t);
+      final field = find.widgetWithText(TextFormField, 'Brief Description');
+      await t.enterText(field, 'Fal');
+      await t.pump();
+      final counter = t.widget<Text>(find.text('3 / 500'));
+      final errorColor = Theme.of(t.element(field)).colorScheme.error;
+      expect(counter.style?.color, isNot(errorColor));
+
+      await t.tap(find.text('Infrastructure & Roads'));
+      await t.pump();
+      await t.ensureVisible(find.text('Submit Report'));
+      await t.tap(find.text('Submit Report'));
+      await t.pump();
+      expect(find.text('Please write at least 10 characters so the LGU knows what to do.'),
+          findsOneWidget);
+      expect(t.widget<Text>(find.text('3 / 500')).style?.color, errorColor);
+
+      await t.enterText(field, 'x' * 600);
+      await t.pump();
+      expect(find.text('500 / 500'), findsOneWidget);
+    });
+  });
 }

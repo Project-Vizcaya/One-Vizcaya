@@ -122,7 +122,7 @@ class AppStrings {
       // Report form
       'selectCategory': 'Select Problem Category',
       'briefDescription': 'Brief Description',
-      'descriptionHint': 'Describe the problem (30–75 characters).',
+      'descriptionHint': 'What happened, where, and since when? (at least 10 characters)',
       'attachPreciseLocation': 'Attach Precise Location (GPS)',
       'submitAnonymously': 'Submit Anonymously',
       'anonymousSubtitle': 'Your name and phone number will not be attached to this report.',
@@ -230,6 +230,8 @@ class AppStrings {
       'rpPhotoFailed': 'Couldn\'t attach the photo. Please try again.',
       'rpPhotoProcessFailed': 'The photo could not be prepared, so the report will go without it.',
       'rpPickCategory': 'Please pick a problem category first.',
+      'rpDescEmpty': 'Please describe the problem.',
+      'rpDescTooShort': 'Please write at least {min} characters so the LGU knows what to do.',
       // ── end report flow ──
       'broadcastAlert': 'Alert',
       'broadcastAlertUrgent': 'Urgent alert',
@@ -501,7 +503,7 @@ class AppStrings {
       // Report form
       'selectCategory': 'Pumili ng Kategorya ng Problema',
       'briefDescription': 'Maikling Paglalarawan',
-      'descriptionHint': 'Ilarawan ang problema (30–75 karakter).',
+      'descriptionHint': 'Ano ang nangyari, saan, at mula kailan? (hindi bababa sa 10 karakter)',
       'attachPreciseLocation': 'Ilakip ang Tiyak na Lokasyon (GPS)',
       'submitAnonymously': 'Isumite nang Hindi Nagpapakilala',
       'anonymousSubtitle': 'Hindi ilalakip ang iyong pangalan at numero ng telepono sa ulat na ito.',
@@ -609,6 +611,8 @@ class AppStrings {
       'rpPhotoFailed': 'Hindi nailakip ang larawan. Pakisubukan ulit.',
       'rpPhotoProcessFailed': 'Hindi naihanda ang larawan, kaya ipapadala ang ulat nang wala ito.',
       'rpPickCategory': 'Pumili muna ng kategorya ng problema.',
+      'rpDescEmpty': 'Pakilarawan ang problema.',
+      'rpDescTooShort': 'Sumulat ng hindi bababa sa {min} karakter para malaman ng LGU ang gagawin.',
       // ── end report flow ──
       'broadcastAlert': 'Alerto',
       'broadcastAlertUrgent': 'Apurahang alerto',
@@ -880,7 +884,7 @@ class AppStrings {
       // Report form
       'selectCategory': 'Pilien ti Kategorya ti Problema',
       'briefDescription': 'Ababa nga Deskripsyon',
-      'descriptionHint': 'Iladawan ti problema (30–75 a karakter).',
+      'descriptionHint': 'Ania ti napasamak, sadino, ken manipud kaano? (saan a kurang ngem 10 a karakter)',
       'attachPreciseLocation': 'Idugang ti Tukoy nga Lugar (GPS)',
       'submitAnonymously': 'Isumite nga Anonimo',
       'anonymousSubtitle': 'Saan a maidurog ti nagan ken numero ti telepono mo iti daytoy a report.',
@@ -988,6 +992,8 @@ class AppStrings {
       'rpPhotoFailed': 'Saan a naikabil ti ladawan. Padasem manen.',
       'rpPhotoProcessFailed': 'Saan a naisagana ti ladawan, isu a maipatulod ti report nga awan daytoy.',
       'rpPickCategory': 'Mangpili pay iti kategoria ti problema.',
+      'rpDescEmpty': 'Pangngaasim ta iladawam ti problema.',
+      'rpDescTooShort': 'Mangisurat iti saan a kurang ngem {min} a karakter tapno ammo ti LGU ti aramidenna.',
       // ── end report flow ──
       'broadcastAlert': 'Alerto',
       'broadcastAlertUrgent': 'Apuraen nga alerto',
