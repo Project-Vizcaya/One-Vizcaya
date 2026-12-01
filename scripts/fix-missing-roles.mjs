@@ -18,7 +18,13 @@
 // Not changed, listed for a person to decide:
 //   - a profile with no role whose sign-in carries a role claim (an admin
 //     whose profile lost its role; re-apply it on the Users page);
-//   - Barangay Admins with no barangay (they can see no reports; pick one).
+//   - Barangay Admins with no barangay (they can see no reports; pick one);
+//   - a profile role that differs from the sign-in role claim, which the
+//     security rules check first. A role written straight to the profile (the
+//     mobile admin app did this until round 2) left the claim as it was, so a
+//     demoted admin kept their powers. Save the right role on the Users page
+//     (setAdminRole sets both; if the page already shows it, change it and
+//     change it back).
 
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
@@ -59,6 +65,15 @@ console.log(`\nNo profile role but the sign-in has a role claim; NOT changed, re
 for (const d of toReview) console.log(`  ${label(d)}  claim: ${claims.get(d.id)}`);
 console.log(`\nBarangay Admins with no barangay; NOT changed, pick a barangay on the Users page (${noBarangay.length}):`);
 for (const d of noBarangay) console.log(`  ${label(d)}`);
+
+const withRole = users.docs.filter((d) => d.data().role);
+for (let i = 0; i < withRole.length; i += 100) {
+  const res = await admin.auth().getUsers(withRole.slice(i, i + 100).map((d) => ({ uid: d.id })));
+  for (const u of res.users) claims.set(u.uid, u.customClaims?.role || null);
+}
+const mismatched = withRole.filter((d) => claims.has(d.id) && (claims.get(d.id) || "citizen") !== d.data().role);
+console.log(`\nProfile role differs from the sign-in role claim (the rules check the claim); NOT changed. Save the right role on the Users page; if it already shows it, change it and back (${mismatched.length}):`);
+for (const d of mismatched) console.log(`  ${label(d)}  profile: ${d.data().role}  claim: ${claims.get(d.id) || "none"}`);
 
 if (!apply) {
   console.log("\nDry run: nothing was changed. Run again with --apply to set the roles listed above.");
