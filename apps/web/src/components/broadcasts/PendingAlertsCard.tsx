@@ -227,12 +227,15 @@ export function PendingAlertsCard() {
                 </div>
               ) : escalating === d.id ? (
                 <div className="space-y-2">
+                  <p id={`esc-${d.id}`} className="text-xs text-muted-foreground">
+                    Note for the provincial admins (required): why no other {d.municipality} admin can approve it. Recorded in the Audit Log.
+                  </p>
                   <Textarea
                     value={note}
                     onChange={(e) => setNote(e.target.value)}
                     maxLength={500}
-                    aria-label="Note for the provincial admins (required)"
-                    placeholder={`Why no other ${d.municipality} admin can approve it, e.g. "No other ${d.municipality} admin reachable; typhoon signal 3" (required, recorded in the audit log)…`}
+                    aria-labelledby={`esc-${d.id}`}
+                    placeholder={`e.g. No other ${d.municipality} admin reachable; typhoon signal 3`}
                     className="text-xs min-h-[60px]"
                   />
                   <div className="flex flex-wrap gap-2">
