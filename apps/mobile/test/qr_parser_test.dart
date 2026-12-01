@@ -4,6 +4,7 @@
 // Pure-Dart unit tests for the report QR payload parser. No Firebase needed.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:one_vizcaya/presentation/screens/qr_scanner_screen.dart';
+import 'package:one_vizcaya/presentation/widgets/report_status_card.dart';
 
 void main() {
   group('parseReportQr', () {
@@ -39,6 +40,22 @@ void main() {
 
     test('rejects arbitrary garbage', () {
       expect(parseReportQr('hello world'), isNull);
+    });
+  });
+
+  group('reportQrPayload (item 15)', () {
+    test('holds only the report and incident IDs', () {
+      final payload = reportQrPayload('abc123', 'NV-BAM-20261130-A1B2C3');
+      final parsed = parseReportQr(payload)!;
+      expect(parsed.keys.toSet(), {'reportId', 'incidentId'});
+      expect(parsed['reportId'], 'abc123');
+      expect(parsed['incidentId'], 'NV-BAM-20261130-A1B2C3');
+      expect(payload, isNot(contains('owner')));
+      expect(payload, isNot(contains('gps')));
+    });
+
+    test('before the incident ID is assigned, only the report ID', () {
+      expect(parseReportQr(reportQrPayload('abc123', null))!.keys, ['reportId']);
     });
   });
 }

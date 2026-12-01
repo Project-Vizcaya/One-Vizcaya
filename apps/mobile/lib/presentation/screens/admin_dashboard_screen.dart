@@ -31,6 +31,7 @@ import '../../core/constants/app_constants.dart';
 import '../../core/l10n/app_strings.dart';
 import '../state/municipality_state.dart';
 import 'qr_scanner_screen.dart';
+import '../../core/utils/app_dates.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // MAIN SCREEN
@@ -486,17 +487,20 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
       ToastUtils.showError(AppStrings.get('invalidQr'));
       return;
     }
-    await _openReportByPath(parsed['owner'], parsed['reportId']!);
+    await _openReportByPath(parsed['owner'], parsed['reportId']!,
+        incidentId: parsed['incidentId']);
   }
 
   // Opens one report's detail sheet: from a scanned QR, or from an
   // overdue-report alert when the admin chose "open the report" in Settings.
-  Future<void> _openReportByPath(String? owner, String reportId) async {
+  Future<void> _openReportByPath(String? owner, String reportId,
+      {String? incidentId}) async {
     ToastUtils.showInfo('Looking up report…');
     try {
       DocumentSnapshot<Map<String, dynamic>>? doc;
 
-      // Preferred: exact path when the QR carries the owner uid.
+      // Exact path when the owner uid is known (alerts, and QR codes printed
+      // before Dec 2026).
       if (owner != null && owner.isNotEmpty) {
         final d = await FirebaseFirestore.instance
             .collection('users')
@@ -505,6 +509,24 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
             .doc(reportId)
             .get();
         if (d.exists) doc = d;
+      }
+
+      // Current QR codes carry no account ID, only the IDs: look the report
+      // up by its incident ID, within this admin's own jurisdiction (the
+      // same filters the rules require; indexes in firestore.indexes.json).
+      if (doc == null && incidentId != null && incidentId.isNotEmpty) {
+        Query<Map<String, dynamic>> q = FirebaseFirestore.instance
+            .collectionGroup('reports')
+            .where('incidentId', isEqualTo: incidentId);
+        if (_currentUserRole == UserRole.municipalAdmin ||
+            _currentUserRole == UserRole.barangayAdmin) {
+          q = q.where('municipality', isEqualTo: _currentUserMunicipality);
+        }
+        if (_currentUserRole == UserRole.barangayAdmin) {
+          q = q.where('barangay', isEqualTo: _currentUserBarangay);
+        }
+        final found = await q.limit(1).get();
+        if (found.docs.isNotEmpty) doc = found.docs.first;
       }
 
       if (!mounted) return;
@@ -1228,9 +1250,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
       List<ProblemReport> reports, Color lguColor) async {
     final pdf = pw.Document();
 
-    final now = DateTime.now();
-    final dateStr =
-        '${now.day}/${now.month}/${now.year} ${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
+    final dateStr = AppDates.dateTime(DateTime.now());
     final municipality = _isProvincialView ? 'All Municipalities' : _activeMunicipalityName;
 
     pdf.addPage(
@@ -1271,10 +1291,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
             data: reports.asMap().entries.map((e) {
               final i = e.key + 1;
               final r = e.value;
-              final reported =
-                  '${r.reportedAt.day}/${r.reportedAt.month}/${r.reportedAt.year}';
+              final reported = AppDates.date(r.reportedAt);
               final resolved = r.resolvedAt != null
-                  ? '${r.resolvedAt!.day}/${r.resolvedAt!.month}/${r.resolvedAt!.year}'
+                  ? AppDates.date(r.resolvedAt!)
                   : '—';
               return [
                 '$i',
@@ -1494,16 +1513,7 @@ class _ReportDetailSheet extends StatelessWidget {
     required this.onRefer,
   });
 
-  String _formatFullTimestamp(DateTime dt) {
-    final hour = dt.hour > 12
-        ? dt.hour - 12
-        : dt.hour == 0
-            ? 12
-            : dt.hour;
-    final period = dt.hour >= 12 ? 'PM' : 'AM';
-    final minute = dt.minute.toString().padLeft(2, '0');
-    return '${dt.month}/${dt.day}/${dt.year}  $hour:$minute $period';
-  }
+  String _formatFullTimestamp(DateTime dt) => AppDates.dateTime(dt);
 
   // Open the report's photo evidence full-screen with pinch-to-zoom, so admins
   // can inspect details (cracks, water levels, plate numbers) during triage.
@@ -2701,16 +2711,7 @@ class _AdminReportCard extends StatelessWidget {
     required this.onStatusUpdate,
   });
 
-  String _formatTimestamp(DateTime date) {
-    final hour = date.hour > 12
-        ? date.hour - 12
-        : date.hour == 0
-            ? 12
-            : date.hour;
-    final period = date.hour >= 12 ? 'PM' : 'AM';
-    final minute = date.minute.toString().padLeft(2, '0');
-    return '${date.month}/${date.day}/${date.year}  $hour:$minute $period';
-  }
+  String _formatTimestamp(DateTime date) => AppDates.dateTime(date);
 
   Color _statusColor(ReportStatus s) {
     switch (s) {
@@ -3381,7 +3382,7 @@ class _AnnouncementsTab extends StatelessWidget {
                               ],
                               if (timestamp != null)
                                 Text(
-                                  '${timestamp.month}/${timestamp.day}/${timestamp.year}',
+                                  AppDates.date(timestamp),
                                   style: TextStyle(
                                       fontSize: 12,
                                       color: Theme.of(context).colorScheme.onSurfaceVariant),
@@ -5257,7 +5258,7 @@ class _ReferralPanelState extends State<_ReferralPanel> {
                 if (r.note != null) Text(r.note!, style: const TextStyle(fontSize: 13)),
                 const SizedBox(height: 4),
                 Text(
-                  '${r.at != null ? '${r.at!.month}/${r.at!.day}/${r.at!.year} · ' : ''}'
+                  '${r.at != null ? '${AppDates.dateTime(r.at!)} · ' : ''}'
                   'by admin ${r.by.length >= 8 ? r.by.substring(0, 8) : r.by}'
                   ' · recorded in the audit log',
                   style: TextStyle(fontSize: 12, color: muted),
@@ -5440,7 +5441,7 @@ class _ClosedDispositionPanel extends StatelessWidget {
                 style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
           const SizedBox(height: 4),
           Text(
-            '${at != null ? '${at.month}/${at.day}/${at.year} · ' : ''}'
+            '${at != null ? '${AppDates.dateTime(at)} · ' : ''}'
             'by admin ${report.dispositionBy != null && report.dispositionBy!.length >= 8 ? report.dispositionBy!.substring(0, 8) : (report.dispositionBy ?? 'unknown')}'
             ' · recorded in the audit log',
             style: TextStyle(fontSize: 12, color: Colors.grey.shade600),

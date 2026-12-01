@@ -2,6 +2,7 @@
 // One Vizcaya. Use is governed by the LICENSE file at the repository root.
 
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -28,8 +29,16 @@ class OfflineQueueService {
   /// Live queue length, for the home banner.
   static final ValueNotifier<int> count = ValueNotifier<int>(0);
 
+  /// How many of those were refused for good ("Not sent"), for the banner.
+  static final ValueNotifier<int> notSentCount = ValueNotifier<int>(0);
+
   /// Non-network failures after which an item is kept but no longer retried.
   static const int maxAttempts = 5;
+
+  /// True when the item is no longer retried: the resident must edit, call or
+  /// delete it (shown as "Not sent", never as waiting forever).
+  static bool isNotSent(Map<String, dynamic> item) =>
+      ((item['attempts'] as int?) ?? 0) >= maxAttempts;
 
   static String newId() {
     final r = Random.secure();
@@ -54,11 +63,25 @@ class OfflineQueueService {
     await _save(list);
   }
 
-  Future<void> recordFailedAttempt(String queueId, String error) async {
+  /// Deletes an unsent item and its saved photo (the resident chose Delete).
+  Future<void> discard(String queueId) async {
+    final list = await getQueue();
+    for (final x in list.where((x) => x['queueId'] == queueId)) {
+      await deletePhoto(x);
+    }
+    list.removeWhere((x) => x['queueId'] == queueId);
+    await _save(list);
+  }
+
+  /// [permanent]: the server refused it for a reason a retry won't fix, so
+  /// it is marked "Not sent" at once instead of after [maxAttempts] tries.
+  Future<void> recordFailedAttempt(String queueId, String error,
+      {bool permanent = false}) async {
     final list = await getQueue();
     for (final x in list) {
       if (x['queueId'] == queueId) {
-        x['attempts'] = ((x['attempts'] as int?) ?? 0) + 1;
+        x['attempts'] =
+            permanent ? maxAttempts : ((x['attempts'] as int?) ?? 0) + 1;
         x['lastError'] = error.length > 200 ? error.substring(0, 200) : error;
       }
     }
@@ -86,20 +109,40 @@ class OfflineQueueService {
       }
     }
     if (migrated) await _save(list);
-    count.value = list.length;
+    _publishCounts(list);
     return list;
   }
 
+  /// Deletes every queued report and its saved photo. The UI asks first.
   Future<void> clearQueue() async {
+    for (final x in await getQueue()) {
+      await deletePhoto(x);
+    }
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_queueKey);
     count.value = 0;
+    notSentCount.value = 0;
+  }
+
+  /// Removes the photo a queued report keeps in app storage.
+  static Future<void> deletePhoto(Map<String, dynamic> item) async {
+    final path = item['photoPath'] as String?;
+    if (path == null) return;
+    try {
+      final f = File(path);
+      if (await f.exists()) await f.delete();
+    } catch (_) {/* best effort */}
   }
 
   Future<void> _save(List<Map<String, dynamic>> list) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_queueKey, jsonEncode(list));
+    _publishCounts(list);
+  }
+
+  static void _publishCounts(List<Map<String, dynamic>> list) {
     count.value = list.length;
+    notSentCount.value = list.where(isNotSent).length;
   }
 
   List<Map<String, dynamic>> _decodeList(String? raw) {

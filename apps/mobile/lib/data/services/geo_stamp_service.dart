@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import '../../core/utils/app_dates.dart';
 
 /// Bakes a "GPS Map Camera"-style evidence stamp into a photo: an overlay with
 /// the place, coordinates, timestamp and a QR code that opens the exact spot in
@@ -17,12 +18,10 @@ class GeoStampService {
     'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun',
   ];
 
+  // The app-wide format, with the weekday in front (GPS Map Camera style).
   static String _fmt(DateTime d) {
-    final wd = _weekdays[(d.weekday - 1) % 7];
-    final hh = d.hour % 12 == 0 ? 12 : d.hour % 12;
-    final mm = d.minute.toString().padLeft(2, '0');
-    final ap = d.hour < 12 ? 'AM' : 'PM';
-    return '$wd, ${d.month}/${d.day}/${d.year}  $hh:$mm $ap';
+    final wd = _weekdays[(d.toUtc().add(const Duration(hours: 8)).weekday - 1) % 7];
+    return '$wd, ${AppDates.dateTime(d)}';
   }
 
   /// Returns PNG bytes of [imageBytes] with the stamp composited at the bottom,

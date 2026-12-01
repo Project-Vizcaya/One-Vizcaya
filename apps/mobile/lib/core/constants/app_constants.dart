@@ -1,7 +1,6 @@
 // Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
 // One Vizcaya. Use is governed by the LICENSE file at the repository root.
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 /// SharedPreferences key (admins): when true, tapping an overdue-report alert
@@ -378,13 +377,16 @@ class AppConstants {
   };
 
   // SMS hotlines per municipality. Update these without touching screen code.
+  // Only put a number here once the town has confirmed it receives reports by
+  // text. Until then a town has no SMS option (see smsHotlineFor): texting an
+  // unconfirmed number can send a resident's report to a stranger.
   static const Map<String, String> municipalityHotlines = {
     'Bambang': '+639123456789',
     'Solano': '+639123456789',
     'Bayombong': '+639123456789',
-    // All unlisted municipalities fall back to the default below
   };
-  static const String defaultHotline = '+639123456789';
+  // The sample number the entries above were filled with. Never texted.
+  static const String _placeholderHotline = '+639123456789';
 
   // One-command emergency line (Provincial DRRMO Nueva Vizcaya), dialled by the
   // home-screen SOS button in a single tap. Verified from the official PDRRMO
@@ -392,15 +394,12 @@ class AppConstants {
   static const String pdrrmoHotline = '09171227150';
   static const String pdrrmoHotlineLabel = 'PDRRMO Nueva Vizcaya';
 
-  // FIX 10: Log when the default fallback hotline is used so missing entries are visible
-  static String hotlineFor(String municipality) {
-    final hotline = municipalityHotlines[municipality];
-    if (hotline == null) {
-      debugPrint(
-        'AppConstants.hotlineFor: no hotline for "$municipality", using default',
-      );
-    }
-    return hotline ?? defaultHotline;
+  /// The town's confirmed SMS reporting number, or null when it has none
+  /// (missing, empty or still the placeholder). Null means: don't offer SMS.
+  static String? smsHotlineFor(String municipality) {
+    final hotline = municipalityHotlines[municipality]?.trim() ?? '';
+    if (hotline.isEmpty || hotline == _placeholderHotline) return null;
+    return hotline;
   }
 
   // ── Data Privacy (RA 10173) contacts ──────────────────────────────────────

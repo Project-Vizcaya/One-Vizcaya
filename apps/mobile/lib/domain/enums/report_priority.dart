@@ -3,6 +3,8 @@
 
 import 'package:flutter/material.dart';
 
+import '../../core/l10n/app_strings.dart';
+
 /// Priority levels for reports, ordered from lowest to highest urgency.
 /// The [weight] is used in scoring algorithms to rank reports.
 enum ReportPriority {
@@ -17,6 +19,10 @@ enum ReportPriority {
   final Color color;
 
   const ReportPriority(this.weight, this.displayName, this.icon, this.color);
+
+  /// The name shown to residents, in the app language ([displayName] is the
+  /// English name used in records).
+  String get label => AppStrings.get('filter$displayName');
 
   static ReportPriority fromString(String? priority) {
     switch (priority) {

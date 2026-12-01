@@ -6,46 +6,83 @@ import 'package:flutter/services.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:io';
 
 import '../../core/constants/app_constants.dart';
 import '../../core/l10n/app_strings.dart';
+import '../../core/theme/app_colors.dart';
 import '../../core/utils/toast_utils.dart';
 import '../../domain/enums/report_category.dart';
 import '../../domain/enums/report_priority.dart';
 import '../../data/services/geolocator_service.dart';
 import '../../data/services/geo_stamp_service.dart';
 import '../../data/services/offline_queue_service.dart';
+import '../../data/services/report_cooldown.dart';
 import '../../data/services/report_submitter.dart';
 import '../../core/utils/connectivity_probe.dart';
 import '../state/municipality_state.dart';
 import '../../core/utils/color_utils.dart';
 import '../widgets/call_first_strip.dart';
+import '../widgets/report_outcome_dialog.dart';
+import '../../core/utils/app_dates.dart';
 
 class ReportProblemScreen extends StatefulWidget {
-  const ReportProblemScreen({super.key});
+  const ReportProblemScreen({super.key, this.locationService});
+
+  /// Replaces the device GPS in widget tests.
+  @visibleForTesting
+  final GeolocatorService? locationService;
+
+  /// The SMS text: what staff need, plus the reference shared with the
+  /// report saved in the app so the two are linked, not handled twice.
+  @visibleForTesting
+  static String smsBodyFor(Map<String, dynamic> item) {
+    final lat = item['latitude'], lng = item['longitude'];
+    final barangay = item['barangay'] as String?;
+    return [
+      'One Vizcaya report. Ref: ${item['reportId']}',
+      'Town: ${item['municipality']}',
+      if (barangay != null && barangay.isNotEmpty) 'Barangay: $barangay',
+      'Category: ${item['category']}',
+      'Location: ${item['location']}',
+      if (lat is num && lng is num)
+        'GPS: ${lat.toStringAsFixed(5)}, ${lng.toStringAsFixed(5)}',
+      'Details: ${item['description']}',
+      'The same report (same Ref) is saved in the app and will also arrive '
+          'online. Please treat them as one.',
+    ].join('\n');
+  }
+
+  /// What the toast says after a photo is attached: it mentions GPS only
+  /// when a GPS point was actually recorded with the photo.
+  @visibleForTesting
+  static String photoToastKey(
+      {required bool camera, required bool stamped, required bool hasGps}) {
+    if (!camera) return 'rpPhotoFromGallery';
+    if (stamped) return 'rpPhotoStamped';
+    return hasGps ? 'rpPhotoWithGps' : 'rpPhotoNoGps';
+  }
 
   @override
   _ReportProblemScreenState createState() => _ReportProblemScreenState();
 }
 
 class _ReportProblemScreenState extends State<ReportProblemScreen> {
-  // Description length policy: a citizen must write enough to be actionable
-  // (min) but is kept concise so emergency reports don't create long queues
-  // (soft max). Characters typed beyond the max are shown struck-through in
-  // red so the reporter can trim before submitting.
-  static const int _descMin = 30;
-  static const int _descMax = 75;
+  // Description length: enough to act on (min), with room to explain
+  // (max). Same limits as the console's "File for a resident" form
+  // (ProxyReportDialog: 10–500); no rule or backend sets any.
+  static const int _descMin = 10;
+  static const int _descMax = 500;
 
   final _formKey = GlobalKey<FormState>();
   ReportCategory? _selectedCategory;
-  ReportPriority? _selectedPriority;
   bool _categoryError = false;
-  final _descriptionController =
-      _LimitHighlightTextEditingController(limit: _descMax);
+  final _descriptionController = TextEditingController();
+  // The counter turns red only once a too-short description is a real
+  // problem: after the field is left, or a submit was tried.
+  final _descFocus = FocusNode();
+  bool _descTouched = false;
   final _locationController = TextEditingController();
   // Proxy reporting (P3): filing for a resident without a smartphone.
   bool _forSomeoneElse = false;
@@ -56,9 +93,13 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
   bool _isOffline = false;
   bool _isGettingLocation = false;
   bool _isSubmitting = false;
-  Position? _currentPosition;
+  // GPS point attached with "Attach GPS". Kept apart from the typed
+  // landmark: attaching GPS never overwrites what the resident wrote.
+  double? _gpsLat;
+  double? _gpsLng;
 
-  final GeolocatorService _geolocatorService = GeolocatorService();
+  late final GeolocatorService _geolocatorService =
+      widget.locationService ?? GeolocatorService();
   final ImagePicker _imagePicker = ImagePicker();
 
   File? _selectedImage;
@@ -69,6 +110,14 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
   // 'camera' (live capture, GPS-stamped) or 'gallery' (unverified) — lets
   // admins instantly trust the evidence.
   String? _photoSource;
+  // The picker's (and the GPS stamp's) copies are the app's own temporary
+  // files and are deleted when no longer needed. A photo reopened from a
+  // saved report is that report's copy: not temporary.
+  bool _photoIsTemp = false;
+
+  // A "Not sent" report reopened with Edit (Home → saved reports).
+  Map<String, dynamic>? _editing;
+  bool _readArgs = false;
 
   // Residency gate (Option 3). Default 'grandfathered' so existing users (no
   // status field) are never blocked; only a confirmed 'unverified' status gates.
@@ -78,6 +127,14 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
   @override
   void initState() {
     super.initState();
+    _descFocus.addListener(() {
+      if (!_descFocus.hasFocus &&
+          _descriptionController.text.isNotEmpty &&
+          !_descTouched &&
+          mounted) {
+        setState(() => _descTouched = true);
+      }
+    });
     _loadResidency();
     // Start in offline mode when there is genuinely no connection, instead of
     // letting the reporter submit "online" into a dead network.
@@ -86,10 +143,74 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
     });
   }
 
-  Future<void> _loadResidency() async {
-    final uid = FirebaseAuth.instance.currentUser?.uid;
-    if (uid == null) return;
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_readArgs) return;
+    _readArgs = true;
+    final args = ModalRoute.of(context)?.settings.arguments;
+    if (args is Map && args['editQueueItem'] is Map) {
+      _prefill(Map<String, dynamic>.from(args['editQueueItem'] as Map));
+    }
+  }
+
+  /// Fills the form from a saved report that could not be sent (Edit).
+  void _prefill(Map<String, dynamic> item) {
+    _editing = item;
+    _selectedCategory =
+        ReportCategory.fromString(item['category'] as String? ?? '');
+    _descriptionController.text = item['description'] as String? ?? '';
+    _locationController.text = item['location'] as String? ?? '';
+    _selectedBarangay = item['barangay'] as String?;
+    _gpsLat = (item['latitude'] as num?)?.toDouble();
+    _gpsLng = (item['longitude'] as num?)?.toDouble();
+    final photo = item['photoPath'] as String?;
+    if (photo != null && File(photo).existsSync()) {
+      _selectedImage = File(photo);
+      _photoIsTemp = false;
+      _photoSource = item['photoSource'] as String?;
+      _photoTimestamp =
+          DateTime.tryParse(item['photoTimestamp'] as String? ?? '');
+      _photoLatitude = (item['photoLatitude'] as num?)?.toDouble();
+      _photoLongitude = (item['photoLongitude'] as num?)?.toDouble();
+    }
+    final onBehalf = item['onBehalfOf'];
+    if (onBehalf is Map) {
+      _forSomeoneElse = true;
+      _proxyName.text = '${onBehalf['name'] ?? ''}';
+      _proxyContact.text = '${onBehalf['contact'] ?? ''}';
+      _proxyRelationship.text = '${onBehalf['relationship'] ?? ''}';
+    }
+  }
+
+  /// After an edited report was sent or saved again: the old saved copy and
+  /// its photo go (enqueue already replaced it when the report id matches).
+  Future<void> _dropEditedOriginal(Map<String, dynamic> item) async {
+    final old = _editing;
+    if (old == null) return;
+    _editing = null;
+    if (old['photoPath'] != item['photoPath']) {
+      await OfflineQueueService.deletePhoto(old);
+    }
+    if (old['queueId'] != item['queueId']) {
+      await OfflineQueueService().remove(old['queueId'] as String);
+    }
+  }
+
+  /// Deletes the picker's temporary copy of the current photo, if it is one.
+  void _discardTempPhoto() {
+    final f = _photoIsTemp ? _selectedImage : null;
+    _photoIsTemp = false;
+    if (f == null) return;
     try {
+      if (f.existsSync()) f.deleteSync();
+    } catch (_) {/* best effort */}
+  }
+
+  Future<void> _loadResidency() async {
+    try {
+      final uid = FirebaseAuth.instance.currentUser?.uid;
+      if (uid == null) return;
       final doc =
           await FirebaseFirestore.instance.collection('users').doc(uid).get();
       final s = doc.data()?['residencyStatus'] as String?;
@@ -105,14 +226,12 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
             RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         icon: const Icon(Icons.verified_user_outlined,
             color: Color(0xFF2E7D32), size: 40),
-        title: const Text('Verify your residency first'),
-        content: const Text(
-            'Only verified Nueva Vizcaya residents can submit reports. Verify '
-            'your residency once and you can report from anywhere.'),
+        title: Text(AppStrings.get('rpResidencyTitle')),
+        content: Text(AppStrings.get('rpResidencyBody')),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Later')),
+              child: Text(AppStrings.get('rpLater'))),
           ElevatedButton(
             onPressed: () {
               Navigator.pop(ctx);
@@ -121,7 +240,7 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
             style: ElevatedButton.styleFrom(
                 backgroundColor: const Color(0xFF2E7D32),
                 foregroundColor: Colors.white),
-            child: const Text('Verify now'),
+            child: Text(AppStrings.get('rpVerifyNow')),
           ),
         ],
       ),
@@ -135,18 +254,15 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
     if (position != null) {
       HapticFeedback.lightImpact();
       setState(() {
-        _currentPosition = position;
+        _gpsLat = position.latitude;
+        _gpsLng = position.longitude;
         _isGettingLocation = false;
-        _locationController.text =
-            'GPS: ${position.latitude.toStringAsFixed(5)}, '
-            '${position.longitude.toStringAsFixed(5)}';
       });
-      ToastUtils.showSuccess('Location attached successfully');
+      ToastUtils.showSuccess(AppStrings.get('rpGpsAdded'));
     } else {
       setState(() => _isGettingLocation = false);
-      ToastUtils.showError(
-        'Could not get precise location. You can still submit the report.',
-      );
+      // GPS is optional (a landmark or barangay is enough), so this is true.
+      ToastUtils.showError(AppStrings.get('rpGpsFailed'));
     }
   }
 
@@ -157,33 +273,27 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
     }
     if (_selectedCategory == null) {
       setState(() => _categoryError = true);
-      ToastUtils.showError('Please select a problem category.');
+      ToastUtils.showError(AppStrings.get('rpPickCategory'));
       return;
     }
+    setState(() => _descTouched = true);
     if (!(_formKey.currentState?.validate() ?? false)) return;
     if (_isSubmitting) return;
-
-    // GPS is required for online submissions
-    if (!_isOffline && _currentPosition == null) {
-      ToastUtils.showError(
-        'Please attach your GPS location before submitting online.',
-      );
-      return;
-    }
 
     // Set submitting flag before first await to prevent double-tap race
     setState(() => _isSubmitting = true);
 
-    final prefs = await SharedPreferences.getInstance();
-    final lastSubmitTime = prefs.getInt('last_report_time') ?? 0;
-    final currentTime = DateTime.now().millisecondsSinceEpoch;
-
-    if (currentTime - lastSubmitTime < 5 * 60 * 1000) {
-      if (mounted) setState(() => _isSubmitting = false);
-      ToastUtils.showError(
-        'Please wait 5 minutes between submitting reports to prevent spam.',
-      );
-      return;
+    // The pause between reports applies only to a report SENT now. A report
+    // saved on the phone (no signal) is one report waiting for a connection:
+    // it is never held back and never counted as a repeat.
+    if (!_isOffline) {
+      final wait = await ReportCooldown.remaining();
+      if (wait > Duration.zero) {
+        if (mounted) setState(() => _isSubmitting = false);
+        ToastUtils.showInfo(AppStrings.get('rpCooldown')
+            .replaceAll('{min}', '${(wait.inSeconds / 60).ceil()}'));
+        return;
+      }
     }
 
     _formKey.currentState?.save();
@@ -195,7 +305,7 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) {
       if (mounted) setState(() => _isSubmitting = false);
-      ToastUtils.showError('Please sign in to submit a report.');
+      ToastUtils.showError(AppStrings.get('rpSignInToReport'));
       return;
     }
 
@@ -205,29 +315,43 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
     final item = await _buildQueueItem(user, municipalityReportingTo);
 
     if (_isOffline) {
+      // ONE report: saved on the phone and sent automatically once there is
+      // signal. SMS is never sent on its own; see _finishSaved.
       await OfflineQueueService().enqueue(item);
-      ToastUtils.showInfo(
-        'Report saved. It will be sent automatically when you\'re back online.',
-      );
+      await _dropEditedOriginal(item);
       // In case the connection is actually back already.
       QueueFlusher.instance.flush();
-      // The cooldown counts only reports actually sent or saved.
-      await prefs.setInt('last_report_time', currentTime);
-
-      // Also offer SMS as secondary option
-      final reportDetails =
-          'Reporting to: $municipalityReportingTo\n'
-          'Category: ${_selectedCategory?.displayName}\n'
-          'Location: ${_locationController.text}\n'
-          'Description: ${_descriptionController.text}';
-      await _sendSmsReport(municipalityReportingTo, reportDetails);
-      // Opening the SMS app can background/dispose this screen during the await.
-      if (!mounted) return;
-      setState(() => _isSubmitting = false);
+      await _finishSaved(item);
     } else {
-      final filed = await _sendOnlineReport(municipalityReportingTo, item);
-      if (filed) await prefs.setInt('last_report_time', currentTime);
+      await _sendOnlineReport(municipalityReportingTo, item);
     }
+  }
+
+  /// The report is saved on the phone. Says so, then resets the form and
+  /// leaves the screen however the dialog is closed.
+  ///
+  /// SMS: only where the town has a confirmed number, and only if the
+  /// resident chooses "Also text it" here. The text carries the same
+  /// reference (the report id) as the saved report, so staff who receive
+  /// both handle them as one; the dialog says so.
+  Future<void> _finishSaved(Map<String, dynamic> item,
+      {bool connectionDropped = false}) async {
+    _clearForm();
+    if (!mounted) return;
+    final municipality = item['municipality'] as String? ?? '';
+    final sms = AppConstants.smsHotlineFor(municipality);
+    final next = await showReportOutcomeDialog(
+      context,
+      sent: false,
+      municipality: municipality,
+      connectionDropped: connectionDropped,
+      smsHotline: sms,
+    );
+    if (next == ReportFlowNext.textIt && sms != null) {
+      await _sendSmsReport(sms, item);
+    }
+    if (!mounted) return;
+    leaveReportScreen(context, next);
   }
 
   /// Builds the report as a queue item. A photo is compressed (EXIF stripped)
@@ -239,22 +363,23 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
     if (_selectedImage != null) {
       photoPath = await ReportSubmitter.persistPhoto(_selectedImage!, queueId);
       if (photoPath == null) {
-        ToastUtils.showError(
-            'Photo could not be processed — submitting report without it.');
+        ToastUtils.showError(AppStrings.get('rpPhotoProcessFailed'));
       }
     }
     return <String, dynamic>{
       'queueId': queueId,
-      'reportId': ReportSubmitter.newReportId(user.uid),
+      // An edited report keeps its id, so its saved copy is replaced.
+      'reportId': (_editing?['reportId'] as String?) ??
+          ReportSubmitter.newReportId(user.uid),
       'userId': user.uid,
       'userPhone': user.phoneNumber,
       'category': _selectedCategory?.displayName ?? '',
       'description': _descriptionController.text,
-      'location': _locationController.text,
+      'location': _locationText(),
       'municipality': municipality,
       'barangay': _selectedBarangay,
-      'latitude': _currentPosition?.latitude,
-      'longitude': _currentPosition?.longitude,
+      'latitude': _gpsLat,
+      'longitude': _gpsLng,
       'photoPath': photoPath,
       'photoSource': _photoSource,
       'photoLatitude': _photoLatitude,
@@ -268,6 +393,18 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
           'relationship': _proxyRelationship.text.trim(),
         },
     };
+  }
+
+  // The report's location line: the typed landmark, or, when none was typed,
+  // the barangay or the GPS point. GPS is never required.
+  String _locationText() {
+    final typed = _locationController.text.trim();
+    if (typed.isNotEmpty) return typed;
+    if (_selectedBarangay != null) return 'Brgy. $_selectedBarangay';
+    if (_gpsLat != null && _gpsLng != null) {
+      return 'GPS: ${_gpsLat!.toStringAsFixed(5)}, ${_gpsLng!.toStringAsFixed(5)}';
+    }
+    return '';
   }
 
   // Officials and CERTIFIED residents may file for someone else; the rules
@@ -334,87 +471,90 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
     );
   }
 
-  Future<void> _sendSmsReport(String municipality, String details) async {
-    final localizedHotline = AppConstants.hotlineFor(municipality);
-
-    final String smsUri =
-        'sms:$localizedHotline?body=${Uri.encodeComponent(details)}';
+  Future<void> _sendSmsReport(String number, Map<String, dynamic> item) async {
+    final smsUri = Uri(
+      scheme: 'sms',
+      path: number,
+      queryParameters: {'body': ReportProblemScreen.smsBodyFor(item)},
+    );
     try {
-      if (await canLaunchUrl(Uri.parse(smsUri))) {
-        await launchUrl(Uri.parse(smsUri));
-      } else {
-        if (!mounted) return;
-        ToastUtils.showError('Could not open SMS app.');
+      if (!await launchUrl(smsUri)) {
+        ToastUtils.showError(AppStrings.get('rpSmsOpenFailed'));
       }
-    } catch (e) {
-      if (!mounted) return;
-      ToastUtils.showError('Failed to open SMS app: $e');
+    } catch (_) {
+      ToastUtils.showError(AppStrings.get('rpSmsOpenFailed'));
     }
   }
 
-  /// Returns true when the report was sent OR safely queued.
-  Future<bool> _sendOnlineReport(
+  Future<void> _sendOnlineReport(
       String municipality, Map<String, dynamic> item) async {
     try {
       if (item['photoPath'] != null) {
-        ToastUtils.showSuccess('Uploading photo evidence…');
+        ToastUtils.showInfo(AppStrings.get('rpUploadingPhoto'));
       }
       // Same pipeline a queued report uses: photo, triage, receipt.
       final result = await ReportSubmitter.deliver(item, queued: false);
+      await ReportCooldown.markSent();
+      await _dropEditedOriginal(item);
 
       HapticFeedback.mediumImpact();
       _clearForm();
-      if (!mounted) return true;
+      if (!mounted) return;
 
-      final priorityMsg = result == null
-          ? ''
-          : result.duplicateCount > 0
-              ? '\n\n${result.duplicateCount} similar report(s) found in the last 48 hours. '
-                  'Priority auto-escalated to ${result.priority.displayName}.'
-              : '\n\nPriority level: ${result.priority.displayName}.';
-
-      _showConfirmationDialog(
-        title: 'Report Submitted',
-        content:
-            'Your report has been successfully routed to the $municipality '
-            'municipal engineering database.$priorityMsg',
+      final priorityNote = result == null
+          ? null
+          : (result.duplicateCount > 0
+                  ? AppStrings.get('rpPriorityRaised')
+                      .replaceAll('{n}', '${result.duplicateCount}')
+                  : AppStrings.get('rpPriorityIs'))
+              .replaceAll('{priority}', result.priority.label);
+      final next = await showReportOutcomeDialog(
+        context,
+        sent: true,
+        municipality: municipality,
+        priorityNote: priorityNote,
+        // The incident ID is stamped by the server a moment after the
+        // report arrives; the dialog shows it as soon as it is there.
+        incidentId: FirebaseFirestore.instance
+            .collection('users')
+            .doc(item['userId'] as String)
+            .collection('reports')
+            .doc(item['reportId'] as String)
+            .snapshots()
+            .map((d) => d.data()?['incidentId'] as String?),
       );
-      return true;
+      if (!mounted) return;
+      leaveReportScreen(context, next);
     } catch (e) {
       if (ReportSubmitter.isNetworkError(e)) {
         // Not lost: keep it and send it automatically when the connection
         // returns. The fixed reportId means that if this attempt did reach
         // the server (or syncs later on its own), nothing is duplicated.
         await OfflineQueueService().enqueue(item);
-        _clearForm();
-        if (!mounted) return true;
-        _showConfirmationDialog(
-          title: 'Saved — will send automatically',
-          content:
-              'The connection dropped before your report could be sent. It is '
-              'saved on this phone and will be sent automatically when you are '
-              'back online. In an emergency, call 911 or the PDRRMO hotline.',
-        );
-        return true;
+        await _dropEditedOriginal(item);
+        await _finishSaved(item, connectionDropped: true);
+        return;
       }
+      // The form stays open for another try, which makes a fresh copy of
+      // the photo; this attempt's copy would otherwise be left behind.
+      await OfflineQueueService.deletePhoto(item);
       if (mounted) setState(() => _isSubmitting = false);
-      ToastUtils.showError(e is FirebaseException
-          ? 'Submission failed: ${e.message}'
-          : 'An error occurred. Please try again.');
-      return false;
+      ToastUtils.showError(AppStrings.get('rpSendFailed'));
     }
   }
 
   void _clearForm() {
+    _discardTempPhoto();
     _locationController.clear();
     _descriptionController.clear();
     if (!mounted) return;
     setState(() {
+      _descTouched = false;
       _selectedCategory = null;
-      _selectedPriority = null;
       _selectedBarangay = null;
       _categoryError = false;
-      _currentPosition = null;
+      _gpsLat = null;
+      _gpsLng = null;
       _selectedImage = null;
       _photoTimestamp = null;
       _photoLatitude = null;
@@ -422,28 +562,6 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
       _photoSource = null;
       _isSubmitting = false;
     });
-  }
-
-  void _showConfirmationDialog({
-    required String title,
-    required String content,
-  }) {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(title),
-        content: Text(content),
-        actions: [
-          TextButton(
-            child: Text(AppStrings.get('ok')),
-            onPressed: () {
-              Navigator.of(context).pop();
-              Navigator.of(context).pop();
-            },
-          ),
-        ],
-      ),
-    );
   }
 
   @override
@@ -482,6 +600,22 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
                   // before the form.
                   const CallFirstStrip(),
                   const SizedBox(height: 16),
+                  if (_editing != null) ...[
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: AppColors.info.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                            color: AppColors.info.withValues(alpha: 0.4)),
+                      ),
+                      child: Text(
+                        AppStrings.get('rpEditingNote'),
+                        style: const TextStyle(fontSize: 13, height: 1.35),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
                   if (_residencyBlocked) ...[
                     Container(
                       padding: const EdgeInsets.all(14),
@@ -497,9 +631,7 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
                           const SizedBox(width: 12),
                           Expanded(
                             child: Text(
-                              'Verify your Nueva Vizcaya residency to submit '
-                              'reports. Tap to verify — then you can report '
-                              'from anywhere.',
+                              AppStrings.get('rpResidencyBanner'),
                               style: TextStyle(
                                   fontSize: 12.5,
                                   height: 1.4,
@@ -509,54 +641,48 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
                           TextButton(
                             onPressed: () => Navigator.of(context)
                                 .pushNamed('/verify-residency'),
-                            child: const Text('Verify'),
+                            child: Text(AppStrings.get('rpVerify')),
                           ),
                         ],
                       ),
                     ),
                     const SizedBox(height: 16),
                   ],
-                  // Proxy reporting (P3)
-                  _proxySection(),
-                  const SizedBox(height: 8),
                   _SubmissionOptionsCard(
                     isOffline: _isOffline,
+                    municipality: activeMunicipalityName,
                     primaryColor: primaryLguColor,
                     onOfflineChanged: (v) => setState(() => _isOffline = v),
                   ),
                   const SizedBox(height: 24),
+                  // What it is first: the category (its severity follows
+                  // from it), then who it is for.
                   _CategoryTreeSelector(
                     primaryColor: primaryLguColor,
-                    selectedPriority: _selectedPriority,
                     selectedCategory: _selectedCategory,
                     hasError: _categoryError,
-                    onPrioritySelected: (p) => setState(() {
-                      _selectedPriority = p;
-                      _selectedCategory = null;
-                      _categoryError = false;
-                    }),
                     onCategorySelected: (c) => setState(() {
                       _selectedCategory = c;
                       _categoryError = false;
                     }),
                     onReset: () => setState(() {
-                      _selectedPriority = null;
                       _selectedCategory = null;
                       _categoryError = false;
                     }),
                   ),
+                  // Proxy reporting (P3)
+                  _proxySection(),
                   const SizedBox(height: 16),
                   TextFormField(
                     controller: _locationController,
                     decoration: InputDecoration(
-                      labelText: 'Location / Landmark',
+                      labelText: AppStrings.get('rpLandmarkLabel'),
                       prefixIcon: Icon(
                         Icons.location_on,
                         color: primaryLguColor,
-                        semanticLabel: 'Location',
                       ),
-                      hintText:
-                          'e.g., "In front of $activeMunicipalityName Municipal Hall"',
+                      hintText: AppStrings.get('rpLandmarkHint')
+                          .replaceAll('{town}', activeMunicipalityName),
                       focusedBorder: OutlineInputBorder(
                         borderSide: BorderSide(
                           color: primaryLguColor,
@@ -565,8 +691,13 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
                       ),
                       labelStyle: TextStyle(color: primaryLguColor),
                     ),
-                    validator: (value) => value == null || value.isEmpty
-                        ? 'Please enter a location'
+                    // Where it is: a landmark, a barangay or GPS. Any one is
+                    // enough; GPS is never required (indoors, or with
+                    // location turned off, residents can still report).
+                    validator: (value) => (value ?? '').trim().isEmpty &&
+                            _selectedBarangay == null &&
+                            _gpsLat == null
+                        ? AppStrings.get('rpWhereMissing')
                         : null,
                   ),
                   const SizedBox(height: 16),
@@ -577,29 +708,40 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
                             height: 16,
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
-                        : const Icon(
-                            Icons.gps_fixed,
-                            semanticLabel: 'Attach GPS location',
-                          ),
+                        : const Icon(Icons.gps_fixed),
                     label: Text(
-                      _currentPosition != null
-                          ? 'Location Attached ✓'
+                      _gpsLat != null
+                          ? AppStrings.get('rpGpsAttached')
                           : AppStrings.get('attachPreciseLocation'),
                     ),
-                    onPressed: _isOffline || _isGettingLocation
-                        ? null
-                        : _getLocation,
+                    // GPS works without internet, so it stays available when
+                    // the report is being saved to send later.
+                    onPressed: _isGettingLocation ? null : _getLocation,
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: _currentPosition != null
-                          ? Colors.green
+                      foregroundColor: _gpsLat != null
+                          ? ColorUtils.readableAccentOf(
+                              context, AppColors.success)
                           : primaryLguColor,
                       side: BorderSide(
-                        color: _currentPosition != null
-                            ? Colors.green
+                        color: _gpsLat != null
+                            ? ColorUtils.readableAccentOf(
+                                context, AppColors.success)
                             : primaryLguColor,
                       ),
                     ),
                   ),
+                  if (_gpsLat != null && _gpsLng != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6, left: 4),
+                      child: Text(
+                        'GPS: ${_gpsLat!.toStringAsFixed(5)}, '
+                        '${_gpsLng!.toStringAsFixed(5)}',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
                   const SizedBox(height: 16),
                   _BarangayDropdown(
                     municipality: oneVizcayaState.selectedMunicipality.value,
@@ -627,49 +769,38 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
                       labelStyle: TextStyle(color: primaryLguColor),
                     ),
                     maxLines: 4,
-                    // No hard cap: we let the reporter type past the max so the
-                    // overflow can be shown struck-through in red, then block
-                    // submission in the validator.
-                    buildCounter:
-                        (
-                          context, {
-                          required currentLength,
-                          required isFocused,
-                          maxLength,
-                        }) {
-                          final tooShort = currentLength < _descMin;
-                          final tooLong = currentLength > _descMax;
-                          return Text(
-                            tooShort
-                                ? '$currentLength / $_descMin min'
-                                : '$currentLength / $_descMax max',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: (tooShort || tooLong)
-                                  ? FontWeight.w600
-                                  : FontWeight.normal,
-                              color: (tooShort || tooLong)
-                                  ? Colors.red.shade400
-                                  : Colors.grey.shade600,
-                            ),
-                          );
-                        },
+                    focusNode: _descFocus,
+                    maxLength: _descMax,
+                    buildCounter: (
+                      context, {
+                      required currentLength,
+                      required isFocused,
+                      maxLength,
+                    }) {
+                      final short = _descTouched &&
+                          _descriptionController.text.trim().characters.length <
+                              _descMin;
+                      return Text(
+                        '$currentLength / $_descMax',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight:
+                              short ? FontWeight.w600 : FontWeight.normal,
+                          color: short
+                              ? Theme.of(context).colorScheme.error
+                              : Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      );
+                    },
                     onChanged: (_) => setState(() {}),
                     validator: (value) {
-                      final raw = value ?? '';
-                      final trimmed = raw.trim();
+                      final trimmed = (value ?? '').trim();
                       if (trimmed.isEmpty) {
-                        return 'Please enter a description';
+                        return AppStrings.get('rpDescEmpty');
                       }
-                      // Measure in grapheme clusters to match the counter and the
-                      // red strike-through highlighter (which also use .characters),
-                      // so emoji/accented input can't give a contradictory result.
                       if (trimmed.characters.length < _descMin) {
-                        return 'Description must be at least $_descMin characters';
-                      }
-                      if (raw.characters.length > _descMax) {
-                        return 'Description must be $_descMax characters or fewer '
-                            '(remove the text in red)';
+                        return AppStrings.get('rpDescTooShort')
+                            .replaceAll('{min}', '$_descMin');
                       }
                       return null;
                     },
@@ -685,9 +816,9 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
                           ? AppStrings.get('photoAttached')
                           : AppStrings.get('attachPhoto'),
                     ),
-                    onPressed: _isOffline
-                        ? null
-                        : () => _showImagePickerOptions(),
+                    // The camera and gallery work without internet; the
+                    // photo is kept with a report saved to send later.
+                    onPressed: () => _showImagePickerOptions(),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: _selectedImage != null
                           ? Colors.green
@@ -720,6 +851,7 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
                           child: GestureDetector(
                             behavior: HitTestBehavior.opaque,
                             onTap: () => setState(() {
+                              _discardTempPhoto();
                               _selectedImage = null;
                               _photoTimestamp = null;
                               _photoLatitude = null;
@@ -767,20 +899,21 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
                               child: Icon(
                                 Icons.verified,
                                 size: 14,
-                                color: Colors.green.shade700,
+                                color: ColorUtils.textSafeAccent(
+                                    AppColors.success, Colors.green.shade50),
                               ),
                             ),
                             const SizedBox(width: 6),
                             Expanded(
                               child: Text(
-                                'Evidence timestamp: '
-                                '${_photoTimestamp!.day}/${_photoTimestamp!.month}/${_photoTimestamp!.year} '
-                                '${_photoTimestamp!.hour.toString().padLeft(2, '0')}:'
-                                '${_photoTimestamp!.minute.toString().padLeft(2, '0')}'
-                                '${(_photoLatitude != null && _photoLongitude != null) ? '\nGPS: ${_photoLatitude!.toStringAsFixed(5)}, ${_photoLongitude!.toStringAsFixed(5)}' : ''}',
+                                AppStrings.get('rpEvidenceTime').replaceAll(
+                                        '{date}',
+                                        AppDates.dateTime(_photoTimestamp!)) +
+                                    '${(_photoLatitude != null && _photoLongitude != null) ? '\nGPS: ${_photoLatitude!.toStringAsFixed(5)}, ${_photoLongitude!.toStringAsFixed(5)}' : ''}',
                                 style: TextStyle(
                                   fontSize: 12,
-                                  color: Colors.green.shade700,
+                                  color: ColorUtils.textSafeAccent(
+                                      AppColors.success, Colors.green.shade50),
                                 ),
                               ),
                             ),
@@ -831,7 +964,9 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
 
   @override
   void dispose() {
+    _discardTempPhoto();
     _descriptionController.dispose();
+    _descFocus.dispose();
     _locationController.dispose();
     _proxyName.dispose();
     _proxyContact.dispose();
@@ -852,9 +987,12 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
             maxWidth: AppConstants.kContentMaxWidth,
           ),
           child: Container(
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+            // The theme's surface: dark in dark mode (was always white, with
+            // the dark theme's light text on it).
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.surface,
+              borderRadius:
+                  const BorderRadius.vertical(top: Radius.circular(20)),
             ),
             padding: EdgeInsets.fromLTRB(
               20,
@@ -869,24 +1007,24 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
                   width: 40,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: Colors.grey.shade300,
+                    color: Theme.of(context).dividerColor,
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
                 const SizedBox(height: 20),
-                const Text(
-                  'Attach Photo Evidence',
+                Text(
+                  AppStrings.get('rpPhotoSheetTitle'),
                   style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'Camera photos include a verified timestamp and GPS location.',
+                  AppStrings.get('rpPhotoCameraNote'),
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Gallery photos do not include a timestamp or GPS.',
+                  AppStrings.get('rpPhotoGalleryNote'),
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
                 ),
@@ -943,17 +1081,20 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: const Color(0xFFE8F5E9),
+              color: AppColors.success.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(16),
             ),
-            child: Icon(icon, size: 32, color: const Color(0xFF4CAF50)),
+            child: Icon(icon,
+                size: 32,
+                color: ColorUtils.readableAccentOf(context, AppColors.success)),
           ),
           const SizedBox(height: 8),
           Text(label, style: const TextStyle(fontWeight: FontWeight.w500)),
           Text(
             sublabel,
-            // grey.shade700: grey.shade500 on white was ~2.6:1, below 4.5:1.
-            style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+            style: TextStyle(
+                fontSize: 12,
+                color: Theme.of(context).colorScheme.onSurfaceVariant),
           ),
         ],
       ),
@@ -1013,6 +1154,10 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
           if (stampedBytes != null) {
             final out = File('${pickedFile.path}_stamped.png');
             await out.writeAsBytes(stampedBytes);
+            // The unstamped original is not used any more.
+            try {
+              await File(pickedFile.path).delete();
+            } catch (_) {}
             imageFile = out;
             stamped = true;
           }
@@ -1020,7 +1165,11 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
 
         if (!mounted) return;
         setState(() {
+          _discardTempPhoto(); // the photo this one replaces
+          _photoIsTemp = true;
           _selectedImage = imageFile;
+          // Kept for gallery photos too: the report shows "From gallery ·
+          // unverified" so staff know the photo has no verified time/place.
           _photoSource = source == ImageSource.camera ? 'camera' : 'gallery';
           if (source == ImageSource.camera) {
             _photoTimestamp = captureTime;
@@ -1030,19 +1179,16 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
             _photoTimestamp = null;
             _photoLatitude = null;
             _photoLongitude = null;
-            _photoSource = null;
           }
         });
-        ToastUtils.showSuccess(
-          source == ImageSource.camera
-              ? (stamped
-                  ? 'Photo stamped with location, time & QR'
-                  : 'Photo attached with timestamp & GPS')
-              : 'Photo attached successfully',
-        );
+        ToastUtils.showSuccess(AppStrings.get(ReportProblemScreen.photoToastKey(
+          camera: source == ImageSource.camera,
+          stamped: stamped,
+          hasGps: lat != null && lng != null,
+        )));
       }
-    } catch (e) {
-      ToastUtils.showError('Failed to pick image: $e');
+    } catch (_) {
+      ToastUtils.showError(AppStrings.get('rpPhotoFailed'));
     }
   }
 }
@@ -1055,11 +1201,13 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
 
 class _SubmissionOptionsCard extends StatelessWidget {
   final bool isOffline;
+  final String municipality;
   final Color primaryColor;
   final ValueChanged<bool> onOfflineChanged;
 
   const _SubmissionOptionsCard({
     required this.isOffline,
+    required this.municipality,
     required this.primaryColor,
     required this.onOfflineChanged,
   });
@@ -1080,35 +1228,49 @@ class _SubmissionOptionsCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // ── How to send ────────────────────────────────────────────────
-          _sectionLabel(context, 'How would you like to send this?'),
+          _sectionLabel(context, AppStrings.get('rpSendHow')),
           const SizedBox(height: 10),
           Row(
             children: [
               Expanded(
                 child: _ModeOption(
                   icon: Icons.wifi_rounded,
-                  label: 'Online',
-                  subtitle: 'Wi-Fi or mobile data',
+                  label: AppStrings.get('rpModeOnline'),
+                  subtitle: AppStrings.get('rpModeOnlineSub'),
                   selected: !isOffline,
                   selectedColor: primaryColor,
                   onTap: () => onOfflineChanged(false),
-                  semanticHint: 'Send report online via internet',
                 ),
               ),
               const SizedBox(width: 10),
               Expanded(
                 child: _ModeOption(
-                  icon: Icons.sms_outlined,
-                  label: 'Send via SMS',
-                  subtitle: 'No internet needed',
+                  icon: Icons.save_alt_rounded,
+                  label: AppStrings.get('rpModeOffline'),
+                  subtitle: AppStrings.get('rpModeOfflineSub'),
                   selected: isOffline,
                   selectedColor: const Color(0xFF5C6BC0),
                   onTap: () => onOfflineChanged(true),
-                  semanticHint: 'Send report via SMS text message',
                 ),
               ),
             ],
           ),
+          // SMS is offered only where the town has a confirmed number
+          // (AppConstants.smsHotlineFor); otherwise say why it isn't there.
+          if (isOffline) ...[
+            const SizedBox(height: 8),
+            Text(
+              AppStrings.get(AppConstants.smsHotlineFor(municipality) == null
+                      ? 'rpSmsUnavailable'
+                      : 'rpSmsAvailable')
+                  .replaceAll('{town}', municipality),
+              style: TextStyle(
+                fontSize: 12,
+                height: 1.35,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
           const SizedBox(height: 14),
 
           // ── Identity ──────────────────────────────────────────────────
@@ -1129,8 +1291,7 @@ class _SubmissionOptionsCard extends StatelessWidget {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    'Submitted under your verified account so the LGU can '
-                    'follow up and keep records accountable.',
+                    AppStrings.get('rpIdentityNote'),
                     style: TextStyle(
                       fontSize: 12,
                       height: 1.35,
@@ -1226,7 +1387,6 @@ class _ModeOption extends StatelessWidget {
   final bool selected;
   final Color selectedColor;
   final VoidCallback onTap;
-  final String semanticHint;
 
   const _ModeOption({
     required this.icon,
@@ -1235,17 +1395,25 @@ class _ModeOption extends StatelessWidget {
     required this.selected,
     required this.selectedColor,
     required this.onTap,
-    required this.semanticHint,
   });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final base =
+        isDark ? theme.colorScheme.surfaceContainerHighest : Colors.white;
+    // The chosen option's text and icons, at 4.5:1 on its tinted fill.
+    final fg = ColorUtils.onOwnTint(selectedColor, base, isDark ? 0.22 : 0.1);
+    final muted = theme.colorScheme.onSurfaceVariant;
+    // One labelled, selectable choice for screen readers ("Send now. Wi-Fi
+    // or mobile data", selected), not two loose text fragments.
     return Semantics(
       button: true,
+      inMutuallyExclusiveGroup: true,
       selected: selected,
-      hint: semanticHint,
+      label: '$label. $subtitle',
+      excludeSemantics: true,
       child: GestureDetector(
         onTap: onTap,
         child: AnimatedContainer(
@@ -1270,9 +1438,7 @@ class _ModeOption extends StatelessWidget {
               Icon(
                 icon,
                 size: 20,
-                color: selected
-                    ? selectedColor
-                    : (isDark ? const Color(0xFFA8ADB5) : Colors.grey.shade500),
+                color: selected ? fg : muted,
               ),
               const SizedBox(width: 8),
               Expanded(
@@ -1285,7 +1451,7 @@ class _ModeOption extends StatelessWidget {
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
                         color: selected
-                            ? selectedColor
+                            ? fg
                             : (isDark
                                 ? theme.colorScheme.onSurface
                                 : const Color(0xFF333333)),
@@ -1296,9 +1462,7 @@ class _ModeOption extends StatelessWidget {
                       subtitle,
                       style: TextStyle(
                         fontSize: 12,
-                        color: selected
-                            ? selectedColor.withValues(alpha: isDark ? 0.9 : 0.75)
-                            : (isDark ? const Color(0xFFA8ADB5) : Colors.grey.shade500),
+                        color: selected ? fg : muted,
                       ),
                     ),
                   ],
@@ -1308,7 +1472,7 @@ class _ModeOption extends StatelessWidget {
                 Icon(
                   Icons.check_circle_rounded,
                   size: 15,
-                  color: selectedColor,
+                  color: fg,
                 ),
             ],
           ),
@@ -1411,26 +1575,22 @@ class _BarangayDropdown extends StatelessWidget {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-// TWO-STEP INLINE CATEGORY TREE SELECTOR
-// Step 1: pick a priority tier (Critical / High / Medium / Low)
-// Step 2: pick a specific category within that tier
+// CATEGORY SELECTOR
+// Category first: search, or browse every category grouped by severity. The
+// severity follows from the category and is shown once one is picked.
 // ═══════════════════════════════════════════════════════════════════════════
 
 class _CategoryTreeSelector extends StatefulWidget {
   final Color primaryColor;
-  final ReportPriority? selectedPriority;
   final ReportCategory? selectedCategory;
   final bool hasError;
-  final ValueChanged<ReportPriority> onPrioritySelected;
   final ValueChanged<ReportCategory> onCategorySelected;
   final VoidCallback onReset;
 
   const _CategoryTreeSelector({
     required this.primaryColor,
-    required this.selectedPriority,
     required this.selectedCategory,
     required this.hasError,
-    required this.onPrioritySelected,
     required this.onCategorySelected,
     required this.onReset,
   });
@@ -1450,13 +1610,6 @@ class _CategoryTreeSelectorState extends State<_CategoryTreeSelector> {
     ReportPriority.low,
   ];
 
-  static const _prioritySubtitles = {
-    ReportPriority.critical: 'Life, safety & major disasters',
-    ReportPriority.high: 'Urgent infrastructure & order',
-    ReportPriority.medium: 'Roads, utilities & environment',
-    ReportPriority.low: 'Community & general concerns',
-  };
-
   List<ReportCategory> _categoriesFor(ReportPriority p) =>
       ReportCategory.values.where((c) => c.basePriority == p).toList();
 
@@ -1468,7 +1621,7 @@ class _CategoryTreeSelectorState extends State<_CategoryTreeSelector> {
 
   @override
   Widget build(BuildContext context) {
-    // ── State C: both selected → show breadcrumb summary ──────────────────
+    // ── A category is chosen → show it with its severity ──────────────────
     if (widget.selectedCategory != null) {
       return _buildSummary(context);
     }
@@ -1486,19 +1639,23 @@ class _CategoryTreeSelectorState extends State<_CategoryTreeSelector> {
             children: [
               Icon(Icons.category, size: 16, color: widget.primaryColor),
               const SizedBox(width: 6),
-              Text(
-                'Select Problem Category',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: widget.primaryColor,
+              Flexible(
+                child: Text(
+                  AppStrings.get('rpCategoryTitle'),
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: widget.primaryColor,
+                  ),
                 ),
               ),
               if (widget.hasError) ...[
                 const SizedBox(width: 8),
-                const Text(
-                  '* Required',
-                  style: TextStyle(fontSize: 12, color: Colors.red),
+                Text(
+                  AppStrings.get('rpRequired'),
+                  style: TextStyle(
+                      fontSize: 12,
+                      color: Theme.of(context).colorScheme.error),
                 ),
               ],
             ],
@@ -1511,24 +1668,27 @@ class _CategoryTreeSelectorState extends State<_CategoryTreeSelector> {
 
         if (searching)
           _buildSearchResults(query)
-        else ...[
-          // ── State A: no priority chosen yet → show 2×2 priority tiles ─────
-          if (widget.selectedPriority == null) _buildPriorityGrid(),
-
-          // ── State B: priority chosen → show category list for that tier ───
-          if (widget.selectedPriority != null) ...[
-            _buildSelectedPriorityHeader(),
+        else
+          // ── Browse: every category, grouped by severity ────────────────
+          for (final p in _priorityOrder) ...[
+            _buildPriorityHeader(p),
+            const SizedBox(height: 6),
+            ..._categoriesFor(p).map(
+              (c) => _CategoryCard(
+                category: c,
+                onTap: () => widget.onCategorySelected(c),
+              ),
+            ),
             const SizedBox(height: 8),
-            _buildCategoryList(),
           ],
-        ],
 
         if (widget.hasError)
           Padding(
             padding: const EdgeInsets.only(top: 6, left: 4),
             child: Text(
-              'Please pick a category (search or browse) to continue.',
-              style: TextStyle(fontSize: 12, color: Colors.red.shade700),
+              AppStrings.get('rpPickCategoryInline'),
+              style: TextStyle(
+                  fontSize: 12, color: Theme.of(context).colorScheme.error),
             ),
           ),
       ],
@@ -1537,19 +1697,22 @@ class _CategoryTreeSelectorState extends State<_CategoryTreeSelector> {
 
   // ── Search field: filters all categories by name or example text ──────────
   Widget _buildSearchField() {
-    return TextField(
+    // Named for screen readers; the hint alone was only examples.
+    return Semantics(
+      label: AppStrings.get('rpSearchLabel'),
+      child: TextField(
       controller: _searchCtrl,
       onChanged: (v) => setState(() => _query = v),
       textInputAction: TextInputAction.search,
       decoration: InputDecoration(
         isDense: true,
-        hintText: 'Search e.g. "traffic", "flood", "streetlight"…',
+        hintText: AppStrings.get('rpSearchHint'),
         hintStyle: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.onSurfaceVariant),
         prefixIcon: Icon(Icons.search, size: 20, color: widget.primaryColor),
         suffixIcon: _query.isNotEmpty
             ? IconButton(
                 icon: const Icon(Icons.close, size: 18),
-                tooltip: 'Clear search',
+                tooltip: AppStrings.get('rpClearSearch'),
                 onPressed: () {
                   _searchCtrl.clear();
                   setState(() => _query = '');
@@ -1562,6 +1725,7 @@ class _CategoryTreeSelectorState extends State<_CategoryTreeSelector> {
           borderSide: BorderSide(color: widget.primaryColor, width: 2),
         ),
       ),
+      ),
     );
   }
 
@@ -1569,6 +1733,9 @@ class _CategoryTreeSelectorState extends State<_CategoryTreeSelector> {
   Widget _buildSearchResults(String query) {
     final matches = ReportCategory.values
         .where((c) =>
+            // In the app language and in English (the words people know).
+            c.label.toLowerCase().contains(query) ||
+            c.example.toLowerCase().contains(query) ||
             c.displayName.toLowerCase().contains(query) ||
             c.description.toLowerCase().contains(query))
         .toList();
@@ -1585,13 +1752,15 @@ class _CategoryTreeSelectorState extends State<_CategoryTreeSelector> {
         child: Column(
           children: [
             Text(
-              'No categories match "$query".',
-              style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
+              AppStrings.get('rpNoMatch').replaceAll('{q}', query),
+              style: TextStyle(
+                  fontSize: 13,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 4),
             Text(
-              "Report it under “Others” and describe it — the LGU will route it.",
+              AppStrings.get('rpNoMatchHelp'),
               style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
               textAlign: TextAlign.center,
             ),
@@ -1599,7 +1768,7 @@ class _CategoryTreeSelectorState extends State<_CategoryTreeSelector> {
             OutlinedButton.icon(
               onPressed: () => widget.onCategorySelected(ReportCategory.others),
               icon: const Icon(Icons.help_outline, size: 18),
-              label: const Text('Report under "Others"'),
+              label: Text(AppStrings.get('rpReportUnderOthers')),
               style: OutlinedButton.styleFrom(
                 foregroundColor: widget.primaryColor,
                 side: BorderSide(color: widget.primaryColor.withValues(alpha: 0.5)),
@@ -1618,7 +1787,8 @@ class _CategoryTreeSelectorState extends State<_CategoryTreeSelector> {
         Padding(
           padding: const EdgeInsets.only(bottom: 6, left: 2),
           child: Text(
-            '${matches.length} match${matches.length == 1 ? '' : 'es'}',
+            AppStrings.get(matches.length == 1 ? 'rpMatchOne' : 'rpMatchMany')
+                .replaceAll('{n}', '${matches.length}'),
             style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
           ),
         ),
@@ -1632,95 +1802,40 @@ class _CategoryTreeSelectorState extends State<_CategoryTreeSelector> {
     );
   }
 
-  // ── 2×2 priority tile grid ────────────────────────────────────────────────
-  Widget _buildPriorityGrid() {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final cols = constraints.maxWidth > AppConstants.kTabletBreakpoint
-            ? 4
-            : 2;
-        return GridView.count(
-          crossAxisCount: cols,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          crossAxisSpacing: 10,
-          mainAxisSpacing: 10,
-          childAspectRatio: cols == 4 ? 2.2 : 2.4,
-          children: _priorityOrder.map((p) {
-            final count = _categoriesFor(p).length;
-            return _PriorityTile(
-              priority: p,
-              subtitle: _prioritySubtitles[p]!,
-              categoryCount: count,
-              onTap: () => widget.onPrioritySelected(p),
-            );
-          }).toList(),
-        );
-      },
-    );
-  }
-
-  // ── Selected priority header with back button ─────────────────────────────
-  Widget _buildSelectedPriorityHeader() {
-    final p = widget.selectedPriority!;
+  // ── Severity heading above its categories (wraps; never a fixed height,
+  //    so large system text can't overflow it) ────────────────────────────
+  Widget _buildPriorityHeader(ReportPriority p) {
     return Semantics(
-      button: true,
-      label: 'Change priority, currently ${p.displayName}',
-      excludeSemantics: true,
-      child: GestureDetector(
-      onTap: widget.onReset,
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 48),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
-          color: p.color.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: p.color.withValues(alpha: 0.3)),
-        ),
+      header: true,
+      child: Padding(
+        padding: const EdgeInsets.only(top: 4, left: 2),
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(Icons.arrow_back_ios, size: 13, color: p.color),
+            Icon(p.icon, size: 16, color: ColorUtils.readableAccentOf(context, p.color)),
             const SizedBox(width: 6),
-            Icon(p.icon, size: 16, color: p.color),
-            const SizedBox(width: 6),
-            Text(
-              '${p.displayName} Priority',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                color: p.color,
-              ),
-            ),
-            const Spacer(),
-            Text(
-              'Change',
-              style: TextStyle(
-                fontSize: 12,
-                color: p.color.withValues(alpha: 0.7),
+            Expanded(
+              child: Text.rich(
+                TextSpan(children: [
+                  TextSpan(
+                    text: p.label,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: ColorUtils.readableAccentOf(context, p.color),
+                    ),
+                  ),
+                  TextSpan(
+                    text: ' · ${AppStrings.get('rpTier_${p.name}')}',
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ]),
+                style: const TextStyle(fontSize: 13),
               ),
             ),
           ],
         ),
-      ),
-      ),
-    );
-  }
-
-  // ── Category cards for the selected priority tier ─────────────────────────
-  Widget _buildCategoryList() {
-    final categories = _categoriesFor(widget.selectedPriority!);
-    return AnimatedSize(
-      duration: const Duration(milliseconds: 250),
-      curve: Curves.easeOut,
-      child: Column(
-        children: categories
-            .map(
-              (c) => _CategoryCard(
-                category: c,
-                onTap: () => widget.onCategorySelected(c),
-              ),
-            )
-            .toList(),
       ),
     );
   }
@@ -1730,6 +1845,9 @@ class _CategoryTreeSelectorState extends State<_CategoryTreeSelector> {
     final p = widget.selectedCategory!.basePriority;
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    // Severity text at 4.5:1 on the tinted box (Medium orange was ~2:1).
+    final pText =
+        ColorUtils.onOwnTint(p.color, theme.scaffoldBackgroundColor, 0.07);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1743,40 +1861,46 @@ class _CategoryTreeSelectorState extends State<_CategoryTreeSelector> {
           ),
           child: Row(
             children: [
-              Icon(p.icon, size: 16, color: p.color),
-              const SizedBox(width: 6),
-              Text(
-                p.displayName,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: p.color,
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: Icon(
-                  Icons.chevron_right,
-                  size: 16,
-                  color: p.color.withValues(alpha: 0.6),
-                ),
-              ),
+              // The category, then the severity that follows from it.
               Expanded(
-                child: Text(
-                  widget.selectedCategory!.displayName,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: isDark
-                        ? theme.colorScheme.onSurface
-                        : const Color(0xFF1A1A1A),
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      widget.selectedCategory!.label,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: isDark
+                            ? theme.colorScheme.onSurface
+                            : const Color(0xFF1A1A1A),
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Row(
+                      children: [
+                        Icon(p.icon, size: 14, color: pText),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: Text(
+                            AppStrings.get('rpSeverity')
+                                .replaceAll('{priority}', p.label),
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: pText,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
               // The chip stays small; its tap area is 48 dp tall.
               Semantics(
                 button: true,
-                label: 'Change category',
+                label: AppStrings.get('rpChangeCategory'),
                 excludeSemantics: true,
                 child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
@@ -1795,7 +1919,7 @@ class _CategoryTreeSelectorState extends State<_CategoryTreeSelector> {
                     borderRadius: BorderRadius.circular(6),
                   ),
                   child: Text(
-                    'Change',
+                    AppStrings.get('rpChange'),
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
@@ -1815,92 +1939,16 @@ class _CategoryTreeSelectorState extends State<_CategoryTreeSelector> {
         Padding(
           padding: const EdgeInsets.only(top: 8, left: 4, right: 4),
           child: Text(
-            widget.selectedCategory!.description,
+            widget.selectedCategory!.example,
             style: TextStyle(
               fontSize: 12,
-              color: Colors.grey.shade600,
+              color: theme.colorScheme.onSurfaceVariant,
               fontStyle: FontStyle.italic,
               height: 1.5,
             ),
           ),
         ),
       ],
-    );
-  }
-}
-
-// ── Priority tile card ────────────────────────────────────────────────────────
-class _PriorityTile extends StatelessWidget {
-  final ReportPriority priority;
-  final String subtitle;
-  final int categoryCount;
-  final VoidCallback onTap;
-
-  const _PriorityTile({
-    required this.priority,
-    required this.subtitle,
-    required this.categoryCount,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: priority.color.withValues(alpha: 0.07),
-      borderRadius: BorderRadius.circular(12),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: priority.color.withValues(alpha: 0.3)),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 32,
-                height: 32,
-                decoration: BoxDecoration(
-                  color: priority.color.withValues(alpha: 0.15),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(priority.icon, size: 16, color: priority.color),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      priority.displayName,
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: priority.color,
-                      ),
-                    ),
-                    Text(
-                      '$categoryCount types',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: priority.color.withValues(alpha: 0.7),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Icon(
-                Icons.chevron_right,
-                size: 16,
-                color: priority.color.withValues(alpha: 0.5),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }
@@ -1943,14 +1991,14 @@ class _CategoryCard extends StatelessWidget {
             ),
             child: Row(
               children: [
-                Icon(p.icon, size: 18, color: p.color),
+                Icon(p.icon, size: 18, color: ColorUtils.readableAccentOf(context, p.color)),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        category.displayName,
+                        category.label,
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
@@ -1961,7 +2009,7 @@ class _CategoryCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        category.description,
+                        category.example,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -1984,54 +2032,6 @@ class _CategoryCard extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-/// A text controller that renders any characters typed beyond [limit] in red
-/// with a strike-through, so the user can see they have exceeded the allowed
-/// length without being hard-blocked from typing (submission is still gated by
-/// the field's validator).
-class _LimitHighlightTextEditingController extends TextEditingController {
-  final int limit;
-  _LimitHighlightTextEditingController({required this.limit});
-
-  @override
-  TextSpan buildTextSpan({
-    required BuildContext context,
-    TextStyle? style,
-    required bool withComposing,
-  }) {
-    final str = text;
-    // While an IME composing region is active, defer to the default rendering
-    // so the composing underline isn't broken; the overflow highlight reappears
-    // once composing commits.
-    final composing = value.composing;
-    if (str.characters.length <= limit ||
-        (withComposing && composing.isValid && !composing.isCollapsed)) {
-      return super.buildTextSpan(
-        context: context,
-        style: style,
-        withComposing: withComposing,
-      );
-    }
-    // Split on grapheme clusters so emoji/accented input isn't cut mid-glyph.
-    final allowed = str.characters.take(limit).toString();
-    final overflow = str.characters.skip(limit).toString();
-    return TextSpan(
-      style: style,
-      children: [
-        TextSpan(text: allowed),
-        TextSpan(
-          text: overflow,
-          style: (style ?? const TextStyle()).copyWith(
-            color: Colors.red.shade600,
-            decoration: TextDecoration.lineThrough,
-            decorationColor: Colors.red.shade600,
-            decorationThickness: 2,
-          ),
-        ),
-      ],
     );
   }
 }

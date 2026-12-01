@@ -117,7 +117,9 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
 }
 
 /// Parses a One Vizcaya report QR payload. Returns the decoded query
-/// parameters (reportId, owner, category, status, …) or null if it isn't one.
+/// parameters or null if it isn't one. Current codes carry only `reportId`
+/// and, once assigned, `incidentId`; codes printed before Dec 2026 may also
+/// carry `owner` (and other fields), which are still accepted.
 Map<String, String>? parseReportQr(String raw) {
   final uri = Uri.tryParse(raw.trim());
   if (uri == null) return null;
