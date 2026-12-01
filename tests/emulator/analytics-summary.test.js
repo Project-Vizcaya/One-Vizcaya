@@ -27,14 +27,18 @@ const REPORTER = {
   location: "Purok 3, Poblacion", latitude: 16.38712, longitude: 121.10945, imageUrl: "https://example.test/p.jpg",
 };
 
-beforeEach(async () => {
-  for (const c of ["users"]) {
-    const s = await db.collection(c).get();
-    await Promise.all(s.docs.map((d) => d.ref.delete()));
-  }
+// Leaves nothing behind for the other test files (escalation.test.js counts
+// every overdue report).
+async function wipe() {
   const reps = await db.collectionGroup("reports").get();
   await Promise.all(reps.docs.map((d) => d.ref.delete()));
+  const users = await db.collection("users").get();
+  await Promise.all(users.docs.map((d) => d.ref.delete()));
   await db.doc("config/sla").delete();
+}
+
+beforeEach(async () => {
+  await wipe();
   await db.doc("users/aud").set({ role: "auditor", name: "Pia PPDO" });
   await db.doc("users/muni").set({ role: "municipal_admin", municipality: "Bambang" });
   await db.doc("users/res").set({ role: "citizen", municipality: "Bambang" });
@@ -46,7 +50,10 @@ beforeEach(async () => {
   await db.doc("users/res/reports/r3").set({ ...REPORTER, municipality: "Solano", category: "Flood", priority: "high",
     status: "ongoing", reportedAt: hoursAgo(1), assignedResponder: "BFP Solano", escalatedToProvince: true });
 });
-after(() => fft.cleanup());
+after(async () => {
+  await wipe();
+  fft.cleanup();
+});
 
 test("the auditor gets the province view: the reports escalated to the Province, as counts only", async () => {
   const s = await summary("aud");
