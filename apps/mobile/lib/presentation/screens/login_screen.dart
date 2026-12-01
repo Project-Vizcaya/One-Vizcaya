@@ -2,10 +2,13 @@
 // One Vizcaya. Use is governed by the LICENSE file at the repository root.
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../core/l10n/app_strings.dart';
+import '../../core/utils/phone_number.dart';
 import '../../core/utils/toast_utils.dart';
 import '../../features/auth/presentation/screens/privacy_policy_screen.dart';
 import '../../core/widgets/sms_cooldown_button.dart';
@@ -61,8 +64,7 @@ class _LoginScreenState extends State<LoginScreen>
   }
 
   void _checkInput() {
-    final text = _phoneController.text.trim();
-    final isValid = text.startsWith('09') && text.length == 11;
+    final isValid = normalizePhMobile(_phoneController.text) != null;
     if (isValid != _hasValidInput) {
       setState(() => _hasValidInput = isValid);
     }
@@ -79,10 +81,7 @@ class _LoginScreenState extends State<LoginScreen>
     if (!_formKey.currentState!.validate()) return;
     setState(() => _isLoading = true);
 
-    String phoneNumber = _phoneController.text.trim();
-    if (phoneNumber.startsWith('09')) {
-      phoneNumber = '+63${phoneNumber.substring(1)}';
-    }
+    final phoneNumber = normalizePhMobile(_phoneController.text)!;
 
     // Capture navigator before the async gap
     final navigator = Navigator.of(context);
@@ -336,6 +335,17 @@ class _LoginScreenState extends State<LoginScreen>
                           TextFormField(
                             controller: _phoneController,
                             keyboardType: TextInputType.phone,
+                            autofillHints: const [
+                              AutofillHints.telephoneNumber,
+                            ],
+                            // Digits plus the separators people type:
+                            // "+63 917 123-4567", "(0917) 123 4567".
+                            inputFormatters: [
+                              FilteringTextInputFormatter.allow(
+                                RegExp(r'[\d+\s().-]'),
+                              ),
+                              LengthLimitingTextInputFormatter(20),
+                            ],
                             style: TextStyle(
                               fontSize: 16,
                               color: Theme.of(
@@ -343,7 +353,8 @@ class _LoginScreenState extends State<LoginScreen>
                               ).textTheme.bodyLarge?.color,
                             ),
                             decoration: InputDecoration(
-                              hintText: '09171234567',
+                              hintText: '0917 123 4567',
+                              errorMaxLines: 3,
                               hintStyle: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
                               prefixIcon: Padding(
                                 padding: const EdgeInsets.only(
@@ -389,12 +400,11 @@ class _LoginScreenState extends State<LoginScreen>
                               ),
                             ),
                             validator: (value) {
-                              if (value == null || value.isEmpty) {
-                                return 'Please enter your phone number';
+                              if (value == null || value.trim().isEmpty) {
+                                return AppStrings.get('loginPhoneRequired');
                               }
-                              if (!value.startsWith('09') ||
-                                  value.length != 11) {
-                                return 'Please enter a valid 11-digit number starting with 09';
+                              if (normalizePhMobile(value) == null) {
+                                return AppStrings.get('loginPhoneInvalid');
                               }
                               return null;
                             },

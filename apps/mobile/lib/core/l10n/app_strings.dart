@@ -88,6 +88,10 @@ class AppStrings {
       'reportSortOrder': 'Report Sort Order',
       'welcome': 'Welcome',
       'logout': 'Logout',
+      // ── Sign-in and setup (mobile review P2–P7) ──
+      'loginPhoneRequired': 'Enter your mobile number.',
+      'loginPhoneInvalid': 'Enter a Philippine mobile number, like 0917 123 4567 or +63 917 123 4567.',
+      // ── end sign-in and setup ──
       'skip': 'Skip',
       'next': 'Next',
       'getStarted': 'Get Started',
@@ -405,6 +409,10 @@ class AppStrings {
       'reportSortOrder': 'Pagkakasunod ng Ulat',
       'welcome': 'Maligayang Pagdating',
       'logout': 'Mag-logout',
+      // ── Sign-in and setup (mobile review P2–P7) ──
+      'loginPhoneRequired': 'Ilagay ang iyong mobile number.',
+      'loginPhoneInvalid': 'Maglagay ng mobile number sa Pilipinas, tulad ng 0917 123 4567 o +63 917 123 4567.',
+      // ── end sign-in and setup ──
       'skip': 'Laktawan',
       'next': 'Susunod',
       'getStarted': 'Magsimula',
@@ -722,6 +730,10 @@ class AppStrings {
       'reportSortOrder': 'Orden dagiti Report',
       'welcome': 'Naimbag a Panagsabot',
       'logout': 'Laguanen',
+      // ── Sign-in and setup (mobile review P2–P7) ──
+      'loginPhoneRequired': 'Isuratmo ti mobile number-mo.',
+      'loginPhoneInvalid': 'Isurat ti mobile number ditoy Filipinas, kas iti 0917 123 4567 wenno +63 917 123 4567.',
+      // ── end sign-in and setup ──
       'skip': 'Lusoten',
       'next': 'Sumaganad',
       'getStarted': 'Mangrugi',
