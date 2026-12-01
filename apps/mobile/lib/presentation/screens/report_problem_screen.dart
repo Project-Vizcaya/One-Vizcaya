@@ -97,6 +97,14 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
   // 'camera' (live capture, GPS-stamped) or 'gallery' (unverified) — lets
   // admins instantly trust the evidence.
   String? _photoSource;
+  // The picker's (and the GPS stamp's) copies are the app's own temporary
+  // files and are deleted when no longer needed. A photo reopened from a
+  // saved report is that report's copy: not temporary.
+  bool _photoIsTemp = false;
+
+  // A "Not sent" report reopened with Edit (Home → saved reports).
+  Map<String, dynamic>? _editing;
+  bool _readArgs = false;
 
   // Residency gate (Option 3). Default 'grandfathered' so existing users (no
   // status field) are never blocked; only a confirmed 'unverified' status gates.
@@ -112,6 +120,70 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
     ConnectivityProbe.isOnline().then((online) {
       if (mounted && !online) setState(() => _isOffline = true);
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_readArgs) return;
+    _readArgs = true;
+    final args = ModalRoute.of(context)?.settings.arguments;
+    if (args is Map && args['editQueueItem'] is Map) {
+      _prefill(Map<String, dynamic>.from(args['editQueueItem'] as Map));
+    }
+  }
+
+  /// Fills the form from a saved report that could not be sent (Edit).
+  void _prefill(Map<String, dynamic> item) {
+    _editing = item;
+    _selectedCategory =
+        ReportCategory.fromString(item['category'] as String? ?? '');
+    _descriptionController.text = item['description'] as String? ?? '';
+    _locationController.text = item['location'] as String? ?? '';
+    _selectedBarangay = item['barangay'] as String?;
+    _gpsLat = (item['latitude'] as num?)?.toDouble();
+    _gpsLng = (item['longitude'] as num?)?.toDouble();
+    final photo = item['photoPath'] as String?;
+    if (photo != null && File(photo).existsSync()) {
+      _selectedImage = File(photo);
+      _photoIsTemp = false;
+      _photoSource = item['photoSource'] as String?;
+      _photoTimestamp =
+          DateTime.tryParse(item['photoTimestamp'] as String? ?? '');
+      _photoLatitude = (item['photoLatitude'] as num?)?.toDouble();
+      _photoLongitude = (item['photoLongitude'] as num?)?.toDouble();
+    }
+    final onBehalf = item['onBehalfOf'];
+    if (onBehalf is Map) {
+      _forSomeoneElse = true;
+      _proxyName.text = '${onBehalf['name'] ?? ''}';
+      _proxyContact.text = '${onBehalf['contact'] ?? ''}';
+      _proxyRelationship.text = '${onBehalf['relationship'] ?? ''}';
+    }
+  }
+
+  /// After an edited report was sent or saved again: the old saved copy and
+  /// its photo go (enqueue already replaced it when the report id matches).
+  Future<void> _dropEditedOriginal(Map<String, dynamic> item) async {
+    final old = _editing;
+    if (old == null) return;
+    _editing = null;
+    if (old['photoPath'] != item['photoPath']) {
+      await OfflineQueueService.deletePhoto(old);
+    }
+    if (old['queueId'] != item['queueId']) {
+      await OfflineQueueService().remove(old['queueId'] as String);
+    }
+  }
+
+  /// Deletes the picker's temporary copy of the current photo, if it is one.
+  void _discardTempPhoto() {
+    final f = _photoIsTemp ? _selectedImage : null;
+    _photoIsTemp = false;
+    if (f == null) return;
+    try {
+      if (f.existsSync()) f.deleteSync();
+    } catch (_) {/* best effort */}
   }
 
   Future<void> _loadResidency() async {
@@ -226,6 +298,7 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
       // ONE report: saved on the phone and sent automatically once there is
       // signal. SMS is never sent on its own; see _finishSaved.
       await OfflineQueueService().enqueue(item);
+      await _dropEditedOriginal(item);
       // In case the connection is actually back already.
       QueueFlusher.instance.flush();
       await _finishSaved(item);
@@ -276,7 +349,9 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
     }
     return <String, dynamic>{
       'queueId': queueId,
-      'reportId': ReportSubmitter.newReportId(user.uid),
+      // An edited report keeps its id, so its saved copy is replaced.
+      'reportId': (_editing?['reportId'] as String?) ??
+          ReportSubmitter.newReportId(user.uid),
       'userId': user.uid,
       'userPhone': user.phoneNumber,
       'category': _selectedCategory?.displayName ?? '',
@@ -400,6 +475,7 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
       // Same pipeline a queued report uses: photo, triage, receipt.
       final result = await ReportSubmitter.deliver(item, queued: false);
       await ReportCooldown.markSent();
+      await _dropEditedOriginal(item);
 
       HapticFeedback.mediumImpact();
       _clearForm();
@@ -435,15 +511,20 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
         // returns. The fixed reportId means that if this attempt did reach
         // the server (or syncs later on its own), nothing is duplicated.
         await OfflineQueueService().enqueue(item);
+        await _dropEditedOriginal(item);
         await _finishSaved(item, connectionDropped: true);
         return;
       }
+      // The form stays open for another try, which makes a fresh copy of
+      // the photo; this attempt's copy would otherwise be left behind.
+      await OfflineQueueService.deletePhoto(item);
       if (mounted) setState(() => _isSubmitting = false);
       ToastUtils.showError(AppStrings.get('rpSendFailed'));
     }
   }
 
   void _clearForm() {
+    _discardTempPhoto();
     _locationController.clear();
     _descriptionController.clear();
     if (!mounted) return;
@@ -498,6 +579,22 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
                   // before the form.
                   const CallFirstStrip(),
                   const SizedBox(height: 16),
+                  if (_editing != null) ...[
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: AppColors.info.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                            color: AppColors.info.withValues(alpha: 0.4)),
+                      ),
+                      child: Text(
+                        AppStrings.get('rpEditingNote'),
+                        style: const TextStyle(fontSize: 13, height: 1.35),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
                   if (_residencyBlocked) ...[
                     Container(
                       padding: const EdgeInsets.all(14),
@@ -746,6 +843,7 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
                           child: GestureDetector(
                             behavior: HitTestBehavior.opaque,
                             onTap: () => setState(() {
+                              _discardTempPhoto();
                               _selectedImage = null;
                               _photoTimestamp = null;
                               _photoLatitude = null;
@@ -857,6 +955,7 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
 
   @override
   void dispose() {
+    _discardTempPhoto();
     _descriptionController.dispose();
     _locationController.dispose();
     _proxyName.dispose();
@@ -1039,6 +1138,10 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
           if (stampedBytes != null) {
             final out = File('${pickedFile.path}_stamped.png');
             await out.writeAsBytes(stampedBytes);
+            // The unstamped original is not used any more.
+            try {
+              await File(pickedFile.path).delete();
+            } catch (_) {}
             imageFile = out;
             stamped = true;
           }
@@ -1046,6 +1149,8 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
 
         if (!mounted) return;
         setState(() {
+          _discardTempPhoto(); // the photo this one replaces
+          _photoIsTemp = true;
           _selectedImage = imageFile;
           _photoSource = source == ImageSource.camera ? 'camera' : 'gallery';
           if (source == ImageSource.camera) {

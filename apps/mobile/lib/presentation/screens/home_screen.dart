@@ -21,6 +21,7 @@ import '../widgets/notification_bell.dart';
 import '../widgets/whats_new_dialog.dart';
 import '../widgets/call_first_strip.dart';
 import '../widgets/service_tile.dart';
+import '../widgets/queued_reports_sheet.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/color_utils.dart';
 
@@ -69,6 +70,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _refreshQueueCount();
     // Live count: the banner updates as queued reports are delivered.
     OfflineQueueService.count.addListener(_onQueueCount);
+    OfflineQueueService.notSentCount.addListener(_onQueueCount);
     _loadResidencyNudge();
     // If the user opted into location-based municipality, snap to the nearest
     // one on load (no-op when the toggle is off or location is unavailable).
@@ -89,6 +91,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void dispose() {
     _connectivityTimer?.cancel();
     OfflineQueueService.count.removeListener(_onQueueCount);
+    OfflineQueueService.notSentCount.removeListener(_onQueueCount);
     oneVizcayaState.selectedMunicipality.removeListener(_onMunicipalityChanged);
     super.dispose();
   }
@@ -149,23 +152,8 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _showQueueBottomSheet(BuildContext context) async {
-    final queue = await OfflineQueueService().getQueue();
-    if (!context.mounted) return;
-
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (ctx) => _QueueBottomSheet(
-        queue: queue,
-        onClearQueue: () async {
-          await OfflineQueueService().clearQueue();
-          if (ctx.mounted) Navigator.of(ctx).pop();
-          _refreshQueueCount();
-        },
-      ),
-    );
+    await QueuedReportsSheet.show(context);
+    _refreshQueueCount();
   }
 
   @override
@@ -231,36 +219,47 @@ class _HomeScreenState extends State<HomeScreen> {
                 hint: 'Shows your saved reports',
                 child: GestureDetector(
                 onTap: () => _showQueueBottomSheet(context),
-                child: Container(
+                child: Builder(builder: (context) {
+                  // A report refused for good says so (it will not send by
+                  // itself); otherwise the saved ones are on their way.
+                  final notSent = OfflineQueueService.notSentCount.value;
+                  final ink = notSent > 0 ? AppColors.emergency : AppColors.warning;
+                  final n = notSent > 0 ? notSent : _queuedReportCount;
+                  final key = notSent > 0
+                      ? (n == 1 ? 'rpBannerNotSentOne' : 'rpBannerNotSentMany')
+                      : (n == 1 ? 'rpBannerSavedOne' : 'rpBannerSavedMany');
+                  return Container(
                   width: double.infinity,
-                  color: const Color(0xFFFFF3E0),
+                  constraints: const BoxConstraints(minHeight: 48),
+                  color: notSent > 0 ? const Color(0xFFFDECEA) : const Color(0xFFFFF3E0),
                   padding: const EdgeInsets.symmetric(
                     vertical: 8,
                     horizontal: 16,
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.outbox_rounded,
-                          size: 18, color: Color(0xFFE65100)),
+                      Icon(notSent > 0 ? Icons.error_outline : Icons.outbox_rounded,
+                          size: 18, color: ink),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          '$_queuedReportCount ${_queuedReportCount == 1 ? 'report' : 'reports'} saved — will be sent automatically when online',
-                          style: const TextStyle(
-                            color: Color(0xFFE65100),
+                          AppStrings.get(key).replaceAll('{n}', '$n'),
+                          style: TextStyle(
+                            color: ink,
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
                       ),
-                      const Icon(
+                      Icon(
                         Icons.chevron_right,
-                        color: Color(0xFFE65100),
+                        color: ink,
                         size: 16,
                       ),
                     ],
                   ),
-                ),
+                );
+                }),
               ),
               ),
 
@@ -1083,171 +1082,6 @@ class _HomeScreenState extends State<HomeScreen> {
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-// ── Queue bottom sheet ──
-class _QueueBottomSheet extends StatelessWidget {
-  final List<Map<String, dynamic>> queue;
-  final VoidCallback onClearQueue;
-
-  const _QueueBottomSheet({required this.queue, required this.onClearQueue});
-
-  IconData _categoryIcon(String? category) {
-    switch (category?.toLowerCase()) {
-      case 'road':
-        return Icons.construction;
-      case 'flood':
-        return Icons.water;
-      case 'waste':
-        return Icons.delete_outline;
-      case 'electricity':
-        return Icons.bolt;
-      default:
-        return Icons.report_problem_outlined;
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: Theme.of(context).scaffoldBackgroundColor,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.of(context).padding.bottom + 16,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const SizedBox(height: 12),
-          Container(
-            width: 40,
-            height: 4,
-            decoration: BoxDecoration(
-              color: Colors.grey.shade300,
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
-          const SizedBox(height: 16),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: Row(
-              children: [
-                const Icon(Icons.outbox_rounded, size: 22),
-                const SizedBox(width: 8),
-                Text(
-                  'Queued Reports (${queue.length})',
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 8),
-          if (queue.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 24),
-              child: Text(
-                'No queued reports',
-                style: TextStyle(color: Colors.grey),
-              ),
-            )
-          else
-            ConstrainedBox(
-              constraints: BoxConstraints(
-                maxHeight: MediaQuery.of(context).size.height * 0.4,
-              ),
-              child: ListView.builder(
-                shrinkWrap: true,
-                itemCount: queue.length,
-                itemBuilder: (context, index) {
-                  final item = queue[index];
-                  final category = item['category'] as String? ?? 'Report';
-                  final description = item['description'] as String? ?? '';
-                  return ListTile(
-                    leading: Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFE65100).withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Icon(
-                        _categoryIcon(category),
-                        color: const Color(0xFFE65100),
-                        size: 20,
-                      ),
-                    ),
-                    title: Text(
-                      category,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 14,
-                      ),
-                    ),
-                    subtitle: description.isNotEmpty
-                        ? Text(
-                            description,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: Colors.grey.shade600,
-                            ),
-                          )
-                        : null,
-                    trailing: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFFF9800).withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(
-                          color: const Color(0xFFFF9800).withValues(alpha: 0.4),
-                        ),
-                      ),
-                      child: const Text(
-                        'Pending',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: Color(0xFFE65100),
-                        ),
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-          const Divider(height: 1),
-          const SizedBox(height: 12),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: OutlinedButton.icon(
-              onPressed: queue.isEmpty ? null : onClearQueue,
-              icon: const Icon(Icons.delete_outline, color: Color(0xFFE53935)),
-              label: const Text(
-                'Clear Queue',
-                style: TextStyle(color: Color(0xFFE53935)),
-              ),
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size(double.infinity, 48),
-                side: const BorderSide(color: Color(0xFFE53935)),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }

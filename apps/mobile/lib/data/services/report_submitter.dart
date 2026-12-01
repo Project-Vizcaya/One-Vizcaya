@@ -157,6 +157,13 @@ class ReportSubmitter {
     return (priority: p.priority, duplicateCount: p.duplicateCount);
   }
 
+  /// Refusals a retry can't fix (the rules rejected the report): the queued
+  /// report is shown as "Not sent" straight away.
+  static bool isPermanentError(Object e) =>
+      e is FirebaseException &&
+      const ['permission-denied', 'invalid-argument', 'failed-precondition']
+          .contains(e.code);
+
   /// Connectivity-type failures worth retrying later (vs. a permanent refusal).
   static bool isNetworkError(Object e) =>
       e is TimeoutException ||
@@ -241,7 +248,9 @@ class QueueFlusher with WidgetsBindingObserver {
           return (delivered: delivered, interrupted: true); // retry later
         }
         // A permanent refusal (e.g. permission): count it, keep the report.
-        await OfflineQueueService().recordFailedAttempt(item['queueId'] as String, '$e');
+        await OfflineQueueService().recordFailedAttempt(
+            item['queueId'] as String, '$e',
+            permanent: ReportSubmitter.isPermanentError(e));
         debugPrint('QueueFlusher: item ${item['queueId']} failed: $e');
       }
     }
