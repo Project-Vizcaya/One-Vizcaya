@@ -60,6 +60,14 @@ class PagasaWeatherPanel extends StatelessWidget {
         final now = DateTime.now();
         final freshness = pagasaFreshness(p, now);
 
+        // Switched off on purpose in the console: say so, and show no data.
+        if (p?.enabled == false) {
+          return card(child: _heading(child: _status(
+            Icons.power_settings_new_rounded, _muted,
+            'Official PAGASA data is turned off by the administrator.',
+          )));
+        }
+
         if (freshness == PagasaFreshness.unavailable) {
           return card(child: _heading(child: _status(
             Icons.cloud_off_rounded, _amber,

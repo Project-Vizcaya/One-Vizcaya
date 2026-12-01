@@ -52,10 +52,12 @@ export interface Ctx2D {
 /**
  * Wraps text into at most maxLines lines no wider than maxWidth, shrinking the
  * font from `start` down to `min` until it fits. If it still does not fit at
- * `min`, the last line ends with "…" so nothing overflows the card.
+ * `min`, the last line ends with "…" so nothing overflows the card; `cut` and
+ * `shown` (characters kept) say how much was left out.
  */
 export function fitText(ctx: Ctx2D, text: string, maxWidth: number, maxLines: number,
-  start: number, min: number, weight = "700", lineHeight = 1.15, maxHeight = Infinity): { size: number; lines: string[] } {
+  start: number, min: number, weight = "700", lineHeight = 1.15, maxHeight = Infinity,
+): { size: number; lines: string[]; cut: boolean; shown: number } {
   const linesFor = (size: number) => Math.max(1, Math.min(maxLines, Math.floor(maxHeight / (size * lineHeight))));
   const words = text.replace(/\s+/g, " ").trim().split(" ").filter(Boolean);
   const wrap = (size: number) => {
@@ -70,19 +72,24 @@ export function fitText(ctx: Ctx2D, text: string, maxWidth: number, maxLines: nu
     if (cur) lines.push(cur);
     return lines;
   };
+  const total = words.join(" ").length;
   for (let size = start; size >= min; size -= 2) {
     const lines = wrap(size);
-    if (lines.length <= linesFor(size) && lines.every((l) => ctx.measureText(l).width <= maxWidth)) return { size, lines };
+    if (lines.length <= linesFor(size) && lines.every((l) => ctx.measureText(l).width <= maxWidth)) {
+      return { size, lines, cut: false, shown: total };
+    }
   }
   maxLines = linesFor(min);
-  const lines = wrap(min).slice(0, maxLines);
+  const all = wrap(min);
+  const lines = all.slice(0, maxLines);
+  let cut = false;
   if (lines.length) {
     let last = lines[lines.length - 1];
     while (last.length > 1 && ctx.measureText(`${last}…`).width > maxWidth) last = last.slice(0, -1);
-    const truncated = wrap(min).length > maxLines || last !== lines[lines.length - 1];
-    lines[lines.length - 1] = truncated ? `${last.replace(/\s+$/, "")}…` : last;
+    cut = all.length > maxLines || last !== lines[lines.length - 1];
+    lines[lines.length - 1] = cut ? `${last.replace(/\s+$/, "")}…` : last;
   }
-  return { size: min, lines };
+  return { size: min, lines, cut, shown: cut ? lines.join(" ").length - 1 : total };
 }
 
 function shade(hex: string, f: number): string {
@@ -100,35 +107,151 @@ function cover(ctx: CanvasRenderingContext2D, img: CanvasImageSource & { width: 
   ctx.drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, x, y, w, h);
 }
 
+// ── Layout (D5.2) ───────────────────────────────────────────────────────────
+// Sizes are for a 1080 px wide image and scale with the image width, so a post
+// reads the same in every format once a feed shows it full width. Landscape
+// (1920 wide) uses 4/3 rather than the full 16/9: at 16/9 its short height
+// would hold little more than the headline.
+// The text is measured first. If the headline or body does not fit, the
+// photo (or the seal masthead) shrinks to a strip, then the body font shrinks
+// to a readable minimum (30 px at 1080), and only then is the text cut with
+// "…". The footer line always keeps its place.
+const SIZE = { pad: 64, kicker: 32, footer: 26, headBar: 118, headMax: 76, headMin: 52, bodyMax: 40, bodyMin: 30 };
+const FONT = '"Atkinson Hyperlegible Next", system-ui, sans-serif';
+const TOP_STEPS = 8;
+// Typical announcement text, to estimate how many characters fit.
+const SAMPLE = "The Provincial Government of Nueva Vizcaya announces the schedule for residents of all towns. ";
+
+interface Box { x: number; y: number; w: number; h: number }
+interface Placed { size: number; lines: string[]; y: number }
+
+/** How the image text (Details or the image summary) fits one format. */
+export interface TextFit {
+  /** Characters of the text, spaces collapsed. */
+  total: number;
+  /** Characters on the card. */
+  shown: number;
+  cut: boolean;
+  /** Body font size used, px. */
+  size: number;
+  /** About how many characters fit with this headline and photo, before any are cut. */
+  capacity: number;
+}
+
+export interface PostLayout {
+  wide: boolean;
+  /** Scale: image width / 1080. */
+  s: number;
+  pad: number;
+  /** Photo area, or the seal masthead when there is no photo. */
+  top: Box;
+  panel: Box;
+  kicker: { text: string; size: number; y: number };
+  head: Placed;
+  ruleY: number;
+  body: Placed | null;
+  footerSize: number;
+  fit: TextFit;
+}
+
+/** Lays the card out without drawing it. `ctx` is only used to measure text. */
+export function layoutPostCard(ctx: Ctx2D, spec: PostSpec, hasPhoto: boolean): PostLayout {
+  const { w, h } = FORMATS[spec.format];
+  const wide = spec.format === "landscape";
+  const story = spec.format === "story";
+  const s = wide ? 4 / 3 : w / 1080;
+  const pad = SIZE.pad * s;
+  const text = spec.body.replace(/\s+/g, " ").trim();
+  // Largest and smallest photo / masthead: height, or width when landscape.
+  // A photo keeps at least a recognisable strip; the seal masthead can get
+  // smaller, so a card without a photo holds more text.
+  const [pref, min] = wide
+    ? (hasPhoto ? [0.5 * w, 0.36 * w] : [0.36 * w, 0.26 * w])
+    : hasPhoto
+      ? [h * (story ? 0.46 : 0.48), Math.max(SIZE.headBar * s + pad * 1.2, h * 0.24)]
+      : [h * (story ? 0.32 : 0.3), 150 * s];
+
+  const build = (topSize: number, bodySize: number) => {
+    const top = wide ? { x: 0, y: 0, w: topSize, h } : { x: 0, y: 0, w, h: topSize };
+    const panel = wide ? { x: topSize, y: 0, w: w - topSize, h } : { x: 0, y: topSize, w, h: h - topSize };
+    const maxW = panel.w - pad * 2;
+    let y = panel.y + pad * (wide ? 1.4 : 0.9);
+    const kSize = SIZE.kicker * s;
+    const kicker = { text: (spec.kicker || TEMPLATES[spec.template].kicker).toUpperCase(), size: kSize, y };
+    y += kSize * 1.8 + pad * 0.5;
+    const footerSize = SIZE.footer * s;
+    const bottom = panel.y + panel.h - pad * 0.8 - footerSize * 1.6;
+    // The headline gets up to 60% of the space when there is a body.
+    const hf = fitText(ctx, spec.headline || "Headline", maxW, wide ? 5 : 4,
+      SIZE.headMax * s, SIZE.headMin * s, "800", 1.12, (bottom - y) * (text ? 0.6 : 1));
+    const head = { size: hf.size, lines: hf.lines, y };
+    y += hf.lines.length * hf.size * 1.12 + pad * 0.35;
+    const ruleY = y;
+    y += pad * 0.5;
+    const space = bottom - y;
+    let body: Placed | null = null;
+    let fit: TextFit = { total: text.length, shown: 0, cut: text.length > 0, size: bodySize, capacity: 0 };
+    if (text && space >= bodySize * 1.3) {
+      const bf = fitText(ctx, text, maxW, Infinity, bodySize, bodySize, "400", 1.3, space);
+      body = { size: bf.size, lines: bf.lines, y };
+      fit = { ...fit, shown: bf.shown, cut: bf.cut };
+    }
+    const layout: PostLayout = { wide, s, pad, top, panel, kicker, head, ruleY, body, footerSize, fit };
+    // Fits only if neither the headline nor the body had to be cut.
+    return { layout, space, maxW, ok: !hf.cut && !fit.cut };
+  };
+
+  // Most text that fits: smallest photo, smallest readable font.
+  const roomiest = build(min, SIZE.bodyMin * s);
+  ctx.font = `400 ${SIZE.bodyMin * s}px ${FONT}`;
+  const perLine = roomiest.maxW / (ctx.measureText(SAMPLE).width / SAMPLE.length);
+  const lines = Math.max(0, Math.floor(roomiest.space / (SIZE.bodyMin * s * 1.3)));
+  const capacity = Math.floor(lines * perLine * 0.9); // 10% for word wrapping
+  const done = (r: ReturnType<typeof build>) => ({ ...r.layout, fit: { ...r.layout.fit, capacity } });
+
+  // 1. Full-size body text; shrink the photo step by step.
+  for (let i = 0; i <= TOP_STEPS; i++) {
+    const r = build(pref + ((min - pref) * i) / TOP_STEPS, SIZE.bodyMax * s);
+    if (r.ok) return done(r);
+  }
+  // 2. Smallest photo; shrink the body font to the readable minimum.
+  for (let b = SIZE.bodyMax - 2; b > SIZE.bodyMin; b -= 2) {
+    const r = build(min, b * s);
+    if (r.ok) return done(r);
+  }
+  // 3. Still too long: cut with "…" at the minimum size.
+  return done(roomiest);
+}
+
+/** How the image text fits each format, for the warnings on the format buttons. */
+export function fitAllFormats(ctx: Ctx2D, spec: Omit<PostSpec, "format">, hasPhoto: boolean): Record<PostFormat, TextFit> {
+  const out = {} as Record<PostFormat, TextFit>;
+  for (const f of Object.keys(FORMATS) as PostFormat[]) out[f] = layoutPostCard(ctx, { ...spec, format: f }, hasPhoto).fit;
+  return out;
+}
+
 /** Draws the card onto a canvas already sized FORMATS[spec.format].w x h. */
-export function drawPostCard(ctx: CanvasRenderingContext2D, spec: PostSpec, assets: PostAssets) {
+export function drawPostCard(ctx: CanvasRenderingContext2D, spec: PostSpec, assets: PostAssets): PostLayout {
   const { w, h } = FORMATS[spec.format];
   const t = TEMPLATES[spec.template];
-  const wide = spec.format === "landscape";
-  const pad = Math.round(Math.min(w, h) * 0.06);
+  const L = layoutPostCard(ctx, spec, !!assets.photo);
+  const { wide, s, pad, top, panel } = L;
   const dark = shade(spec.issuerColor, 0.35);
   const mid = shade(spec.issuerColor, 0.6);
 
   ctx.save();
   ctx.clearRect(0, 0, w, h);
 
-  // Background: the photo (if any) or a solid LGU gradient.
+  // Background: a solid LGU gradient behind everything.
   const g = ctx.createLinearGradient(0, 0, 0, h);
   g.addColorStop(0, mid); g.addColorStop(1, dark);
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, w, h);
 
-  // Photo area: top part (left half when landscape).
-  // With a photo the top half shows it; without one, a smaller area shows
-  // the LGU seal on a white disc, leaving more room for the text.
-  const topShare = assets.photo ? (spec.format === "story" ? 0.46 : 0.48) : (spec.format === "story" ? 0.32 : 0.3);
-  const photoBox = wide ? { x: 0, y: 0, w: w * (assets.photo ? 0.5 : 0.36), h } : { x: 0, y: 0, w, h: h * topShare };
-  if (assets.photo) {
-    cover(ctx, assets.photo, photoBox.x, photoBox.y, photoBox.w, photoBox.h);
-  }
+  // Photo area: top part (left part when landscape); a strip when the text is long.
+  if (assets.photo) cover(ctx, assets.photo, top.x, top.y, top.w, top.h);
 
-  // Text panel: lower part (right half when landscape), with the template's band.
-  const panel = wide ? { x: photoBox.w, y: 0, w: w - photoBox.w, h } : { x: 0, y: photoBox.h, w, h: h - photoBox.h };
+  // Text panel: lower part (right part when landscape), with the template's band.
   ctx.fillStyle = dark;
   ctx.fillRect(panel.x, panel.y, panel.w, panel.h);
   if (t.band) {
@@ -136,25 +259,29 @@ export function drawPostCard(ctx: CanvasRenderingContext2D, spec: PostSpec, asse
     ctx.fillRect(panel.x, panel.y, panel.w, Math.round(h * (wide ? 0.012 : 0.014)));
   }
 
-  const unitM = Math.min(w, h);
   ctx.textAlign = "left";
   if (assets.photo) {
     // Issuer header bar over the photo: seal + LGU name.
-    const headH = Math.round(unitM * 0.11);
-    const barW = Math.min(photoBox.w - pad * 1.2, w * 0.8);
+    const headH = SIZE.headBar * s;
+    const barW = Math.min(top.w - pad * 1.2, w * 0.8);
     ctx.fillStyle = "rgba(0,0,0,0.55)";
     ctx.fillRect(pad * 0.6, pad * 0.6, barW, headH);
     const sealSize = headH * 0.78;
     if (assets.seal) ctx.drawImage(assets.seal, pad * 0.6 + headH * 0.11, pad * 0.6 + headH * 0.11, sealSize, sealSize);
     ctx.fillStyle = "#FFFFFF";
     ctx.textBaseline = "middle";
-    const nameFit = fitText(ctx, spec.issuerName, barW - headH * 1.1, 1, Math.round(headH * 0.34), Math.round(headH * 0.2));
-    ctx.fillText(nameFit.lines[0] ?? "", pad * 0.6 + headH * 1.0, pad * 0.6 + headH / 2);
+    // One line if it fits, else two (long town names on a narrow photo strip).
+    const nameW = barW - headH * 1.1;
+    let nameFit = fitText(ctx, spec.issuerName, nameW, 1, headH * 0.34, headH * 0.26);
+    if (nameFit.cut) nameFit = fitText(ctx, spec.issuerName, nameW, 2, headH * 0.3, headH * 0.2, "700", 1.1);
+    ctx.font = `700 ${nameFit.size}px ${FONT}`;
+    nameFit.lines.forEach((l, i) => ctx.fillText(l, pad * 0.6 + headH * 1.0,
+      pad * 0.6 + headH / 2 + (i - (nameFit.lines.length - 1) / 2) * nameFit.size * 1.1));
   } else {
     // No photo: a masthead with the seal on a white disc and the LGU name.
-    const r = wide ? Math.min(photoBox.w * 0.28, h * 0.17) : Math.min(photoBox.h * 0.32, w * 0.13);
-    const cx = wide ? photoBox.w / 2 : pad + r;
-    const cy = wide ? h * 0.4 : photoBox.h / 2;
+    const r = wide ? Math.min(top.w * 0.28, h * 0.17) : Math.min(top.h * 0.32, w * 0.13);
+    const cx = wide ? top.w / 2 : pad + r;
+    const cy = wide ? h * 0.4 : top.h / 2;
     ctx.save();
     ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.closePath();
     ctx.fillStyle = "#FFFFFF"; ctx.fill();
@@ -162,71 +289,54 @@ export function drawPostCard(ctx: CanvasRenderingContext2D, spec: PostSpec, asse
     ctx.restore();
     ctx.fillStyle = "#FFFFFF";
     if (wide) {
-      const name = fitText(ctx, spec.issuerName, photoBox.w - pad * 2, 3, Math.round(unitM * 0.05), Math.round(unitM * 0.03), "800", 1.15);
+      const name = fitText(ctx, spec.issuerName, top.w - pad * 2, 3, 54 * s, 32 * s, "800", 1.15);
       ctx.textAlign = "center"; ctx.textBaseline = "top";
-      ctx.font = `800 ${name.size}px "Atkinson Hyperlegible Next", system-ui, sans-serif`;
+      ctx.font = `800 ${name.size}px ${FONT}`;
       name.lines.forEach((l, i) => ctx.fillText(l, cx, cy + r + pad * 0.6 + i * name.size * 1.15));
       ctx.textAlign = "left";
     } else {
       const nx = cx + r + pad * 0.6;
-      const name = fitText(ctx, spec.issuerName, w - nx - pad, 2, Math.round(unitM * 0.055), Math.round(unitM * 0.034), "800", 1.15);
+      const name = fitText(ctx, spec.issuerName, w - nx - pad, 2, Math.min(59 * s, top.h * 0.3), 37 * s, "800", 1.15);
       ctx.textBaseline = "top";
-      ctx.font = `800 ${name.size}px "Atkinson Hyperlegible Next", system-ui, sans-serif`;
-      const top = cy - (name.lines.length * name.size * 1.15) / 2;
-      name.lines.forEach((l, i) => ctx.fillText(l, nx, top + i * name.size * 1.15));
+      ctx.font = `800 ${name.size}px ${FONT}`;
+      const nameTop = cy - (name.lines.length * name.size * 1.15) / 2;
+      name.lines.forEach((l, i) => ctx.fillText(l, nx, nameTop + i * name.size * 1.15));
     }
   }
 
   // Kicker pill, headline, accent rule, body, footer.
   const x = panel.x + pad;
   const maxW = panel.w - pad * 2;
-  let y = panel.y + pad * (wide ? 1.4 : 0.9);
-  const kSize = Math.round(Math.min(w, h) * 0.03);
-  ctx.font = `800 ${kSize}px "Atkinson Hyperlegible Next", system-ui, sans-serif`;
-  const kText = (spec.kicker || t.kicker).toUpperCase();
-  const kW = ctx.measureText(kText).width + kSize * 1.4;
+  const k = L.kicker;
+  ctx.font = `800 ${k.size}px ${FONT}`;
+  const kW = ctx.measureText(k.text).width + k.size * 1.4;
   ctx.fillStyle = t.accent;
-  roundRect(ctx, x, y, kW, kSize * 1.8, kSize * 0.9);
+  roundRect(ctx, x, k.y, kW, k.size * 1.8, k.size * 0.9);
   ctx.fillStyle = "#111827";
   ctx.textBaseline = "middle";
-  ctx.fillText(kText, x + kSize * 0.7, y + kSize * 0.92);
-  y += kSize * 1.8 + pad * 0.5;
+  ctx.fillText(k.text, x + k.size * 0.7, k.y + k.size * 0.92);
 
-  const unit = Math.min(w, h);
-  const footerSize = Math.round(unit * 0.024);
-  const bottom = panel.y + panel.h - pad * 0.8 - footerSize * 1.6;
-  const hasBody = spec.body.trim().length > 0;
-  // The headline gets up to 60% of the space when there is a body, so the
-  // body always keeps a few readable lines; it never pushes into the footer.
-  const headBudget = (bottom - y) * (hasBody ? 0.6 : 1);
-  const head = fitText(ctx, spec.headline || "Headline", maxW, wide ? 5 : 4,
-    Math.round(unit * 0.075), Math.round(unit * 0.042), "800", 1.12, headBudget);
   ctx.fillStyle = t.text;
   ctx.textBaseline = "top";
-  ctx.font = `800 ${head.size}px "Atkinson Hyperlegible Next", system-ui, sans-serif`;
-  head.lines.forEach((l, i) => ctx.fillText(l, x, y + i * head.size * 1.12));
-  y += head.lines.length * head.size * 1.12 + pad * 0.35;
+  ctx.font = `800 ${L.head.size}px ${FONT}`;
+  L.head.lines.forEach((l, i) => ctx.fillText(l, x, L.head.y + i * L.head.size * 1.12));
 
   ctx.fillStyle = t.accent;
-  ctx.fillRect(x, y, Math.min(maxW, pad * 2.2), Math.max(4, Math.round(h * 0.004)));
-  y += pad * 0.5;
+  ctx.fillRect(x, L.ruleY, Math.min(maxW, pad * 2.2), Math.max(4, Math.round(h * 0.004)));
 
-  if (hasBody && bottom - y > unit * 0.03) {
-    // Readable or not at all: the body is shortened with "…" rather than
-    // shrunk below about 32 px on a 1080 px card.
-    const body = fitText(ctx, spec.body, maxW, 8, Math.round(unit * 0.036), Math.round(unit * 0.03),
-      "400", 1.3, bottom - y);
+  if (L.body) {
     ctx.fillStyle = "rgba(255,255,255,0.92)";
-    ctx.font = `400 ${body.size}px "Atkinson Hyperlegible Next", system-ui, sans-serif`;
-    body.lines.forEach((l, i) => ctx.fillText(l, x, y + i * body.size * 1.3));
+    ctx.font = `400 ${L.body.size}px ${FONT}`;
+    L.body.lines.forEach((l, i) => ctx.fillText(l, x, L.body!.y + i * L.body!.size * 1.3));
   }
 
   ctx.fillStyle = "rgba(255,255,255,0.75)";
   ctx.textBaseline = "alphabetic";
-  const foot = fitText(ctx, spec.footer, maxW, 1, footerSize, Math.round(footerSize * 0.75), "600");
-  ctx.font = `600 ${foot.size}px "Atkinson Hyperlegible Next", system-ui, sans-serif`;
+  const foot = fitText(ctx, spec.footer, maxW, 1, L.footerSize, L.footerSize * 0.75, "600");
+  ctx.font = `600 ${foot.size}px ${FONT}`;
   ctx.fillText(foot.lines[0] ?? "", x, panel.y + panel.h - pad * 0.8);
   ctx.restore();
+  return L;
 }
 
 function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
@@ -240,9 +350,14 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
   ctx.fill();
 }
 
-/** File name for the exported PNG, e.g. one-vizcaya_bambang_2026-11-23_feed-post.png */
+/**
+ * File name for the exported PNG, e.g. one-vizcaya_bambang_story_2026-11-30.png
+ * (Philippine date; "Province of Nueva Vizcaya" gives "nueva-vizcaya").
+ */
 export function postFileName(issuer: string, format: PostFormat, date = new Date()): string {
-  const slug = issuer.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")
+  const slug = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")
     .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-  return `one-vizcaya_${slug}_${date.toISOString().slice(0, 10)}_${FORMATS[format].label.toLowerCase().replace(/\s+/g, "-")}.png`;
+  const who = slug(issuer.replace(/^(Municipality|Province) of /, ""));
+  const day = date.toLocaleDateString("sv-SE", { timeZone: "Asia/Manila" }); // yyyy-mm-dd
+  return `one-vizcaya_${who}_${slug(FORMATS[format].label)}_${day}.png`;
 }

@@ -1,10 +1,11 @@
 // Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
 // One Vizcaya. Use is governed by the LICENSE file at the repository root.
 
-import { BadgeCheck, CloudOff, History, Loader2, AlertTriangle, ExternalLink, Clock } from "lucide-react";
+import { BadgeCheck, CloudOff, History, Loader2, AlertTriangle, ExternalLink, Clock, PowerOff } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { usePagasaProduct } from "@/hooks/usePagasaProduct";
+import { usePagasaFeedEnabled, usePagasaProduct } from "@/hooks/usePagasaProduct";
+import { PagasaFeedSwitch } from "@/components/weather/PagasaFeedSwitch";
 import {
   fmtPht, isExpired, pagasaFreshness,
   type PagasaCoverage, type PagasaPeriod, type PagasaProduct, type PagasaThunderstorm,
@@ -23,16 +24,18 @@ const KIND_LABEL: Record<string, string> = {
 };
 
 export function PagasaPanel({ place }: { place: string }) {
-  const { product: p, loading } = usePagasaProduct();
+  const { product: p, enabled: mirrored, loading } = usePagasaProduct();
+  const enabled = usePagasaFeedEnabled(mirrored);
   const now = new Date();
   const freshness = pagasaFreshness(p, now);
 
   const header = (
-    <CardHeader className="pb-2">
+    <CardHeader className="pb-2 space-y-2">
       <CardTitle className="text-sm flex items-center gap-1.5">
         <BadgeCheck className="h-4 w-4 text-[hsl(var(--gov-green-700))]" />
         Official PAGASA Weather — Nueva Vizcaya
       </CardTitle>
+      <PagasaFeedSwitch enabled={enabled} />
     </CardHeader>
   );
 
@@ -41,6 +44,17 @@ export function PagasaPanel({ place }: { place: string }) {
       <Card>{header}
         <CardContent className="flex items-center gap-2 text-xs text-muted-foreground">
           <Loader2 className="h-3.5 w-3.5 animate-spin" /> Loading the official PAGASA forecast…
+        </CardContent>
+      </Card>
+    );
+  }
+  // Off on purpose (D3.2): not an outage, and no PAGASA data is shown.
+  if (enabled === false) {
+    return (
+      <Card>{header}
+        <CardContent className="flex items-start gap-2 text-xs text-muted-foreground">
+          <PowerOff className="h-3.5 w-3.5 mt-0.5 shrink-0" />
+          <span>Official PAGASA data is turned off by the administrator.</span>
         </CardContent>
       </Card>
     );

@@ -1969,50 +1969,11 @@ exports.rainfallWatch = scheduled("rainfallWatch",
 );
 
 // ── Windy point-forecast helper ──────────────────────────────────────────────
-// Calls the Windy Point Forecast API (api.windy.com) for one coordinate and
-// returns a simplified next-hours series. The API key is never exposed to the
-// browser — it lives in the WINDY_API_KEY secret and is only used server-side.
-// Returns null on any failure so callers can no-op gracefully.
-async function fetchWindyPointForecast(lat, lon, apiKey) {
-  try {
-    const resp = await fetch("https://api.windy.com/api/point-forecast/v2", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        lat,
-        lon,
-        model: "gfs",
-        parameters: ["wind", "windGust", "temp", "precip"],
-        levels: ["surface"],
-        key: apiKey,
-      }),
-    });
-    if (!resp.ok) return null;
-    const d = await resp.json();
-    const ts = d.ts || [];
-    const u = d["wind_u-surface"] || [];
-    const v = d["wind_v-surface"] || [];
-    const gust = d["gust-surface"] || [];
-    const tempK = d["temp-surface"] || [];
-    const precip = d["past3hprecip-surface"] || [];
-    const series = [];
-    for (let i = 0; i < ts.length; i++) {
-      const windMs = Math.hypot(u[i] ?? 0, v[i] ?? 0);
-      series.push({
-        ts: ts[i],
-        windKmh: Math.round(windMs * 3.6),
-        gustKmh: Math.round((gust[i] ?? windMs) * 3.6),
-        tempC: tempK[i] != null ? Math.round(tempK[i] - 273.15) : null,
-        // Windy returns 3-hourly accumulated precip in metres → mm.
-        precipMm: precip[i] != null ? +(precip[i] * 1000).toFixed(1) : 0,
-      });
-    }
-    return series;
-  } catch (e) {
-    console.error("fetchWindyPointForecast error:", e);
-    return null;
-  }
-}
+// Calls the Windy Point Forecast API (api.windy.com) for one coordinate; see
+// ./weather/windy.js. The API key is never exposed to the browser — it lives
+// in the WINDY_API_KEY secret and is only used server-side. Failures throw a
+// WindyError saying what went wrong (timeout, HTTP status, empty answer).
+const { fetchWindyPointForecast, windyErrorToHttps, WindyError } = require("./weather/windy");
 
 // ── Windy forecast (admin, on-demand) ────────────────────────────────────────
 // Powers the web console Weather widget. Admin-only; proxies the Windy Point
@@ -2115,10 +2076,28 @@ exports.getPagasaForecast = callable("getPagasaForecast", async (request) => {
   return pagasaService().pointForecast(lat, lon);
 });
 
+// The console's on/off switch for official PAGASA data (D3.2): Super Admins
+// only, audited as setting_changed / pagasa_feed. See ./weather/pagasaFeed.js.
+const { setPagasaFeed } = require("./weather/pagasaFeed");
+exports.setPagasaFeed = callable("setPagasaFeed", async (request) => {
+  if (!request.auth) throw new HttpsError("unauthenticated", "Must be signed in.");
+  return setPagasaFeed(admin.firestore(), {
+    uid: request.auth.uid,
+    role: await resolveCallerRole(request),
+    enabled: request.data?.enabled,
+  });
+});
+
 exports.pagasaRegionalWatch = scheduled("pagasaRegionalWatch", 
   { schedule: "every 60 minutes", timeZone: "Asia/Manila", timeoutSeconds: 60 },
   async () => {
     const ref = admin.firestore().collection("pagasa_products").doc("nueva_vizcaya");
+    // The same switch as the PAGASA mobile source (D3.2): off = no request to
+    // PAGASA at all. `enabled` tells the console and app it is off on purpose.
+    if (!(await pagasaService().config()).enabled) {
+      await ref.set({ enabled: false }, { merge: true });
+      return;
+    }
     try {
       const res = await fetch(NLPRSD_URL, {
         headers: {
@@ -2131,6 +2110,7 @@ exports.pagasaRegionalWatch = scheduled("pagasaRegionalWatch",
       const product = parseNlprsd(await res.text(), new Date().toISOString());
       await ref.set({
         ...product,
+        enabled: true,
         lastSuccessAt: admin.firestore.FieldValue.serverTimestamp(),
         lastError: null,
       });
@@ -2142,6 +2122,7 @@ exports.pagasaRegionalWatch = scheduled("pagasaRegionalWatch",
       // merge: keep the last good product; record the failure next to it.
       await ref.set(
         {
+          enabled: true,
           lastErrorAt: admin.firestore.FieldValue.serverTimestamp(),
           lastError: String(e && e.message ? e.message : e).slice(0, 500),
         },
@@ -2263,9 +2244,15 @@ exports.getWindyForecast = callable("getWindyForecast", { secrets: ["WINDY_API_K
     // Default to the provincial capital (Bayombong) when nothing is supplied.
     if (lat == null || lon == null) [lat, lon] = NV_MUNICIPALITY_COORDS.Bayombong;
 
-    const series = await fetchWindyPointForecast(lat, lon, apiKey);
-    if (!series) {
-      throw new HttpsError("unavailable", "Windy forecast is unavailable right now.");
+    let series;
+    try {
+      series = await fetchWindyPointForecast(lat, lon, apiKey);
+    } catch (e) {
+      if (!(e instanceof WindyError)) throw e;
+      // Full details stay in the server log; the console gets a safe sentence.
+      console.error("getWindyForecast: Windy request failed", { kind: e.kind, status: e.status, detail: e.message, lat, lon });
+      const { code, message } = windyErrorToHttps(e);
+      throw new HttpsError(code, message);
     }
     // Trim to the next ~24h (8 three-hourly slots) to keep the payload small.
     return { lat, lon, municipality: muni || null, series: series.slice(0, 8) };
@@ -2303,8 +2290,8 @@ exports.windyWindWatch = scheduled("windyWindWatch",
           : 0;
         if (now - lastMs < COOLDOWN_MS) continue;
 
+        // A failed request throws and is logged below; the next town still runs.
         const series = await fetchWindyPointForecast(lat, lon, apiKey);
-        if (!series || series.length === 0) continue;
 
         // Look at roughly the next 24h.
         const window = series.slice(0, 8);

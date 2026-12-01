@@ -611,7 +611,17 @@ service cloud.firestore {
       allow read:  if isAdmin() || (isAuditor() && docId == 'sla');
       // config/hub says where citizen reports are sent (the Command Hub
       // bridge): only a super admin may change it.
-      allow write: if isProvincialAdmin() && docId != 'hub';
+      // config/weather.pagasaMobileEnabled is the official PAGASA switch
+      // (D3.2): only a super admin may change it (through setPagasaFeed, which
+      // audits it); provincial admins may edit the doc's other fields.
+      allow write: if isProvincialAdmin() && docId != 'hub'
+                    && (docId != 'weather' || pagasaSwitchUnchanged());
+    }
+
+    // A delete has no request.resource, so it fails here as well.
+    function pagasaSwitchUnchanged() {
+      return request.resource.data.get('pagasaMobileEnabled', false)
+             == (resource == null ? false : resource.data.get('pagasaMobileEnabled', false));
     }
 
     // ─── Switches the resident app reads (docs/4-app-and-website/flood-control.md) ─────────────

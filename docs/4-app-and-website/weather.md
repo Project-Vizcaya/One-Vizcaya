@@ -49,16 +49,42 @@ intervals, so the whole province costs PAGASA a small, fixed number of requests:
 
 ## Switches (Firestore document `config/weather`)
 
-Provincial admins can edit it (Firebase Console → Firestore → `config` → `weather`).
+### The official PAGASA switch (console)
+**Weather → "Official PAGASA Weather — Nueva Vizcaya" → Official PAGASA data: On/Off.**
+Only a **Super Admin** can flip it (the project lead's decision, until further
+notice); everyone else sees whether it is on. Each change is in the Audit Log
+("setting_changed", `pagasa_feed`, before and after).
+
+It is **one switch for every PAGASA request**, and it *is*
+`config/weather.pagasaMobileEnabled` (the field name is older than the switch):
+
+| | Off (the default) | On |
+|---|---|---|
+| `pagasaRegionalWatch` (public NLPRSD page) | no request | hourly |
+| `pagasaMobileWatch`, `getPagasaForecast` (mobile API) | no request | as in the table above |
+| Console card and the app's PAGASA panel | "Official PAGASA data is turned off by the administrator." | the data with its issue time, or "temporarily unavailable" if a fetch failed |
+
+The server mirrors the switch as `enabled` on `pagasa_products/nueva_vizcaya`,
+which every signed-in user can read, so the resident app knows it is off on
+purpose. Turning it on shows PAGASA's forecast within the hour (next
+`pagasaRegionalWatch` run).
+
+Firestore rules: provincial admins may still edit the other fields below, but
+not this one. Change it from the console (it is audited there); a change made
+by hand in the Firebase Console is not audited and reaches the app only at the
+next hourly run.
+
+### Other fields
+Provincial admins can edit them (Firebase Console → Firestore → `config` → `weather`).
 
 | Field | Values | Default | Meaning |
 |---|---|---|---|
-| `pagasaMobileEnabled` | `true` / `false` | **`false`** | The kill switch. Off = zero PAGASA calls; apps show the international source and nothing about PAGASA forecasts. |
+| `pagasaMobileEnabled` | `true` / `false` | **`false`** | The official PAGASA switch above. Set it from the console. |
 | `mode` | `pagasaPrimary`, `pagasaOnly`, `sideBySide`, `internationalOnly` | `pagasaPrimary` | See below. |
 | `alertRules` | `{locations: [...], messageContains: [...]}` | Nueva Vizcaya, Cagayan Valley, Region II, Northern Luzon; "Nueva Vizcaya", "#NLPRSD" | Which alerts count as Nueva Vizcaya's. |
 | `pagasaBaseUrl` | an `https://` URL | PAGASA's API | Only if the address changes. |
 
-**To switch PAGASA on:** create `config/weather` with `pagasaMobileEnabled: true`.
+**To switch PAGASA on:** turn on the console switch (Super Admin).
 Within 5 minutes `weather_pagasa/_status` shows `mode: pagasaPrimary` and the
 town documents appear.
 
