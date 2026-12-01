@@ -8,7 +8,6 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:io';
 
 import '../../core/constants/app_constants.dart';
@@ -19,14 +18,36 @@ import '../../domain/enums/report_priority.dart';
 import '../../data/services/geolocator_service.dart';
 import '../../data/services/geo_stamp_service.dart';
 import '../../data/services/offline_queue_service.dart';
+import '../../data/services/report_cooldown.dart';
 import '../../data/services/report_submitter.dart';
 import '../../core/utils/connectivity_probe.dart';
 import '../state/municipality_state.dart';
 import '../../core/utils/color_utils.dart';
 import '../widgets/call_first_strip.dart';
+import '../widgets/report_outcome_dialog.dart';
 
 class ReportProblemScreen extends StatefulWidget {
   const ReportProblemScreen({super.key});
+
+  /// The SMS text: what staff need, plus the reference shared with the
+  /// report saved in the app so the two are linked, not handled twice.
+  @visibleForTesting
+  static String smsBodyFor(Map<String, dynamic> item) {
+    final lat = item['latitude'], lng = item['longitude'];
+    final barangay = item['barangay'] as String?;
+    return [
+      'One Vizcaya report. Ref: ${item['reportId']}',
+      'Town: ${item['municipality']}',
+      if (barangay != null && barangay.isNotEmpty) 'Barangay: $barangay',
+      'Category: ${item['category']}',
+      'Location: ${item['location']}',
+      if (lat is num && lng is num)
+        'GPS: ${lat.toStringAsFixed(5)}, ${lng.toStringAsFixed(5)}',
+      'Details: ${item['description']}',
+      'The same report (same Ref) is saved in the app and will also arrive '
+          'online. Please treat them as one.',
+    ].join('\n');
+  }
 
   @override
   _ReportProblemScreenState createState() => _ReportProblemScreenState();
@@ -87,9 +108,9 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
   }
 
   Future<void> _loadResidency() async {
-    final uid = FirebaseAuth.instance.currentUser?.uid;
-    if (uid == null) return;
     try {
+      final uid = FirebaseAuth.instance.currentUser?.uid;
+      if (uid == null) return;
       final doc =
           await FirebaseFirestore.instance.collection('users').doc(uid).get();
       final s = doc.data()?['residencyStatus'] as String?;
@@ -163,27 +184,20 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
     if (!(_formKey.currentState?.validate() ?? false)) return;
     if (_isSubmitting) return;
 
-    // GPS is required for online submissions
-    if (!_isOffline && _currentPosition == null) {
-      ToastUtils.showError(
-        'Please attach your GPS location before submitting online.',
-      );
-      return;
-    }
-
     // Set submitting flag before first await to prevent double-tap race
     setState(() => _isSubmitting = true);
 
-    final prefs = await SharedPreferences.getInstance();
-    final lastSubmitTime = prefs.getInt('last_report_time') ?? 0;
-    final currentTime = DateTime.now().millisecondsSinceEpoch;
-
-    if (currentTime - lastSubmitTime < 5 * 60 * 1000) {
-      if (mounted) setState(() => _isSubmitting = false);
-      ToastUtils.showError(
-        'Please wait 5 minutes between submitting reports to prevent spam.',
-      );
-      return;
+    // The pause between reports applies only to a report SENT now. A report
+    // saved on the phone (no signal) is one report waiting for a connection:
+    // it is never held back and never counted as a repeat.
+    if (!_isOffline) {
+      final wait = await ReportCooldown.remaining();
+      if (wait > Duration.zero) {
+        if (mounted) setState(() => _isSubmitting = false);
+        ToastUtils.showInfo(AppStrings.get('rpCooldown')
+            .replaceAll('{min}', '${(wait.inSeconds / 60).ceil()}'));
+        return;
+      }
     }
 
     _formKey.currentState?.save();
@@ -195,7 +209,7 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) {
       if (mounted) setState(() => _isSubmitting = false);
-      ToastUtils.showError('Please sign in to submit a report.');
+      ToastUtils.showError(AppStrings.get('rpSignInToReport'));
       return;
     }
 
@@ -205,29 +219,42 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
     final item = await _buildQueueItem(user, municipalityReportingTo);
 
     if (_isOffline) {
+      // ONE report: saved on the phone and sent automatically once there is
+      // signal. SMS is never sent on its own; see _finishSaved.
       await OfflineQueueService().enqueue(item);
-      ToastUtils.showInfo(
-        'Report saved. It will be sent automatically when you\'re back online.',
-      );
       // In case the connection is actually back already.
       QueueFlusher.instance.flush();
-      // The cooldown counts only reports actually sent or saved.
-      await prefs.setInt('last_report_time', currentTime);
-
-      // Also offer SMS as secondary option
-      final reportDetails =
-          'Reporting to: $municipalityReportingTo\n'
-          'Category: ${_selectedCategory?.displayName}\n'
-          'Location: ${_locationController.text}\n'
-          'Description: ${_descriptionController.text}';
-      await _sendSmsReport(municipalityReportingTo, reportDetails);
-      // Opening the SMS app can background/dispose this screen during the await.
-      if (!mounted) return;
-      setState(() => _isSubmitting = false);
+      await _finishSaved(item);
     } else {
-      final filed = await _sendOnlineReport(municipalityReportingTo, item);
-      if (filed) await prefs.setInt('last_report_time', currentTime);
+      await _sendOnlineReport(municipalityReportingTo, item);
     }
+  }
+
+  /// The report is saved on the phone. Says so, then resets the form and
+  /// leaves the screen however the dialog is closed.
+  ///
+  /// SMS: only where the town has a confirmed number, and only if the
+  /// resident chooses "Also text it" here. The text carries the same
+  /// reference (the report id) as the saved report, so staff who receive
+  /// both handle them as one; the dialog says so.
+  Future<void> _finishSaved(Map<String, dynamic> item,
+      {bool connectionDropped = false}) async {
+    _clearForm();
+    if (!mounted) return;
+    final municipality = item['municipality'] as String? ?? '';
+    final sms = AppConstants.smsHotlineFor(municipality);
+    final next = await showReportOutcomeDialog(
+      context,
+      sent: false,
+      municipality: municipality,
+      connectionDropped: connectionDropped,
+      smsHotline: sms,
+    );
+    if (next == ReportFlowNext.textIt && sms != null) {
+      await _sendSmsReport(sms, item);
+    }
+    if (!mounted) return;
+    leaveReportScreen(context, next);
   }
 
   /// Builds the report as a queue item. A photo is compressed (EXIF stripped)
@@ -333,74 +360,70 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
     );
   }
 
-  Future<void> _sendSmsReport(String municipality, String details) async {
-    final localizedHotline = AppConstants.hotlineFor(municipality);
-
-    final String smsUri =
-        'sms:$localizedHotline?body=${Uri.encodeComponent(details)}';
+  Future<void> _sendSmsReport(String number, Map<String, dynamic> item) async {
+    final smsUri = Uri(
+      scheme: 'sms',
+      path: number,
+      queryParameters: {'body': ReportProblemScreen.smsBodyFor(item)},
+    );
     try {
-      if (await canLaunchUrl(Uri.parse(smsUri))) {
-        await launchUrl(Uri.parse(smsUri));
-      } else {
-        if (!mounted) return;
-        ToastUtils.showError('Could not open SMS app.');
+      if (!await launchUrl(smsUri)) {
+        ToastUtils.showError(AppStrings.get('rpSmsOpenFailed'));
       }
-    } catch (e) {
-      if (!mounted) return;
-      ToastUtils.showError('Failed to open SMS app: $e');
+    } catch (_) {
+      ToastUtils.showError(AppStrings.get('rpSmsOpenFailed'));
     }
   }
 
-  /// Returns true when the report was sent OR safely queued.
-  Future<bool> _sendOnlineReport(
+  Future<void> _sendOnlineReport(
       String municipality, Map<String, dynamic> item) async {
     try {
       if (item['photoPath'] != null) {
-        ToastUtils.showSuccess('Uploading photo evidence…');
+        ToastUtils.showInfo(AppStrings.get('rpUploadingPhoto'));
       }
       // Same pipeline a queued report uses: photo, triage, receipt.
       final result = await ReportSubmitter.deliver(item, queued: false);
+      await ReportCooldown.markSent();
 
       HapticFeedback.mediumImpact();
       _clearForm();
-      if (!mounted) return true;
+      if (!mounted) return;
 
-      final priorityMsg = result == null
-          ? ''
-          : result.duplicateCount > 0
-              ? '\n\n${result.duplicateCount} similar report(s) found in the last 48 hours. '
-                  'Priority auto-escalated to ${result.priority.displayName}.'
-              : '\n\nPriority level: ${result.priority.displayName}.';
-
-      _showConfirmationDialog(
-        title: 'Report Submitted',
-        content:
-            'Your report has been successfully routed to the $municipality '
-            'municipal engineering database.$priorityMsg',
+      final priorityNote = result == null
+          ? null
+          : (result.duplicateCount > 0
+                  ? AppStrings.get('rpPriorityRaised')
+                      .replaceAll('{n}', '${result.duplicateCount}')
+                  : AppStrings.get('rpPriorityIs'))
+              .replaceAll('{priority}', result.priority.displayName);
+      final next = await showReportOutcomeDialog(
+        context,
+        sent: true,
+        municipality: municipality,
+        priorityNote: priorityNote,
+        // The incident ID is stamped by the server a moment after the
+        // report arrives; the dialog shows it as soon as it is there.
+        incidentId: FirebaseFirestore.instance
+            .collection('users')
+            .doc(item['userId'] as String)
+            .collection('reports')
+            .doc(item['reportId'] as String)
+            .snapshots()
+            .map((d) => d.data()?['incidentId'] as String?),
       );
-      return true;
+      if (!mounted) return;
+      leaveReportScreen(context, next);
     } catch (e) {
       if (ReportSubmitter.isNetworkError(e)) {
         // Not lost: keep it and send it automatically when the connection
         // returns. The fixed reportId means that if this attempt did reach
         // the server (or syncs later on its own), nothing is duplicated.
         await OfflineQueueService().enqueue(item);
-        _clearForm();
-        if (!mounted) return true;
-        _showConfirmationDialog(
-          title: 'Saved — will send automatically',
-          content:
-              'The connection dropped before your report could be sent. It is '
-              'saved on this phone and will be sent automatically when you are '
-              'back online. In an emergency, call 911 or the PDRRMO hotline.',
-        );
-        return true;
+        await _finishSaved(item, connectionDropped: true);
+        return;
       }
       if (mounted) setState(() => _isSubmitting = false);
-      ToastUtils.showError(e is FirebaseException
-          ? 'Submission failed: ${e.message}'
-          : 'An error occurred. Please try again.');
-      return false;
+      ToastUtils.showError(AppStrings.get('rpSendFailed'));
     }
   }
 
@@ -421,28 +444,6 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
       _photoSource = null;
       _isSubmitting = false;
     });
-  }
-
-  void _showConfirmationDialog({
-    required String title,
-    required String content,
-  }) {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(title),
-        content: Text(content),
-        actions: [
-          TextButton(
-            child: Text(AppStrings.get('ok')),
-            onPressed: () {
-              Navigator.of(context).pop();
-              Navigator.of(context).pop();
-            },
-          ),
-        ],
-      ),
-    );
   }
 
   @override
@@ -520,6 +521,7 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
                   const SizedBox(height: 8),
                   _SubmissionOptionsCard(
                     isOffline: _isOffline,
+                    municipality: activeMunicipalityName,
                     primaryColor: primaryLguColor,
                     onOfflineChanged: (v) => setState(() => _isOffline = v),
                   ),
@@ -1054,11 +1056,13 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
 
 class _SubmissionOptionsCard extends StatelessWidget {
   final bool isOffline;
+  final String municipality;
   final Color primaryColor;
   final ValueChanged<bool> onOfflineChanged;
 
   const _SubmissionOptionsCard({
     required this.isOffline,
+    required this.municipality,
     required this.primaryColor,
     required this.onOfflineChanged,
   });
@@ -1079,35 +1083,51 @@ class _SubmissionOptionsCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // ── How to send ────────────────────────────────────────────────
-          _sectionLabel(context, 'How would you like to send this?'),
+          _sectionLabel(context, AppStrings.get('rpSendHow')),
           const SizedBox(height: 10),
           Row(
             children: [
               Expanded(
                 child: _ModeOption(
                   icon: Icons.wifi_rounded,
-                  label: 'Online',
-                  subtitle: 'Wi-Fi or mobile data',
+                  label: AppStrings.get('rpModeOnline'),
+                  subtitle: AppStrings.get('rpModeOnlineSub'),
                   selected: !isOffline,
                   selectedColor: primaryColor,
                   onTap: () => onOfflineChanged(false),
-                  semanticHint: 'Send report online via internet',
+                  semanticHint: AppStrings.get('rpModeOnlineSub'),
                 ),
               ),
               const SizedBox(width: 10),
               Expanded(
                 child: _ModeOption(
-                  icon: Icons.sms_outlined,
-                  label: 'Send via SMS',
-                  subtitle: 'No internet needed',
+                  icon: Icons.save_alt_rounded,
+                  label: AppStrings.get('rpModeOffline'),
+                  subtitle: AppStrings.get('rpModeOfflineSub'),
                   selected: isOffline,
                   selectedColor: const Color(0xFF5C6BC0),
                   onTap: () => onOfflineChanged(true),
-                  semanticHint: 'Send report via SMS text message',
+                  semanticHint: AppStrings.get('rpModeOfflineSub'),
                 ),
               ),
             ],
           ),
+          // SMS is offered only where the town has a confirmed number
+          // (AppConstants.smsHotlineFor); otherwise say why it isn't there.
+          if (isOffline) ...[
+            const SizedBox(height: 8),
+            Text(
+              AppStrings.get(AppConstants.smsHotlineFor(municipality) == null
+                      ? 'rpSmsUnavailable'
+                      : 'rpSmsAvailable')
+                  .replaceAll('{town}', municipality),
+              style: TextStyle(
+                fontSize: 12,
+                height: 1.35,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
           const SizedBox(height: 14),
 
           // ── Identity ──────────────────────────────────────────────────
