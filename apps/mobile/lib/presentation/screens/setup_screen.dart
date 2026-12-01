@@ -10,12 +10,20 @@ import 'package:geolocator/geolocator.dart' show Position;
 import '../../core/constants/app_constants.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/services/nv_geofence.dart';
+import '../../core/theme/app_colors.dart';
+import '../../core/utils/color_utils.dart';
 import '../../core/utils/phone_number.dart';
 import '../../data/services/geolocator_service.dart';
 import '../../features/auth/data/repositories/auth_repository.dart';
 import '../state/municipality_state.dart';
 import '../widgets/inline_error_banner.dart';
 import '../../features/auth/presentation/screens/privacy_policy_screen.dart';
+
+/// The town colour as text, icon and outline colour on the setup page's
+/// tinted [page] background: 4.5:1 in light and dark mode, also for the light
+/// town colours (Bagabag, Kasibu, Villaverde, Aritao).
+Color setupAccent(Color town, Color page, Brightness brightness) =>
+    ColorUtils.textSafeAccent(ColorUtils.readableAccent(town, brightness), page);
 
 /// What "Complete Setup" is doing, so the button can say it.
 enum _Step { idle, locating, saving }
@@ -181,7 +189,15 @@ class _MunicipalitySetupScreenState extends State<MunicipalitySetupScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final activeColor = _getMunicipalityColor(_selectedTown);
+    // A light tint of the town colour over the theme's background (it was
+    // always near-white, so dark mode put light text on it).
+    final pageColor =
+        Color.lerp(theme.scaffoldBackgroundColor, activeColor, 0.05)!;
+    final accent = setupAccent(activeColor, pageColor, theme.brightness);
+    final onActive = ColorUtils.readableTextOn(activeColor);
     final phone = FirebaseAuth.instance.currentUser?.phoneNumber ?? '';
     final canProceed = _selectedTown != null &&
         _hasAcceptedPrivacy &&
@@ -189,17 +205,18 @@ class _MunicipalitySetupScreenState extends State<MunicipalitySetupScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text(
+        title: Text(
           'Welcome to One Vizcaya',
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+          style: TextStyle(color: onActive, fontWeight: FontWeight.w600),
         ),
         centerTitle: true,
         backgroundColor: activeColor,
+        foregroundColor: onActive,
         automaticallyImplyLeading: false,
       ),
       body: AnimatedContainer(
         duration: const Duration(milliseconds: 300),
-        color: Color.lerp(Colors.white, activeColor, 0.05),
+        color: pageColor,
         child: Center(
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(32.0),
@@ -215,7 +232,7 @@ class _MunicipalitySetupScreenState extends State<MunicipalitySetupScreen> {
                       Icons.person_pin_circle_outlined,
                       key: ValueKey(activeColor.value),
                       size: 80,
-                      color: activeColor,
+                      color: accent,
                     ),
                   ),
                   const SizedBox(height: 24),
@@ -223,7 +240,7 @@ class _MunicipalitySetupScreenState extends State<MunicipalitySetupScreen> {
                   AnimatedDefaultTextStyle(
                     duration: const Duration(milliseconds: 300),
                     style: Theme.of(context).textTheme.headlineSmall!.copyWith(
-                      color: activeColor,
+                      color: accent,
                       fontWeight: FontWeight.bold,
                     ),
                     child: const Text(
@@ -236,7 +253,7 @@ class _MunicipalitySetupScreenState extends State<MunicipalitySetupScreen> {
                     'Your name and municipality help us route your reports to the right LGU.',
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: Colors.grey.shade600,
+                      color: scheme.onSurfaceVariant,
                     ),
                   ),
                   const SizedBox(height: 36),
@@ -249,15 +266,14 @@ class _MunicipalitySetupScreenState extends State<MunicipalitySetupScreen> {
                     decoration: InputDecoration(
                       labelText: 'Full Name *',
                       hintText: 'e.g. Juan Dela Cruz',
-                      prefixIcon: Icon(Icons.person_outline, color: activeColor),
+                      prefixIcon: Icon(Icons.person_outline, color: accent),
                       focusedBorder: OutlineInputBorder(
-                        borderSide: BorderSide(color: activeColor, width: 2),
+                        borderSide: BorderSide(color: accent, width: 2),
                       ),
-                      enabledBorder: OutlineInputBorder(
-                        borderSide: BorderSide(
-                            color: activeColor.withValues(alpha: 0.4)),
+                      enabledBorder: const OutlineInputBorder(
+                        borderSide: BorderSide(color: AppColors.fieldBorder),
                       ),
-                      labelStyle: TextStyle(color: activeColor),
+                      labelStyle: TextStyle(color: accent),
                     ),
                     validator: (v) {
                       if (v == null || v.trim().isEmpty) {
@@ -276,8 +292,7 @@ class _MunicipalitySetupScreenState extends State<MunicipalitySetupScreen> {
                     value: _selectedTown,
                     hint: Text(AppStrings.get('selectMunicipality')),
                     isExpanded: true,
-                    dropdownColor: Colors.white,
-                    style: const TextStyle(color: Colors.black87, fontSize: 16),
+                    style: TextStyle(color: scheme.onSurface, fontSize: 16),
                     items: AppConstants.municipalities.map((String town) {
                       final mColor = _getMunicipalityColor(town);
                       return DropdownMenuItem<String>(
@@ -297,7 +312,7 @@ class _MunicipalitySetupScreenState extends State<MunicipalitySetupScreen> {
                               child: Text(
                                 town,
                                 style: TextStyle(
-                                  color: Colors.black87,
+                                  color: scheme.onSurface,
                                   fontWeight: _selectedTown == town
                                       ? FontWeight.w600
                                       : FontWeight.normal,
@@ -311,16 +326,14 @@ class _MunicipalitySetupScreenState extends State<MunicipalitySetupScreen> {
                     onChanged: (v) => setState(() => _selectedTown = v),
                     decoration: InputDecoration(
                       labelText: 'Municipality *',
-                      prefixIcon:
-                          Icon(Icons.location_city, color: activeColor),
+                      prefixIcon: Icon(Icons.location_city, color: accent),
                       focusedBorder: OutlineInputBorder(
-                        borderSide: BorderSide(color: activeColor, width: 2),
+                        borderSide: BorderSide(color: accent, width: 2),
                       ),
-                      enabledBorder: OutlineInputBorder(
-                        borderSide: BorderSide(
-                            color: activeColor.withValues(alpha: 0.4)),
+                      enabledBorder: const OutlineInputBorder(
+                        borderSide: BorderSide(color: AppColors.fieldBorder),
                       ),
-                      labelStyle: TextStyle(color: activeColor),
+                      labelStyle: TextStyle(color: accent),
                     ),
                     validator: (v) =>
                         v == null ? 'Please select your municipality.' : null,
@@ -333,7 +346,8 @@ class _MunicipalitySetupScreenState extends State<MunicipalitySetupScreen> {
                     children: [
                       Checkbox(
                         value: _hasAcceptedPrivacy,
-                        activeColor: activeColor,
+                        activeColor: accent,
+                        checkColor: ColorUtils.readableTextOn(accent),
                         onChanged: (val) => setState(
                             () => _hasAcceptedPrivacy = val ?? false),
                       ),
@@ -350,7 +364,7 @@ class _MunicipalitySetupScreenState extends State<MunicipalitySetupScreen> {
                             TextSpan(
                               text: 'Privacy Policy',
                               style: TextStyle(
-                                color: activeColor,
+                                color: accent,
                                 decoration: TextDecoration.underline,
                               ),
                             ),
@@ -388,10 +402,15 @@ class _MunicipalitySetupScreenState extends State<MunicipalitySetupScreen> {
                       onPressed: _step != _Step.idle
                           ? () {}
                           : (canProceed ? _completeSetup : null),
+                      // Text on the town colour picked for contrast (black
+                      // on Bagabag, Kasibu, Villaverde, Aritao); the
+                      // disabled state keeps 7:1 text.
                       style: ElevatedButton.styleFrom(
-                        backgroundColor:
-                            canProceed ? activeColor : Colors.grey.shade300,
-                        foregroundColor: Colors.white,
+                        backgroundColor: activeColor,
+                        foregroundColor: onActive,
+                        disabledBackgroundColor:
+                            scheme.surfaceContainerHighest,
+                        disabledForegroundColor: scheme.onSurfaceVariant,
                         padding: const EdgeInsets.symmetric(vertical: 16),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
@@ -402,11 +421,11 @@ class _MunicipalitySetupScreenState extends State<MunicipalitySetupScreen> {
                           ? Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                const SizedBox(
+                                SizedBox(
                                   height: 18,
                                   width: 18,
                                   child: CircularProgressIndicator(
-                                      strokeWidth: 2, color: Colors.white),
+                                      strokeWidth: 2, color: onActive),
                                 ),
                                 const SizedBox(width: 10),
                                 Flexible(
