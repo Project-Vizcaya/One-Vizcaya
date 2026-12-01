@@ -75,6 +75,8 @@ export function LandingPage() {
   const [tab, setTab] = useState(FEATURES[0].id);
   const current = FEATURES.find((f) => f.id === tab) ?? FEATURES[0];
   const towns = [...MUNICIPALITIES].map((m) => townLabel(m.name)).sort((a, b) => a.localeCompare(b));
+  // The town pointed at (or focused) in the coverage map or its name list: shown in both.
+  const [town, setTown] = useState<string | null>(null);
 
   return (
     <div className="site min-h-screen bg-white">
@@ -210,7 +212,7 @@ export function LandingPage() {
         {/* ── Coverage ── */}
         <Section id="coverage" eyebrow="Coverage" title="Made for all 15 municipalities of Nueva Vizcaya" muted>
           <div className="mt-8 grid items-center gap-10 md:grid-cols-[1.1fr_1fr]">
-            <MunicipalityMap titled labels capitol highlight={PILOT_LGUS} className="mx-auto h-auto max-h-[320px] w-full max-w-lg sm:max-h-[520px]" />
+            <MunicipalityMap titled labels capitol highlight={PILOT_LGUS} active={town} onActive={setTown} className="mx-auto h-auto max-h-[320px] w-full max-w-lg sm:max-h-[520px]" />
             <div>
               <p className="text-[17px] leading-relaxed text-[var(--site-muted)]">
                 One Vizcaya serves Nueva Vizcaya only. When you register, your phone's location confirms you are inside the province.
@@ -221,7 +223,10 @@ export function LandingPage() {
               </p>
               <ul className="mt-6 columns-2 gap-x-6 text-base leading-8 sm:columns-3 md:columns-2 lg:columns-3">
                 {towns.map((name) => (
-                  <li key={name} className="break-inside-avoid">
+                  <li key={name} tabIndex={0}
+                    onMouseEnter={() => setTown(name)} onMouseLeave={() => setTown(null)}
+                    onFocus={() => setTown(name)} onBlur={() => setTown(null)}
+                    className={`-mx-1 w-fit break-inside-avoid rounded px-1 ${town === name ? "bg-[#CFE7D7] text-[var(--site-green)] underline decoration-2 underline-offset-4" : ""}`}>
                     {name}{PILOT_LGUS.includes(name) && <span className="ml-1 text-sm font-bold text-[var(--site-green-600)]">(pilot)</span>}
                   </li>
                 ))}

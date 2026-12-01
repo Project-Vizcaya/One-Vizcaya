@@ -32,6 +32,14 @@ to the province. They are not an official intensity. The rules
 | Watch | M3.5+ within 150 km |
 | Info | anything else in range |
 
+The map draws the province outline and the 15 municipal borders (the same
+layer as the Incident Map; **Borders** switch above the map; see
+[map-boundaries.md](map-boundaries.md)), follows the console's scope (the town
+in scope outlined, the others dimmed) and opens framed on the province or the
+town. Clicking a marker shows its municipality and barangay; what the record
+lacks is worked out from the borders and marked "(estimated from map
+borders)" (the barangay borders are only approximate).
+
 Below the map: an optional **DPWH flood-control structures** layer and links
 to the **official hazard services** (PHIVOLCS, PAGASA flood information,
 PhilSensors, HazardHunterPH, UP NOAH, DSWD DROMIC). See
@@ -48,8 +56,14 @@ tremor. Residents do not see the reports, SOS or triage list.
 ## Earthquake feeds
 
 `hazardWatch` (Cloud Function, every 10 minutes) writes to `hazard_signals`.
-Feed state (last update, errors) is in `hazard_feed_status` and shown at the
-bottom of the page.
+Feed state (last update, errors) is in `hazard_feed_status` and shown under
+the page title, one line per outside feed: "USGS: updated 5 minutes ago",
+"PHIVOLCS: off (needs PHIVOLCS's permission)", "PAGASA: updated … / not
+updating / unavailable" (PAGASA from `pagasa_products`). In the **Feeds live**
+box, an earthquake feed counts when it updated within the last hour (it runs
+every 10 minutes), and PAGASA when it updated within 2 hours with no error
+since (the Weather page's rule). This replaced a "Sources" count, which only
+counted sources that had an item at that moment and read 0 on a quiet day.
 
 | Field in `config/hazards` | Default | Meaning |
 |---|---|---|
