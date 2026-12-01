@@ -16,7 +16,9 @@ import '../../core/utils/toast_utils.dart';
 import '../../features/auth/data/repositories/auth_repository.dart';
 import '../../features/auth/presentation/screens/privacy_policy_screen.dart';
 import '../../core/widgets/sms_cooldown_button.dart';
+import '../state/municipality_state.dart';
 import '../widgets/inline_error_banner.dart';
+import '../widgets/language_switch.dart';
 import '../widgets/otp_code_field.dart';
 import '../widgets/sign_in_help_sheet.dart';
 
@@ -68,7 +70,11 @@ class _LoginScreenState extends State<LoginScreen>
     );
     _fadeController.forward();
     _phoneController.addListener(_checkInput);
+    oneVizcayaState.language.addListener(_onLanguage);
   }
+
+  // The language switch above: show this screen in the new language.
+  void _onLanguage() => setState(() {});
 
   void _checkInput() {
     final isValid = normalizePhMobile(_phoneController.text) != null;
@@ -82,6 +88,7 @@ class _LoginScreenState extends State<LoginScreen>
 
   @override
   void dispose() {
+    oneVizcayaState.language.removeListener(_onLanguage);
     _slowTimer?.cancel();
     _fadeController.dispose();
     _phoneController.dispose();
@@ -209,8 +216,9 @@ class _LoginScreenState extends State<LoginScreen>
                   vertical: 8,
                 ),
                 child: Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
+                    const LanguageSwitch(),
                     Material(
                       color: const Color(0xFF333333),
                       borderRadius: BorderRadius.circular(20),
@@ -294,7 +302,7 @@ class _LoginScreenState extends State<LoginScreen>
                         const SizedBox(height: 6),
                         Center(
                           child: Text(
-                            'Connecting you to your municipality',
+                            AppStrings.get('loginSubtitle'),
                             style: TextStyle(
                               fontSize: 13,
                               color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -313,7 +321,7 @@ class _LoginScreenState extends State<LoginScreen>
                           )
                         else ...[
                           Text(
-                            'Phone Number',
+                            AppStrings.get('loginPhoneLabel'),
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
@@ -420,7 +428,7 @@ class _LoginScreenState extends State<LoginScreen>
                                 ),
                               ),
                               child: Text(
-                                'Privacy Policy (RA 10173)',
+                                '${AppStrings.get('privacyPolicy')} (RA 10173)',
                                 style: TextStyle(
                                   color: green,
                                   fontSize: 13,
@@ -635,7 +643,7 @@ class _PhoneVerificationScreenState extends State<PhoneVerificationScreen> {
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       appBar: AppBar(
         title: Text(
-          'Verification',
+          AppStrings.get('otpAppBar'),
           style: TextStyle(
             color: Theme.of(context).textTheme.titleLarge?.color,
             fontWeight: FontWeight.w600,
@@ -667,7 +675,7 @@ class _PhoneVerificationScreenState extends State<PhoneVerificationScreen> {
               ),
               const SizedBox(height: 24),
               Text(
-                'Enter Verification Code',
+                AppStrings.get('otpHeading'),
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 22,
@@ -677,7 +685,10 @@ class _PhoneVerificationScreenState extends State<PhoneVerificationScreen> {
               ),
               const SizedBox(height: 8),
               Text(
-                'Enter the 6-digit code sent to your phone.',
+                AppStrings.get('otpSentTo').replaceAll(
+                  '{phone}',
+                  formatPhMobile(widget.phoneNumber),
+                ),
                 textAlign: TextAlign.center,
                 style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 14),
               ),
@@ -756,9 +767,9 @@ class _PhoneVerificationScreenState extends State<PhoneVerificationScreen> {
                         borderRadius: BorderRadius.circular(16),
                       ),
                     ),
-                    child: const Text(
-                      'Verify & Sign In',
-                      style: TextStyle(
+                    child: Text(
+                      AppStrings.get('otpVerify'),
+                      style: const TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w600,
                       ),

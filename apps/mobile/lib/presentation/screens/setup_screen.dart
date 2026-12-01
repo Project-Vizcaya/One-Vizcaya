@@ -17,6 +17,7 @@ import '../../data/services/geolocator_service.dart';
 import '../../features/auth/data/repositories/auth_repository.dart';
 import '../state/municipality_state.dart';
 import '../widgets/inline_error_banner.dart';
+import '../widgets/language_switch.dart';
 import '../widgets/setup_consent.dart';
 import '../../features/auth/presentation/screens/privacy_policy_screen.dart';
 
@@ -188,7 +189,17 @@ class _MunicipalitySetupScreenState extends State<MunicipalitySetupScreen> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    oneVizcayaState.language.addListener(_onLanguage);
+  }
+
+  // The language switch above the form: show the screen in that language.
+  void _onLanguage() => setState(() {});
+
+  @override
   void dispose() {
+    oneVizcayaState.language.removeListener(_onLanguage);
     _nameController.dispose();
     super.dispose();
   }
@@ -215,7 +226,7 @@ class _MunicipalitySetupScreenState extends State<MunicipalitySetupScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          'Welcome to One Vizcaya',
+          AppStrings.get('setupWelcome'),
           style: TextStyle(color: onActive, fontWeight: FontWeight.w600),
         ),
         centerTitle: true,
@@ -235,6 +246,10 @@ class _MunicipalitySetupScreenState extends State<MunicipalitySetupScreen> {
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: LanguageSwitch(color: accent),
+                  ),
                   AnimatedSwitcher(
                     duration: const Duration(milliseconds: 300),
                     child: Icon(
@@ -252,14 +267,14 @@ class _MunicipalitySetupScreenState extends State<MunicipalitySetupScreen> {
                       color: accent,
                       fontWeight: FontWeight.bold,
                     ),
-                    child: const Text(
-                      'Set Up Your Profile',
+                    child: Text(
+                      AppStrings.get('setupTitle'),
                       textAlign: TextAlign.center,
                     ),
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Your name and municipality help us route your reports to the right LGU.',
+                    AppStrings.get('setupSubtitle'),
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                       color: scheme.onSurfaceVariant,
@@ -273,8 +288,8 @@ class _MunicipalitySetupScreenState extends State<MunicipalitySetupScreen> {
                     textCapitalization: TextCapitalization.words,
                     onChanged: (_) => setState(() {}),
                     decoration: InputDecoration(
-                      labelText: 'Full Name *',
-                      hintText: 'e.g. Juan Dela Cruz',
+                      labelText: AppStrings.get('setupNameLabel'),
+                      hintText: AppStrings.get('setupNameHint'),
                       prefixIcon: Icon(Icons.person_outline, color: accent),
                       focusedBorder: OutlineInputBorder(
                         borderSide: BorderSide(color: accent, width: 2),
@@ -286,10 +301,10 @@ class _MunicipalitySetupScreenState extends State<MunicipalitySetupScreen> {
                     ),
                     validator: (v) {
                       if (v == null || v.trim().isEmpty) {
-                        return 'Please enter your full name.';
+                        return AppStrings.get('setupNameRequired');
                       }
                       if (v.trim().length < 3) {
-                        return 'Name must be at least 3 characters.';
+                        return AppStrings.get('setupNameShort');
                       }
                       return null;
                     },
@@ -334,7 +349,7 @@ class _MunicipalitySetupScreenState extends State<MunicipalitySetupScreen> {
                     }).toList(),
                     onChanged: (v) => setState(() => _selectedTown = v),
                     decoration: InputDecoration(
-                      labelText: 'Municipality *',
+                      labelText: AppStrings.get('setupTownLabel'),
                       prefixIcon: Icon(Icons.location_city, color: accent),
                       focusedBorder: OutlineInputBorder(
                         borderSide: BorderSide(color: accent, width: 2),
@@ -345,7 +360,7 @@ class _MunicipalitySetupScreenState extends State<MunicipalitySetupScreen> {
                       labelStyle: TextStyle(color: accent),
                     ),
                     validator: (v) =>
-                        v == null ? 'Please select your municipality.' : null,
+                        v == null ? AppStrings.get('setupTownRequired') : null,
                   ),
                   const SizedBox(height: 24),
 
@@ -438,9 +453,9 @@ class _MunicipalitySetupScreenState extends State<MunicipalitySetupScreen> {
                                 ),
                               ],
                             )
-                          : const Text(
-                              'Complete Setup',
-                              style: TextStyle(
+                          : Text(
+                              AppStrings.get('setupComplete'),
+                              style: const TextStyle(
                                 fontSize: 16,
                                 fontWeight: FontWeight.w600,
                               ),
@@ -460,7 +475,7 @@ class _MunicipalitySetupScreenState extends State<MunicipalitySetupScreen> {
                     ),
                   const SizedBox(height: 16),
                   Text(
-                    'You can update your name and municipality later from your Profile.',
+                    AppStrings.get('setupLater'),
                     textAlign: TextAlign.center,
                     style: TextStyle(
                         fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),

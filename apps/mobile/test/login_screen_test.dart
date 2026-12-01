@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:one_vizcaya/core/theme/app_colors.dart';
 import 'package:one_vizcaya/core/utils/color_utils.dart';
 import 'package:one_vizcaya/presentation/screens/login_screen.dart';
+import 'package:one_vizcaya/presentation/state/municipality_state.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   testWidgets(
@@ -75,4 +77,27 @@ void main() {
       expect(buttonContrast(), greaterThanOrEqualTo(4.5), reason: 'valid');
     });
   }
+
+  testWidgets('the language switch shows sign-in in Tagalog and Ilocano', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    addTearDown(() => oneVizcayaState.setLanguage('English'));
+    await tester.pumpWidget(const MaterialApp(home: LoginScreen()));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('English'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tagalog').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Ipadala ang code'), findsOneWidget);
+    expect(find.text('Numero ng mobile'), findsOneWidget);
+    expect(oneVizcayaState.language.value, 'Tagalog');
+
+    await tester.tap(find.text('Tagalog'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ilocano').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Ipatulod ti code'), findsOneWidget);
+  });
 }
