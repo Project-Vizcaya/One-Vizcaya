@@ -1,6 +1,6 @@
 # One Vizcaya: project status (what's done, being built, queued)
 
-**Last updated:** 1 December 2026, 04:45 UTC (12:45 PM Philippine time). I update this file as each part
+**Last updated:** 1 December 2026, 04:50 UTC (12:50 PM Philippine time). Merged so far: Audit Log, SOS + responders, Broadcasts, Users + 6.3 (all tests pass: 187 functions, 204 rules/emulator, 106 app, web build). I update this file as each part
 finishes. If it stops being updated, the newest state is whatever is on the branch below.
 
 **Where the work is:** branch `claude/one-vizcaya-general-updates-QhJAr`. `main` holds everything up to the
@@ -14,7 +14,7 @@ your answers to the open questions are in [`plan/decisions-round-1.md`](plan/dec
 [`plan/website-bug-hunt-2026-11-30.md`](plan/website-bug-hunt-2026-11-30.md) (residents' names replaced) and the
 app review list to [`plan/mobile-review-P1-P7.md`](plan/mobile-review-P1-P7.md).
 
-Legend: ✅ done · 🔨 built, waiting for review/merge · 🔄 being built now · ⏳ queued · ⏸ waiting for a decision ·
+Legend: ✅ done · 🔀 built and merged into the branch, independent review still running · 🔨 built, waiting for review/merge · 🔄 being built now · ⏳ queued · ⏸ waiting for a decision ·
 ❌ not started
 
 ---
@@ -26,7 +26,7 @@ Legend: ✅ done · 🔨 built, waiting for review/merge · 🔄 being built now
 | 5.1 Nov 4 redesign | All passed | ✅ Merged to `main` (PR #138) |
 | 5.2 Home screen and colours | All passed | ✅ Merged to `main` (PR #138) |
 | 6.1 Privacy, 6.2 Admin alert tap | No result recorded | Retest in the next build |
-| 6.3 Account deletion | **MUST FIX**: the deleted number can sign up again | 🔨 Fixed on `fix/users`: deletion disables the sign-in and blocks the number for 24 months; a Super Admin can unblock; test accounts don't block their number |
+| 6.3 Account deletion | **MUST FIX**: the deleted number can sign up again | 🔀 Fixed on `fix/users` (merged): deletion disables the sign-in and blocks the number for 24 months; a Super Admin can unblock; test accounts don't block their number |
 | 6.4 Hazard Watch | Works | ✅ (borders and map fixes come with D1 below) |
 | 6.5 Post Maker | Works in the guide, but Download/Copy fail per the bug hunt | ⏳ Part "weather" (D5) |
 | 6.6–6.8 | No result recorded | Retest in the next build |
@@ -41,14 +41,14 @@ Legend: ✅ done · 🔨 built, waiting for review/merge · 🔄 being built now
 |---|---|---|---|
 | Global | Every server function returns a readable error instead of a bare "internal" | ✅ on the branch | — |
 | 2.1 | Slashed zero "Ø" on the site, console and Post Maker images | ✅ on the branch | — |
-| P0 | SOS closure: close as resolved / false alarm / misuse; phone notified; location writes refused after closing; earlier false alarms shown to staff; warning messages (SOS never blocked) | 🔨 server + console side | `fix/sos` |
+| P0 | SOS closure: close as resolved / false alarm / misuse; phone notified; location writes refused after closing; earlier false alarms shown to staff; warning messages (SOS never blocked) | 🔀 server + console side | `fix/sos` |
 | P0 (app) | The app leaving the SOS screen and stopping location sharing when staff close it | ⏸ waiting for your mobile notes | — |
-| D4.1 | Urgent "Request approval" error; second municipal admin, or the Province with a note | 🔨 | `fix/broadcast` |
-| D4.2 | Each broadcast arriving twice | 🔨 | `fix/broadcast` |
-| D7.1–D7.3 | Audit Log: everything logged on the server, undeletable, readable, filters, pages, CSV export; Auditor / Oversight role; retention write-up (keep ≥ 5 years; no automatic deletion without National Archives authority) | 🔨 | `fix/audit` |
-| D6 | "in less than a minute" on new entries | 🔨 | `fix/audit` |
-| D8 | Users page: delete (test accounts only for citizens), deactivate, remove role, test flag, confirmed role changes, missing roles/barangays | 🔨 | `fix/users` |
-| D2 | Responder duplicates: each office once ("ABBREV — Name"), hotlines call-only, duplicates blocked, list-only cleanup script, choices documented | 🔨 | `fix/sos` |
+| D4.1 | Urgent "Request approval" error; second municipal admin, or the Province with a note | 🔀 | `fix/broadcast` |
+| D4.2 | Each broadcast arriving twice | 🔀 | `fix/broadcast` |
+| D7.1–D7.3 | Audit Log: everything logged on the server, undeletable, readable, filters, pages, CSV export; Auditor / Oversight role; retention write-up (keep ≥ 5 years; no automatic deletion without National Archives authority) | 🔀 | `fix/audit` |
+| D6 | "in less than a minute" on new entries | 🔀 | `fix/audit` |
+| D8 | Users page: delete (test accounts only for citizens), deactivate, remove role, test flag, confirmed role changes, missing roles/barangays | 🔀 | `fix/users` |
+| D2 | Responder duplicates: each office once ("ABBREV — Name"), hotlines call-only, duplicates blocked, list-only cleanup script, choices documented | 🔀 | `fix/sos` |
 | D3 | Weather: forecast error, PAGASA on/off (Super Admins), UV rounding, map centred on Nueva Vizcaya | ⏳ | `fix/weather` |
 | D5 | Post Maker: Download/Copy, text fitting, Image summary option | ⏳ | `fix/weather` |
 | D1 | Hazard Watch borders, PSA/NAMRIA border data with an old/new switch, clustering, no business pins, sources status, Incident Map labels | ⏳ | `fix/maps` |
