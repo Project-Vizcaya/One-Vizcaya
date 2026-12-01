@@ -113,6 +113,14 @@ console, and as a banner at the top of the mobile admin dashboard (tapping the
 - Click **Approve…** then **Confirm and send**.
 - You cannot approve an alert you proposed. You can **Withdraw** it instead.
 
+**A municipal admin's urgent alert.** Another admin of the same town approves
+it. If none decides it within **5 minutes**, the admin who asked can click
+**Ask a provincial admin instead…** (with a note) under **Alerts awaiting
+approval**. If it **can't wait** (life-threatening or about to happen), switch
+on **It can't wait** when composing it, or click **It can't wait: ask the
+province now…**, and say why: the provincial admins can then approve it at
+once. A provincial admin can always reject it.
+
 **Expiry.** A draft expires after 6 hours, because conditions change. After
 that it can only be dismissed.
 

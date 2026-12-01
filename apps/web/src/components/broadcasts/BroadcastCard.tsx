@@ -19,9 +19,9 @@ import { errorMessage } from "@/lib/callableError";
 import { MUNICIPALITIES } from "@/data/municipalities";
 
 // proposeAdminAlert refuses with details.reason "no_second_admin" when nobody
-// could approve the alert; canEscalate = a municipal admin may ask the
-// provincial admins instead, with a note (decision 8).
-interface NoApprover { message: string; canEscalate: boolean }
+// could approve the alert. A municipal admin's urgent alert goes to the other
+// admins of their town; if it can't wait (life-threatening or imminent), it
+// goes to the provincial admins at once, with the reason (decision 8, round 2).
 
 export function BroadcastCard() {
   const { user } = useAuthStore();
@@ -42,7 +42,8 @@ export function BroadcastCard() {
   const [municipality, setMunicipality] = useState("");
   const [saving, setSaving] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
-  const [noApprover, setNoApprover] = useState<NoApprover | null>(null);
+  const [noApprover, setNoApprover] = useState<string | null>(null);
+  const [cantWait, setCantWait] = useState(false);
   const [escalationNote, setEscalationNote] = useState("");
 
   // Effective target: forced to the scoped municipality when scoped.
@@ -50,33 +51,38 @@ export function BroadcastCard() {
   const effMunicipality = isScoped ? scopedMunicipality! : municipality;
   const targetLabel = effScope === "all" ? "all users province-wide" : `all users in ${effMunicipality}`;
 
-  const canSend = !!title.trim() && !!body.trim() && (effScope === "all" || !!effMunicipality);
   // Second approver (P2, PDRRMO §2): urgent or province-wide alerts are not
   // sent on one admin's say-so. They become a pending draft that a different
   // in-scope admin approves under "Awaiting approval" above.
   const needsApproval = urgent || effScope === "all";
+  // Only a municipal admin's urgent town alert waits for a town admin first.
+  const canAskProvince = user?.role === "municipal_admin" && urgent && effScope === "municipality";
+  const askProvince = canAskProvince && cantWait;
+  const canSend = !!title.trim() && !!body.trim() && (effScope === "all" || !!effMunicipality) &&
+    (!askProvince || escalationNote.trim().length >= 5);
 
   // A refusal is about this target; a different one must be asked again.
   useEffect(() => setNoApprover(null), [urgent, effScope, effMunicipality]);
 
-  // `note`: ask the provincial admins instead, with this note (decision 8).
-  const handleSend = async (note?: string) => {
+  const handleSend = async () => {
     if (!user || !canSend) return;
     setSaving(true);
     try {
       if (needsApproval) {
-        await httpsCallable(functions, "proposeAdminAlert")({
+        const { data } = await httpsCallable<object, { approvers: number }>(functions, "proposeAdminAlert")({
           title: title.trim(),
           body: body.trim(),
           urgent,
           municipality: effScope === "municipality" ? effMunicipality : null,
-          ...(note ? { escalationNote: note } : {}),
+          ...(askProvince ? { cantWait: true, escalationNote: escalationNote.trim() } : {}),
         });
         toast({
           title: "Approval requested — waiting for a second admin.",
-          description: note
-            ? "Sent to the provincial admins with your note. Nothing goes out until one of them approves it."
-            : "Nothing has gone out yet. The admins who can approve it have been notified.",
+          description: askProvince
+            ? "Sent to the provincial admins and the other town admins with your reason. Nothing goes out until one of them approves it."
+            : data.approvers === 0
+              ? `No other ${effMunicipality} admin can approve it. Under "Alerts awaiting approval" you can ask the provincial admins after 5 minutes, or now if it can't wait.`
+              : "Nothing has gone out yet. The admins who can approve it have been notified.",
         });
       } else {
         await sendBroadcast({
@@ -98,6 +104,7 @@ export function BroadcastCard() {
       setMunicipality("");
       setConfirmOpen(false);
       setNoApprover(null);
+      setCantWait(false);
       setEscalationNote("");
     } catch (e) {
       const message = errorMessage(e);
@@ -106,10 +113,8 @@ export function BroadcastCard() {
         description: message,
         variant: "destructive",
       });
-      const details = (e as { details?: { reason?: string; canEscalate?: boolean } })?.details;
-      if (needsApproval && details?.reason === "no_second_admin") {
-        setNoApprover({ message, canEscalate: details.canEscalate === true });
-      }
+      const details = (e as { details?: { reason?: string } })?.details;
+      if (needsApproval && details?.reason === "no_second_admin") setNoApprover(message);
     } finally {
       setSaving(false);
     }
@@ -184,6 +189,36 @@ export function BroadcastCard() {
           </div>
         )}
 
+        {canAskProvince && (
+          <div className="space-y-2 rounded-lg border p-3">
+            <div className="flex items-start gap-3">
+              <Switch id="cant-wait" className="mt-0.5" checked={cantWait} onCheckedChange={setCantWait} />
+              <div>
+                <Label htmlFor="cant-wait" className="text-sm font-medium">It can't wait</Label>
+                <p className="text-xs text-muted-foreground">
+                  Life-threatening or imminent: the provincial admins can approve it at once, as well as the other {effMunicipality} admins.
+                  Otherwise, if no {effMunicipality} admin decides within 5 minutes, you can ask the province then.
+                </p>
+              </div>
+            </div>
+            {cantWait && (
+              <div className="space-y-1">
+                <Label htmlFor="escalation-note" className="text-xs">Why it can't wait *</Label>
+                <Textarea
+                  id="escalation-note"
+                  value={escalationNote}
+                  onChange={(e) => setEscalationNote(e.target.value)}
+                  rows={2}
+                  maxLength={500}
+                  placeholder="e.g. River overflowing at Purok 3; families must evacuate now"
+                  className="resize-none"
+                />
+                <p className="text-xs text-muted-foreground">Sent to the provincial admins, saved with the alert and in the Audit Log.</p>
+              </div>
+            )}
+          </div>
+        )}
+
         <Button
           className="w-full"
           disabled={!canSend || saving}
@@ -199,38 +234,11 @@ export function BroadcastCard() {
         )}
 
         {needsApproval && noApprover && (
-          <div role="alert" className="space-y-2 p-3 rounded-lg bg-amber-50 border border-amber-200 text-sm text-amber-900 dark:bg-amber-950/40 dark:border-amber-800 dark:text-amber-200">
+          <div role="alert" className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-sm text-amber-900 dark:bg-amber-950/40 dark:border-amber-800 dark:text-amber-200">
             <p className="flex items-start gap-2">
               <AlertTriangle aria-hidden="true" className="h-4 w-4 mt-0.5 shrink-0" />
-              {noApprover.message}
+              {noApprover}
             </p>
-            {noApprover.canEscalate && (
-              <>
-                <div className="space-y-1">
-                  <Label htmlFor="escalation-note" className="text-xs">Note for the provincial admins *</Label>
-                  <Textarea
-                    id="escalation-note"
-                    value={escalationNote}
-                    onChange={(e) => setEscalationNote(e.target.value)}
-                    rows={2}
-                    maxLength={500}
-                    placeholder={`e.g. No other ${effMunicipality} admin reachable; typhoon signal 3`}
-                    className="resize-none bg-background"
-                  />
-                  <p className="text-xs">Say why no other {effMunicipality} admin can approve it. Saved with the alert and in the Audit Log.</p>
-                </div>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="w-full sm:w-auto"
-                  disabled={saving || escalationNote.trim().length < 5}
-                  onClick={() => handleSend(escalationNote.trim())}
-                >
-                  {saving ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin mr-2" /> : null}
-                  Ask a provincial admin instead
-                </Button>
-              </>
-            )}
           </div>
         )}
       </div>
@@ -243,6 +251,7 @@ export function BroadcastCard() {
               {needsApproval
                 ? `"${title}" for ${targetLabel} will wait until another admin approves it. Nothing is sent until then.`
                 : `This will send "${title}" to ${targetLabel}.`}
+              {askProvince && " Marked as can't wait: the provincial admins are asked at once."}
               {urgent && " This is marked URGENT."}
             </AlertDialogDescription>
           </AlertDialogHeader>

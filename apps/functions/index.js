@@ -1584,7 +1584,7 @@ const NV_MUNICIPALITY_COORDS = {
 const ALERT_DRAFT_TTL_MS = 6 * 60 * 60 * 1000; // a stale weather alert must not go out late
 const {
   needsSecondApprover, canPropose, decisionError, awaitsTownAdmin, escalationNote, escalationError,
-  eligibleApprovers, draftLabel, PROVINCIAL_ROLES,
+  eligibleApprovers, draftLabel, PROVINCIAL_ROLES, ESCALATE_AFTER_MS,
 } = require("./alerts/approval");
 
 async function draftAutomatedAlert(db, { title, body, municipality, urgent, source, evidence }) {
@@ -1761,12 +1761,15 @@ exports.decideAlertDraft = callable("decideAlertDraft", async (request) => {
 // are still written straight to `broadcasts` by the console.
 //
 // It refuses up front when nobody could approve the alert ("No other admin is
-// available…"), instead of leaving a draft nobody can send. When a municipal
-// admin has no other admin in their town, the refusal says they may ask a
-// provincial admin instead: they call again with `escalationNote` (decision 8).
+// available…"), instead of leaving a draft nobody can send. A municipal
+// admin's urgent alert with no other admin in their town is still drafted:
+// the requester can ask the provincial admins once it has waited 5 minutes
+// (escalateAlertDraft). With `cantWait` (life-threatening or imminent) and
+// the reason in `escalationNote`, it goes to the province at once (decision 8,
+// round 2).
 exports.proposeAdminAlert = callable("proposeAdminAlert", async (request) => {
   if (!request.auth) throw new HttpsError("unauthenticated", "Must be signed in.");
-  const { title, body, urgent, municipality, escalationNote: rawNote } = request.data || {};
+  const { title, body, urgent, municipality, escalationNote: rawNote, cantWait } = request.data || {};
   const t = typeof title === "string" ? title.trim() : "";
   const b = typeof body === "string" ? body.trim() : "";
   if (t.length < 3 || t.length > 120 || b.length < 3 || b.length > 1000) {
@@ -1805,25 +1808,26 @@ exports.proposeAdminAlert = callable("proposeAdminAlert", async (request) => {
     createdAt: now,
     expiresAt: admin.firestore.Timestamp.fromMillis(Date.now() + ALERT_DRAFT_TTL_MS),
   };
-  // Asked the province from the start, with a note (decision 8).
+  // Asked the province from the start: only if it can't wait, with the
+  // reason in the note (decision 8, round 2).
   const escalating = rawNote !== undefined && rawNote !== null;
   if (escalating) {
-    const err = escalationError(draft, { uid, note: rawNote, nowMs: Date.now() });
-    if (err) throw new HttpsError(err.code, err.message);
+    const err = escalationError(draft, { uid, note: rawNote, cantWait: cantWait === true, nowMs: Date.now() });
+    if (err) throw new HttpsError(err.code, err.message, err.details);
     Object.assign(draft, {
       escalatedToProvince: true, escalationNote: escalationNote(rawNote), escalatedAt: now, escalatedBy: uid,
+      cantWait: true,
     });
   }
 
   const deciders = await draftDeciderProfiles(db, town);
   const approvers = eligibleApprovers(draft, deciders, Date.now());
-  if (approvers.length === 0) {
-    const canEscalate = awaitsTownAdmin(draft) &&
-      eligibleApprovers({ ...draft, escalatedToProvince: true }, deciders, Date.now()).length > 0;
-    throw new HttpsError("failed-precondition", canEscalate
-      ? `No other ${town} admin is available to approve this alert. You can ask a provincial admin instead, with a short note saying why.`
-      : "No other admin is available to approve this alert.",
-    { reason: "no_second_admin", canEscalate });
+  // No other town admin: the provincial admins can be asked after the wait.
+  const canEscalate = approvers.length === 0 && awaitsTownAdmin(draft) &&
+    eligibleApprovers({ ...draft, escalatedToProvince: true }, deciders, Date.now()).length > 0;
+  if (approvers.length === 0 && !canEscalate) {
+    throw new HttpsError("failed-precondition", "No other admin is available to approve this alert.",
+      { reason: "no_second_admin", canEscalate: false });
   }
 
   const batch = db.batch();
@@ -1846,11 +1850,11 @@ exports.proposeAdminAlert = callable("proposeAdminAlert", async (request) => {
       municipality: town,
       targetType: "alert_draft",
       targetId: ref.id,
-      summary: `Asked the provincial admins to approve ${draftLabel(draft)} instead of another ${town} admin. ` +
-        `Note: “${draft.escalationNote}”`,
-      after: { escalatedToProvince: true, escalationNote: draft.escalationNote },
+      summary: `Asked the provincial admins at once to approve ${draftLabel(draft)}, as it can't wait ` +
+        `(life-threatening or imminent). Note: “${draft.escalationNote}”`,
+      after: { escalatedToProvince: true, escalationNote: draft.escalationNote, cantWait: true },
       source: "dashboard",
-      extra: { draftId: ref.id },
+      extra: { draftId: ref.id, cantWait: true },
     }, { batch });
   }
   await batch.commit();
@@ -1860,16 +1864,23 @@ exports.proposeAdminAlert = callable("proposeAdminAlert", async (request) => {
     excludeToken: profile.fcmToken || null,
     note: draft.escalationNote || null,
   }).catch((e) => console.error("draft notification failed:", e));
-  return { draftId: ref.id, approvers: approvers.length, escalatedToProvince: escalating };
+  return {
+    draftId: ref.id, approvers: approvers.length, escalatedToProvince: escalating,
+    // No other town admin: when the provincial admins may be asked.
+    ...(canEscalate ? { escalateAfterMs: ESCALATE_AFTER_MS } : {}),
+  };
 });
 
 // A municipal admin's pending urgent alert that no other admin of their town
 // has acted on: the requester asks the provincial admins to approve it
 // instead, with a short note saying why (decision 8). Only the requester can
-// do this; it is audited, and the provincial admins are notified.
+// do this, once the draft has waited 5 minutes, or before that with
+// `cantWait` and the reason in the note (round 2). It is audited, and the
+// provincial admins are notified.
 exports.escalateAlertDraft = callable("escalateAlertDraft", async (request) => {
   if (!request.auth) throw new HttpsError("unauthenticated", "Must be signed in.");
   const { draftId, note } = request.data || {};
+  const cantWait = request.data?.cantWait === true;
   if (typeof draftId !== "string" || !draftId) {
     throw new HttpsError("invalid-argument", "draftId is required.");
   }
@@ -1878,8 +1889,8 @@ exports.escalateAlertDraft = callable("escalateAlertDraft", async (request) => {
   const ref = db.collection("alert_drafts").doc(draftId);
   const first = await ref.get();
   if (!first.exists) throw new HttpsError("not-found", "Draft not found.");
-  const pre = escalationError(first.data(), { uid, note, nowMs: Date.now() });
-  if (pre) throw new HttpsError(pre.code, pre.message);
+  const pre = escalationError(first.data(), { uid, note, cantWait, nowMs: Date.now() });
+  if (pre) throw new HttpsError(pre.code, pre.message, pre.details);
   // Nobody at the province to ask: say so rather than escalate into a void.
   const provincial = eligibleApprovers({ ...first.data(), escalatedToProvince: true },
     await draftDeciderProfiles(db, first.data().municipality), Date.now())
@@ -1896,13 +1907,14 @@ exports.escalateAlertDraft = callable("escalateAlertDraft", async (request) => {
     const snap = await tx.get(ref);
     if (!snap.exists) throw new HttpsError("not-found", "Draft not found.");
     const cur = snap.data();
-    const err = escalationError(cur, { uid, note, nowMs: Date.now() });
-    if (err) throw new HttpsError(err.code, err.message);
+    const err = escalationError(cur, { uid, note, cantWait, nowMs: Date.now() });
+    if (err) throw new HttpsError(err.code, err.message, err.details);
     tx.update(ref, {
       escalatedToProvince: true,
       escalationNote: cleanNote,
       escalatedAt: admin.firestore.FieldValue.serverTimestamp(),
       escalatedBy: uid,
+      cantWait,
     });
     await auditLib.writeAudit(db, {
       action: "alert_draft_escalated",
@@ -1910,12 +1922,15 @@ exports.escalateAlertDraft = callable("escalateAlertDraft", async (request) => {
       municipality: cur.municipality || null,
       targetType: "alert_draft",
       targetId: draftId,
-      summary: `Asked the provincial admins to approve ${draftLabel(cur)}, as no other ${cur.municipality} ` +
-        `admin has acted on it. Note: “${cleanNote}”`,
+      summary: `Asked the provincial admins to approve ${draftLabel(cur)}, ` +
+        (cantWait
+          ? "as it can't wait (life-threatening or imminent). "
+          : `as no other ${cur.municipality} admin has acted on it. `) +
+        `Note: “${cleanNote}”`,
       before: { escalatedToProvince: false },
-      after: { escalatedToProvince: true, escalationNote: cleanNote },
+      after: { escalatedToProvince: true, escalationNote: cleanNote, cantWait },
       source: "dashboard",
-      extra: { draftId },
+      extra: { draftId, cantWait },
     }, { tx });
     return cur;
   });

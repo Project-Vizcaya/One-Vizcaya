@@ -56,6 +56,7 @@ export const AUDIT_ACTIONS: Record<string, { label: string; category: AuditCateg
   admin_alert_proposed: { label: "Alert sent for approval", category: "Broadcasts" },
   alert_draft_approved: { label: "Alert approved", category: "Broadcasts" },
   alert_draft_rejected: { label: "Alert rejected", category: "Broadcasts" },
+  alert_draft_escalated: { label: "Alert passed to the province", category: "Broadcasts" },
   broadcast_sent: { label: "Broadcast sent", category: "Broadcasts" },
   admin_alert_approved: { label: "Admin alert approved (older entry)", category: "Broadcasts" },
   admin_alert_rejected: { label: "Admin alert rejected (older entry)", category: "Broadcasts" },
