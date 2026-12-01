@@ -1571,8 +1571,8 @@ exports.proposeAdminAlert = callable("proposeAdminAlert", async (request) => {
       municipality: town,
       targetType: "alert_draft",
       targetId: ref.id,
-      summary: `Asked the provincial admins to approve ${draftLabel(draft)}, as no other ${town} admin is ` +
-        `available. Note: “${draft.escalationNote}”`,
+      summary: `Asked the provincial admins to approve ${draftLabel(draft)} instead of another ${town} admin. ` +
+        `Note: “${draft.escalationNote}”`,
       after: { escalatedToProvince: true, escalationNote: draft.escalationNote },
       source: "dashboard",
       extra: { draftId: ref.id },
