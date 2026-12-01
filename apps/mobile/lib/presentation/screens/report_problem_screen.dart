@@ -6,12 +6,12 @@ import 'package:flutter/services.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
 import 'dart:io';
 
 import '../../core/constants/app_constants.dart';
 import '../../core/l10n/app_strings.dart';
+import '../../core/theme/app_colors.dart';
 import '../../core/utils/toast_utils.dart';
 import '../../domain/enums/report_category.dart';
 import '../../domain/enums/report_priority.dart';
@@ -27,7 +27,11 @@ import '../widgets/call_first_strip.dart';
 import '../widgets/report_outcome_dialog.dart';
 
 class ReportProblemScreen extends StatefulWidget {
-  const ReportProblemScreen({super.key});
+  const ReportProblemScreen({super.key, this.locationService});
+
+  /// Replaces the device GPS in widget tests.
+  @visibleForTesting
+  final GeolocatorService? locationService;
 
   /// The SMS text: what staff need, plus the reference shared with the
   /// report saved in the app so the two are linked, not handled twice.
@@ -77,9 +81,13 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
   bool _isOffline = false;
   bool _isGettingLocation = false;
   bool _isSubmitting = false;
-  Position? _currentPosition;
+  // GPS point attached with "Attach GPS". Kept apart from the typed
+  // landmark: attaching GPS never overwrites what the resident wrote.
+  double? _gpsLat;
+  double? _gpsLng;
 
-  final GeolocatorService _geolocatorService = GeolocatorService();
+  late final GeolocatorService _geolocatorService =
+      widget.locationService ?? GeolocatorService();
   final ImagePicker _imagePicker = ImagePicker();
 
   File? _selectedImage;
@@ -156,18 +164,15 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
     if (position != null) {
       HapticFeedback.lightImpact();
       setState(() {
-        _currentPosition = position;
+        _gpsLat = position.latitude;
+        _gpsLng = position.longitude;
         _isGettingLocation = false;
-        _locationController.text =
-            'GPS: ${position.latitude.toStringAsFixed(5)}, '
-            '${position.longitude.toStringAsFixed(5)}';
       });
-      ToastUtils.showSuccess('Location attached successfully');
+      ToastUtils.showSuccess(AppStrings.get('rpGpsAdded'));
     } else {
       setState(() => _isGettingLocation = false);
-      ToastUtils.showError(
-        'Could not get precise location. You can still submit the report.',
-      );
+      // GPS is optional (a landmark or barangay is enough), so this is true.
+      ToastUtils.showError(AppStrings.get('rpGpsFailed'));
     }
   }
 
@@ -277,11 +282,11 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
       'userPhone': user.phoneNumber,
       'category': _selectedCategory?.displayName ?? '',
       'description': _descriptionController.text,
-      'location': _locationController.text,
+      'location': _locationText(),
       'municipality': municipality,
       'barangay': _selectedBarangay,
-      'latitude': _currentPosition?.latitude,
-      'longitude': _currentPosition?.longitude,
+      'latitude': _gpsLat,
+      'longitude': _gpsLng,
       'photoPath': photoPath,
       'photoSource': _photoSource,
       'photoLatitude': _photoLatitude,
@@ -295,6 +300,18 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
           'relationship': _proxyRelationship.text.trim(),
         },
     };
+  }
+
+  // The report's location line: the typed landmark, or, when none was typed,
+  // the barangay or the GPS point. GPS is never required.
+  String _locationText() {
+    final typed = _locationController.text.trim();
+    if (typed.isNotEmpty) return typed;
+    if (_selectedBarangay != null) return 'Brgy. $_selectedBarangay';
+    if (_gpsLat != null && _gpsLng != null) {
+      return 'GPS: ${_gpsLat!.toStringAsFixed(5)}, ${_gpsLng!.toStringAsFixed(5)}';
+    }
+    return '';
   }
 
   // Officials and CERTIFIED residents may file for someone else; the rules
@@ -436,7 +453,8 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
       _selectedPriority = null;
       _selectedBarangay = null;
       _categoryError = false;
-      _currentPosition = null;
+      _gpsLat = null;
+      _gpsLng = null;
       _selectedImage = null;
       _photoTimestamp = null;
       _photoLatitude = null;
@@ -550,14 +568,13 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
                   TextFormField(
                     controller: _locationController,
                     decoration: InputDecoration(
-                      labelText: 'Location / Landmark',
+                      labelText: AppStrings.get('rpLandmarkLabel'),
                       prefixIcon: Icon(
                         Icons.location_on,
                         color: primaryLguColor,
-                        semanticLabel: 'Location',
                       ),
-                      hintText:
-                          'e.g., "In front of $activeMunicipalityName Municipal Hall"',
+                      hintText: AppStrings.get('rpLandmarkHint')
+                          .replaceAll('{town}', activeMunicipalityName),
                       focusedBorder: OutlineInputBorder(
                         borderSide: BorderSide(
                           color: primaryLguColor,
@@ -566,8 +583,13 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
                       ),
                       labelStyle: TextStyle(color: primaryLguColor),
                     ),
-                    validator: (value) => value == null || value.isEmpty
-                        ? 'Please enter a location'
+                    // Where it is: a landmark, a barangay or GPS. Any one is
+                    // enough; GPS is never required (indoors, or with
+                    // location turned off, residents can still report).
+                    validator: (value) => (value ?? '').trim().isEmpty &&
+                            _selectedBarangay == null &&
+                            _gpsLat == null
+                        ? AppStrings.get('rpWhereMissing')
                         : null,
                   ),
                   const SizedBox(height: 16),
@@ -578,29 +600,40 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
                             height: 16,
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
-                        : const Icon(
-                            Icons.gps_fixed,
-                            semanticLabel: 'Attach GPS location',
-                          ),
+                        : const Icon(Icons.gps_fixed),
                     label: Text(
-                      _currentPosition != null
-                          ? 'Location Attached ✓'
+                      _gpsLat != null
+                          ? AppStrings.get('rpGpsAttached')
                           : AppStrings.get('attachPreciseLocation'),
                     ),
-                    onPressed: _isOffline || _isGettingLocation
-                        ? null
-                        : _getLocation,
+                    // GPS works without internet, so it stays available when
+                    // the report is being saved to send later.
+                    onPressed: _isGettingLocation ? null : _getLocation,
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: _currentPosition != null
-                          ? Colors.green
+                      foregroundColor: _gpsLat != null
+                          ? ColorUtils.readableAccentOf(
+                              context, AppColors.success)
                           : primaryLguColor,
                       side: BorderSide(
-                        color: _currentPosition != null
-                            ? Colors.green
+                        color: _gpsLat != null
+                            ? ColorUtils.readableAccentOf(
+                                context, AppColors.success)
                             : primaryLguColor,
                       ),
                     ),
                   ),
+                  if (_gpsLat != null && _gpsLng != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6, left: 4),
+                      child: Text(
+                        'GPS: ${_gpsLat!.toStringAsFixed(5)}, '
+                        '${_gpsLng!.toStringAsFixed(5)}',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
                   const SizedBox(height: 16),
                   _BarangayDropdown(
                     municipality: oneVizcayaState.selectedMunicipality.value,
@@ -686,9 +719,9 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
                           ? AppStrings.get('photoAttached')
                           : AppStrings.get('attachPhoto'),
                     ),
-                    onPressed: _isOffline
-                        ? null
-                        : () => _showImagePickerOptions(),
+                    // The camera and gallery work without internet; the
+                    // photo is kept with a report saved to send later.
+                    onPressed: () => _showImagePickerOptions(),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: _selectedImage != null
                           ? Colors.green
