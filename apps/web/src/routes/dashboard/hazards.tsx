@@ -3,7 +3,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { APIProvider, Map, AdvancedMarker, useMap } from "@vis.gl/react-google-maps";
+import { APIProvider, Map, AdvancedMarker, InfoWindow, useMap } from "@vis.gl/react-google-maps";
 import { formatDistanceToNowStrict } from "date-fns";
 import { doc, setDoc } from "firebase/firestore";
 import {
@@ -16,9 +16,14 @@ import { useSosAlerts } from "@/hooks/useSosAlerts";
 import { usePagasaProduct } from "@/hooks/usePagasaProduct";
 import { useResponders } from "@/hooks/useResponders";
 import { useQuakeSignals, useHazardFeedStatus, usePagasaMobileAlerts, useTransparencySettings } from "@/hooks/useHazards";
-import { FLOOD_CONTROL_META, FLOOD_CONTROL_PROJECTS } from "@/data/floodControl";
+import { FLOOD_CONTROL_META, FLOOD_CONTROL_PROJECTS, type FloodControlProject } from "@/data/floodControl";
 import { OFFICIAL_HAZARD_LINKS } from "@/data/officialHazardLinks";
 import { buildHazardItems, hazardCounts, SOURCE_LABEL, type HazardItem, type HazardKind, type HazardLevel } from "@/lib/hazards";
+import { pagasaFreshness } from "@/lib/pagasa";
+import { boundarySet, townAt, townLabel, useBorderSource, type BoundarySet } from "@/lib/boundaries";
+import { barangayAt } from "@/lib/barangayGeo";
+import { clusterByGrid, useMapZoom, zoomToCluster, type Cluster } from "@/lib/mapCluster";
+import { BoundaryLayer, FitToBorders, BorderDataSelect } from "@/components/map/BoundaryLayer";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
@@ -58,13 +63,66 @@ function Pan({ to }: { to: { lat: number; lng: number } | null }) {
 
 const ago = (d: Date | null) => (d ? `${formatDistanceToNowStrict(d)} ago` : "");
 
+/**
+ * "Brgy. X, Town" for a marker. What the record says comes first; what it
+ * lacks is read from the border polygons, and the line says so.
+ */
+function placeLine(set: BoundarySet, lat: number, lng: number, municipality?: string | null, barangay?: string | null) {
+  const town = municipality || townAt(set, lat, lng);
+  if (!town) return "Outside Nueva Vizcaya";
+  const bgy = barangay || barangayAt(town, lat, lng);
+  const fromMap = !municipality || (!barangay && !!bgy);
+  return [bgy && `Brgy. ${bgy}`, townLabel(town)].filter(Boolean).join(", ") + (fromMap ? " (from the map borders)" : "");
+}
+
+// DPWH squares, grouped into one square with a count where they would overlap
+// at the current zoom (85 of them pile up along the highway at province zoom).
+function StructureMarkers({ structures, selected, onSelect, onList }: {
+  structures: FloodControlProject[];
+  selected: string | null;
+  onSelect: (id: string) => void;
+  onList: (c: Cluster<FloodControlProject>) => void;
+}) {
+  const map = useMap();
+  const zoom = useMapZoom();
+  const clusters = useMemo(
+    () => (zoom === null ? [] : clusterByGrid(structures, (p) => ({ lat: p.lat, lng: p.lng }), zoom, 36)),
+    [structures, zoom],
+  );
+  return (
+    <>
+      {clusters.map((c) => {
+        if (c.items.length === 1) {
+          const p = c.items[0];
+          return (
+            <AdvancedMarker key={p.id} position={{ lat: p.lat, lng: p.lng }} zIndex={0}
+              title={`DPWH flood control: ${p.description}`} onClick={() => onSelect(`dpwh_${p.id}`)}>
+              <div className={cn("h-3.5 w-3.5 rounded-[2px] border-2 border-white bg-slate-600 shadow",
+                selected === `dpwh_${p.id}` && "ring-4 ring-amber-400")} />
+            </AdvancedMarker>
+          );
+        }
+        return (
+          <AdvancedMarker key={`dpwh-c-${c.key}`} position={c.position} zIndex={0}
+            title={`${c.items.length} DPWH flood-control structures: click to zoom in`}
+            onClick={() => { if (!zoomToCluster(map, c)) onList(c); }}>
+            <div className="h-6 min-w-6 px-1 rounded-[4px] border-2 border-white bg-slate-700 text-white text-xs font-bold shadow flex items-center justify-center tabular-nums">
+              {c.items.length}
+            </div>
+          </AdvancedMarker>
+        );
+      })}
+    </>
+  );
+}
+
 function HazardWatchPage() {
   const { getEffectiveMunicipality, user } = useAuthStore();
   const isProvincialAdmin = ["provincial_admin", "admin", "super_admin"].includes(user?.role ?? "");
   const municipality = getEffectiveMunicipality();
   const { reports } = useReports(municipality);
   const { alerts: sos } = useSosAlerts();
-  const { product: pagasa } = usePagasaProduct();
+  const { product: pagasa, loading: pagasaLoading } = usePagasaProduct();
   const pagasaAlerts = usePagasaMobileAlerts();
   const quakes = useQuakeSignals();
   const feeds = useHazardFeedStatus();
@@ -73,6 +131,10 @@ function HazardWatchPage() {
   const [focus, setFocus] = useState<{ lat: number; lng: number } | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [showStructures, setShowStructures] = useState(false);
+  const [showBorders, setShowBorders] = useState(true);
+  const [borderSource, setBorderSource] = useBorderSource();
+  const borderSet = useMemo(() => boundarySet(borderSource), [borderSource]);
+  const [stack, setStack] = useState<Cluster<FloodControlProject> | null>(null);
   const { floodControlPublic } = useTransparencySettings();
   const [savingSwitch, setSavingSwitch] = useState(false);
   // DPWH flood-control structures (docs/4-app-and-website/flood-control.md). Contractor and cost
@@ -100,12 +162,29 @@ function HazardWatchPage() {
   const hotlines = responders.filter((r) => (r.municipality === "All" || r.municipality === municipality) &&
     r.type === "mdrrmo" && !r.phone.includes("#")).slice(0, 6);
 
-  const feedLine = (key: "usgs" | "phivolcs", name: string) => {
+  const sel = shown.find((i) => i.id === selected && i.lat !== null && i.lng !== null) ?? null;
+
+  // Each outside feed's state, instead of a count of the sources that happen
+  // to have an item right now (which read "0 sources" on a quiet day).
+  const quakeFeed = (key: "usgs" | "phivolcs", name: string) => {
     const f = feeds[key];
-    if (!f || !f.enabled) return `${name}: off${key === "phivolcs" ? " (needs PHIVOLCS's permission)" : ""}`;
-    if (f.lastError) return `${name}: not updating (${f.lastError})`;
-    return `${name}: updated ${ago(f.lastOkAt)}`;
+    if (!f) return key === "phivolcs" ? { text: `${name}: off`, live: false } : { text: `${name}: no status yet`, live: false };
+    if (!f.enabled) return { text: `${name}: off${key === "phivolcs" ? " (needs PHIVOLCS's permission)" : ""}`, live: false };
+    if (f.lastError) return { text: `${name}: not updating (${f.lastError})`, live: false };
+    if (!f.lastOkAt) return { text: `${name}: waiting for its first update`, live: false };
+    // The feed is read every 10 minutes.
+    if (Date.now() - f.lastOkAt.getTime() > 3600e3) return { text: `${name}: not updating (last ${ago(f.lastOkAt)})`, live: false };
+    return { text: `${name}: updated ${ago(f.lastOkAt)}`, live: true };
   };
+  const pagasaFeed = () => {
+    if (pagasaLoading) return { text: "PAGASA: checking…", live: false };
+    const fresh = pagasaFreshness(pagasa, new Date());
+    const last = pagasa?.lastSuccessAt ?? pagasa?.retrievedAt ?? null;
+    if (fresh === "updated") return { text: `PAGASA: updated ${ago(last)}`, live: true };
+    if (fresh === "unavailable") return { text: "PAGASA: unavailable", live: false };
+    return { text: `PAGASA: not updating (last ${ago(last)})`, live: false };
+  };
+  const feedStates = [quakeFeed("usgs", "USGS"), quakeFeed("phivolcs", "PHIVOLCS"), pagasaFeed()];
 
   return (
     <div className="p-3 sm:p-5 lg:p-6 space-y-4 max-w-[1600px] mx-auto">
@@ -118,12 +197,21 @@ function HazardWatchPage() {
           <p className="text-xs text-muted-foreground">
             {municipality ? `Municipality of ${municipality}` : "Province of Nueva Vizcaya"} · the province's own reports and SOS first, then PAGASA, PHIVOLCS and USGS
           </p>
+          <ul className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground" aria-label="Outside feeds">
+            {feedStates.map((f) => (
+              <li key={f.text} className="inline-flex items-center gap-1.5">
+                <span aria-hidden="true" className={cn("h-2 w-2 rounded-full", f.live ? "bg-green-600" : "bg-slate-400")} />
+                {f.text}
+              </li>
+            ))}
+          </ul>
         </div>
         <div className="grid grid-cols-3 gap-2 text-center">
-          {[["Active", counts.active, ""], ["Critical", counts.critical, "text-red-600"], ["Sources", counts.sources, ""]].map(([l, v, c]) => (
-            <div key={l as string} className="rounded-lg border px-3 py-1.5 min-w-[72px]">
-              <p className={cn("text-xl font-bold tabular-nums", c as string)}>{v as number}</p>
-              <p className="text-xs uppercase tracking-wide text-muted-foreground">{l as string}</p>
+          {[["Active", `${counts.active}`, ""], ["Critical", `${counts.critical}`, "text-red-600"],
+            ["Feeds live", `${feedStates.filter((f) => f.live).length}/${feedStates.length}`, ""]].map(([l, v, c]) => (
+            <div key={l} className="rounded-lg border px-3 py-1.5 min-w-[72px]">
+              <p className={cn("text-xl font-bold tabular-nums", c)}>{v}</p>
+              <p className="text-xs uppercase tracking-wide text-muted-foreground">{l}</p>
             </div>
           ))}
         </div>
@@ -143,29 +231,74 @@ function HazardWatchPage() {
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[1.2fr_1fr]">
-        <div className="rounded-lg overflow-hidden border" style={{ height: "clamp(300px, 55vh, 620px)" }}>
-          <APIProvider apiKey={MAPS_API_KEY}>
-            <Map mapId="one-vizcaya-hazards" defaultCenter={NV_CENTER} defaultZoom={NV_ZOOM - 1} gestureHandling="greedy">
-              <Pan to={focus} />
-              {shown.filter((i) => i.lat !== null && i.lng !== null).map((i) => (
-                <AdvancedMarker key={i.id} position={{ lat: i.lat!, lng: i.lng! }} title={`${i.title} (${SOURCE_LABEL[i.source]})`}
-                  onClick={() => setSelected(i.id)}>
-                  <div className={cn("rounded-full border-2 border-white shadow flex items-center justify-center text-white font-bold",
-                    selected === i.id && "ring-4 ring-sky-400")}
-                    style={{ background: LEVEL_STYLE[i.level].dot, width: i.magnitude ? 34 : 26, height: i.magnitude ? 34 : 26, fontSize: 12 }}>
-                    {i.magnitude ? i.magnitude.toFixed(1) : i.kind === "sos" ? "SOS" : "!"}
-                  </div>
-                </AdvancedMarker>
-              ))}
-              {showStructures && structures.map((p) => (
-                <AdvancedMarker key={p.id} position={{ lat: p.lat, lng: p.lng }} zIndex={0}
-                  title={`DPWH flood control: ${p.description}`} onClick={() => setSelected(`dpwh_${p.id}`)}>
-                  <div className={cn("h-3.5 w-3.5 rounded-[2px] border-2 border-white bg-slate-600 shadow",
-                    selected === `dpwh_${p.id}` && "ring-4 ring-amber-400")} />
-                </AdvancedMarker>
-              ))}
-            </Map>
-          </APIProvider>
+        <div className="space-y-2 min-w-0">
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="flex items-center gap-2 text-sm font-semibold cursor-pointer">
+              <Switch checked={showBorders} onCheckedChange={setShowBorders} aria-label="Show the province and municipal borders on the map" />
+              Borders
+            </label>
+            <BorderDataSelect value={borderSource} onChange={setBorderSource} />
+          </div>
+          <div className="rounded-lg overflow-hidden border" style={{ height: "clamp(300px, 55vh, 620px)" }}>
+            <APIProvider apiKey={MAPS_API_KEY}>
+              <Map mapId="one-vizcaya-hazards" defaultCenter={NV_CENTER} defaultZoom={NV_ZOOM - 1} gestureHandling="greedy"
+                clickableIcons={false}>
+                <FitToBorders set={borderSet} scope={municipality ?? null} />
+                <BoundaryLayer set={borderSet} scope={municipality ?? null} borders={showBorders} />
+                <Pan to={focus} />
+                {shown.filter((i) => i.lat !== null && i.lng !== null).map((i) => (
+                  <AdvancedMarker key={i.id} position={{ lat: i.lat!, lng: i.lng! }} title={`${i.title} (${SOURCE_LABEL[i.source]})`}
+                    onClick={() => { setSelected(i.id); setStack(null); }}>
+                    <div className={cn("rounded-full border-2 border-white shadow flex items-center justify-center text-white font-bold",
+                      selected === i.id && "ring-4 ring-sky-400")}
+                      style={{ background: LEVEL_STYLE[i.level].dot, width: i.magnitude ? 34 : 26, height: i.magnitude ? 34 : 26, fontSize: 12 }}>
+                      {i.magnitude ? i.magnitude.toFixed(1) : i.kind === "sos" ? "SOS" : "!"}
+                    </div>
+                  </AdvancedMarker>
+                ))}
+                {showStructures && (
+                  <StructureMarkers structures={structures} selected={selected}
+                    onSelect={(id) => { setSelected(id); setStack(null); }}
+                    onList={(c) => { setStack(c); setSelected(null); }} />
+                )}
+
+                {/* Popups: what it is and where (municipality and barangay). */}
+                {sel && (
+                  <InfoWindow position={{ lat: sel.lat!, lng: sel.lng! }} onCloseClick={() => setSelected(null)}>
+                    <div className="text-sm space-y-1 max-w-[240px]">
+                      <p className="font-bold break-words">{sel.title}</p>
+                      <p className="text-xs">{placeLine(borderSet, sel.lat!, sel.lng!, sel.municipality, sel.barangay)}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {LEVEL_STYLE[sel.level].label} · {SOURCE_LABEL[sel.source]}{sel.at ? ` · ${ago(sel.at)}` : ""}
+                      </p>
+                    </div>
+                  </InfoWindow>
+                )}
+                {showStructures && project && (
+                  <InfoWindow position={{ lat: project.lat, lng: project.lng }} onCloseClick={() => setSelected(null)}>
+                    <div className="text-sm space-y-1 max-w-[260px]">
+                      <p className="font-bold break-words">{project.description}</p>
+                      <p className="text-xs">{placeLine(borderSet, project.lat, project.lng, project.town)}</p>
+                      <p className="text-xs text-muted-foreground">DPWH · {project.typeOfWork} · {project.year} programme</p>
+                    </div>
+                  </InfoWindow>
+                )}
+                {showStructures && stack && (
+                  <InfoWindow position={stack.position} onCloseClick={() => setStack(null)}>
+                    <ul className="text-sm space-y-1 max-w-[260px]">
+                      {stack.items.map((p) => (
+                        <li key={p.id}>
+                          <button className="text-left hover:underline break-words" onClick={() => { setSelected(`dpwh_${p.id}`); setStack(null); }}>
+                            {p.description}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </InfoWindow>
+                )}
+              </Map>
+            </APIProvider>
+          </div>
         </div>
 
         <Card>
@@ -229,13 +362,13 @@ function HazardWatchPage() {
               <div className="space-y-0.5">
                 <p className="font-semibold break-words">{project.description}</p>
                 <p className="text-xs text-muted-foreground">
-                  {[project.town ?? "Town not stated", project.typeOfWork, `${project.year} programme`,
+                  {[placeLine(borderSet, project.lat, project.lng, project.town), project.typeOfWork, `${project.year} programme`,
                     project.completedDate ? `completed ${project.completedDate}` : "no completion date",
                     project.office].join(" · ")}
                 </p>
               </div>
             ) : (
-              <p className="text-xs text-muted-foreground">Click a grey square on the map to see that structure. Locations are as DPWH recorded them.</p>
+              <p className="text-xs text-muted-foreground">Click a grey square on the map to see that structure (a numbered square is a group: click to zoom in). Locations are as DPWH recorded them.</p>
             )}
           </div>
         )}
@@ -277,7 +410,6 @@ function HazardWatchPage() {
           Earthquake levels are One Vizcaya's triage aid from magnitude and distance, not an official intensity.
           PHIVOLCS is the official source for Philippine earthquakes; USGS is international and shown when PHIVOLCS has no report of the same event.
         </p>
-        <p>{feedLine("phivolcs", "PHIVOLCS")} · {feedLine("usgs", "USGS")}</p>
       </div>
 
       <div className="rounded-lg border bg-red-50 dark:bg-red-950/30 p-3 flex flex-wrap items-center gap-x-4 gap-y-2">

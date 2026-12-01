@@ -2,6 +2,7 @@
 // One Vizcaya. Use is governed by the LICENSE file at the repository root.
 
 import { BARANGAY_BOUNDARIES } from "@/data/barangayBoundaries";
+import { inPolygon } from "@/lib/boundaries";
 
 export type LatLng = { lat: number; lng: number };
 
@@ -57,4 +58,17 @@ export function barangayNamesOf(municipality: string): string[] {
     .map((s) => s.barangay)
     .filter(Boolean)
     .sort((a, b) => a.localeCompare(b));
+}
+
+const ascii = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+
+/** The barangay of `municipality` a point falls in, from the boundary polygons; null if none. */
+export function barangayAt(municipality: string, lat: number, lng: number): string | null {
+  const town = ascii(municipality);
+  const hit = BARANGAY_BOUNDARIES.features.find((f) =>
+    ascii(f.properties.municipality) === town &&
+    (f.geometry.type === "Polygon"
+      ? inPolygon(lat, lng, f.geometry.coordinates)
+      : f.geometry.coordinates.some((poly) => inPolygon(lat, lng, poly))));
+  return hit?.properties.barangay || null;
 }

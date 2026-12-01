@@ -29,6 +29,8 @@ export interface HazardItem {
   title: string;
   detail: string;
   municipality: string | null;
+  /** Known for One Vizcaya reports and SOS. */
+  barangay?: string | null;
   at: Date | null;
   lat: number | null;
   lng: number | null;
@@ -115,6 +117,7 @@ export function buildHazardItems(input: {
       title: `SOS${s.status === "dispatched" ? " (dispatched)" : ""}: ${s.name || "Resident"}`,
       detail: [s.barangay && `Brgy. ${s.barangay}`, s.municipality, s.note].filter(Boolean).join(" · "),
       municipality: s.municipality || null,
+      barangay: s.barangay || null,
       at: s.updatedAt ?? s.createdAt ?? null,
       lat: typeof s.lat === "number" ? s.lat : null,
       lng: typeof s.lng === "number" ? s.lng : null,
@@ -129,6 +132,7 @@ export function buildHazardItems(input: {
       title: r.category,
       detail: [r.barangay && `Brgy. ${r.barangay}`, r.municipality, r.description].filter(Boolean).join(" · "),
       municipality: r.municipality || null,
+      barangay: r.barangay || null,
       at: r.reportedAt,
       lat: typeof r.latitude === "number" ? r.latitude : null,
       lng: typeof r.longitude === "number" ? r.longitude : null,
@@ -202,7 +206,6 @@ export function hazardCounts(items: HazardItem[]) {
   return {
     active: items.length,
     critical: items.filter((i) => i.level === "critical").length,
-    sources: new Set(items.map((i) => i.source)).size,
   };
 }
 
