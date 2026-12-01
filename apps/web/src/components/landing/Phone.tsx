@@ -1,12 +1,12 @@
 // Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
 // One Vizcaya. Use is governed by the LICENSE file at the repository root.
 
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Camera, MapPin, ChevronRight, Bell, Phone as PhoneIcon, CloudRain, Check, Wind, Inbox, Image as ImageIcon, Pause, Play,
 } from "lucide-react";
 import { MunicipalityMap } from "./MunicipalityMap";
-import { useOnScreen, useReducedMotion } from "./motion";
+import { order, useOnScreen, useReducedMotion } from "./motion";
 
 // Phone mockups drawn in HTML/CSS (no stock photos). Content mirrors the real
 // app: report categories from apps/mobile/lib/domain/enums/report_category.dart,
@@ -196,7 +196,6 @@ function usePlay(active: boolean) {
   useEffect(() => { if (onScreen) setSeen(true); }, [onScreen]);
   return [ref, active && seen] as const;
 }
-const order = (i: number) => ({ "--i": i }) as CSSProperties;
 
 export function MapScreen({ active = true }: { active?: boolean }) {
   const [ref, play] = usePlay(active);

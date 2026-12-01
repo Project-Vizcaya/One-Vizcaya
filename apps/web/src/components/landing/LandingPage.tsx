@@ -13,6 +13,7 @@ import { MUNICIPALITIES } from "@/data/municipalities";
 import { Phone, ReportDemo, MapScreen, AlertsScreen, SosScreen } from "./Phone";
 import { MunicipalityMap, townLabel } from "./MunicipalityMap";
 import { APK_AVAILABLE, APK_SIZE_MB, APK_URL, PDRRMO_HOTLINE, PDRRMO_TEL, SiteFooter, SiteHeader } from "./SiteChrome";
+import { order, useReducedMotion, useScrollReveal } from "./motion";
 
 // Design contract: docs/4-app-and-website/design-system.md. Provincial green, gold as the one
 // accent (the approval step, the capital on the map, the download button on
@@ -76,6 +77,9 @@ const ROLES = [
 
 export function LandingPage() {
   const active = useActiveSection(SPY);
+  // Headings, lists and cards fade up as they scroll in (1.1). Never the hero,
+  // the header or the footer, which carry the emergency numbers.
+  useScrollReveal(useReducedMotion());
   const [tab, setTab] = useState(FEATURES[0].id);
   const current = FEATURES.find((f) => f.id === tab) ?? FEATURES[0];
   const towns = [...MUNICIPALITIES].map((m) => townLabel(m.name)).sort((a, b) => a.localeCompare(b));
@@ -125,8 +129,8 @@ export function LandingPage() {
         {/* ── The problem ── */}
         <Section id="problem" eyebrow="Why it matters" title="Concerns get stuck between the barangay and the Province">
           <ul className="mt-8 divide-y divide-[var(--site-line)] border-y border-[var(--site-line)]">
-            {PROBLEMS.map((p) => (
-              <li key={p.title} className="grid items-start gap-2 py-5 md:grid-cols-[20rem_1fr] md:gap-10">
+            {PROBLEMS.map((p, i) => (
+              <li key={p.title} data-reveal style={order(i)} className="grid items-start gap-2 py-5 md:grid-cols-[20rem_1fr] md:gap-10">
                 <h3 className="flex items-center gap-2.5 text-lg font-bold">
                   <p.icon className="h-5 w-5 shrink-0 text-[var(--site-green-600)]" aria-hidden="true" /> {p.title}
                 </h3>
@@ -142,7 +146,7 @@ export function LandingPage() {
             <SectionHead id="how" eyebrow="How it works" title="Every report has one clear path, and one office that answers for it" />
             <ol className="mt-10 grid gap-x-6 gap-y-2 md:grid-cols-4">
               {STEPS.map((s, i) => (
-                <li key={s.title} className="flex gap-4 md:flex-col md:gap-3">
+                <li key={s.title} data-reveal style={order(i)} className="flex gap-4 md:flex-col md:gap-3">
                   <div className="flex flex-col items-center md:flex-row">
                     <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-lg font-extrabold ${
                       s.gate ? "bg-[var(--site-gold)] text-[#1F1600]" : "bg-[var(--site-green)] text-white"}`}>{i + 1}</span>
@@ -161,7 +165,7 @@ export function LandingPage() {
                 </li>
               ))}
             </ol>
-            <ul className="mt-10 flex flex-wrap gap-x-8 gap-y-3 text-[15px] text-[var(--site-ink)]">
+            <ul data-reveal className="mt-10 flex flex-wrap gap-x-8 gap-y-3 text-[15px] text-[var(--site-ink)]">
               <li className="flex items-start gap-2"><WifiOff className="mt-1 h-4 w-4 shrink-0 text-[var(--site-green-600)]" aria-hidden="true" /> No signal? Reports are saved and sent when you're back online.</li>
               <li className="flex items-start gap-2"><Languages className="mt-1 h-4 w-4 shrink-0 text-[var(--site-green-600)]" aria-hidden="true" /> In English, Tagalog and Ilocano. Some screens are still in English only.</li>
             </ul>
@@ -171,7 +175,7 @@ export function LandingPage() {
         {/* ── Features ── */}
         <Section id="features" eyebrow="Features" title="Advisories, emergency help, and a map for LGU staff">
           <Tabs value={tab} onValueChange={setTab} className="mt-8">
-            <div className="grid items-start gap-10 md:grid-cols-[1fr_260px] lg:gap-20">
+            <div data-reveal className="grid items-start gap-10 md:grid-cols-[1fr_260px] lg:gap-20">
               <div className="min-w-0">
                 <TabsList className="grid h-auto w-full grid-cols-3 gap-1 rounded-md bg-[var(--site-paper)] p-1 sm:inline-grid sm:w-auto">
                   {FEATURES.map((f) => (
@@ -250,11 +254,11 @@ export function LandingPage() {
         {/* ── Trust & privacy ── */}
         <Section id="privacy" eyebrow="Privacy" title="Accountable reporting, protected data">
           <div className="mt-8 grid gap-4 md:grid-cols-3">
-            <Card icon={UserCheck} title="Verified, not anonymous">Every report is tied to an account with a verified mobile number, and new accounts confirm they are in Nueva Vizcaya. This discourages false and prank reports, so LGUs can act with confidence.</Card>
-            <Card icon={ShieldCheck} title="Built for the Data Privacy Act">Made to follow the Data Privacy Act of 2012 (RA 10173). Photos are stripped of hidden metadata before upload (camera photos show a visible place and time stamp), and you can download your data or delete your account from the app.</Card>
-            <Card icon={Archive} title="Archived, not erased">Reports are official LGU records. If you delete your account, your personal profile is removed and your reports are kept as archived records until they are deleted, 24 months after filing.</Card>
+            <Card i={0} icon={UserCheck} title="Verified, not anonymous">Every report is tied to an account with a verified mobile number, and new accounts confirm they are in Nueva Vizcaya. This discourages false and prank reports, so LGUs can act with confidence.</Card>
+            <Card i={1} icon={ShieldCheck} title="Built for the Data Privacy Act">Made to follow the Data Privacy Act of 2012 (RA 10173). Photos are stripped of hidden metadata before upload (camera photos show a visible place and time stamp), and you can download your data or delete your account from the app.</Card>
+            <Card i={2} icon={Archive} title="Archived, not erased">Reports are official LGU records. If you delete your account, your personal profile is removed and your reports are kept as archived records until they are deleted, 24 months after filing.</Card>
           </div>
-          <div className="mt-6 overflow-hidden rounded-md border border-[var(--site-line)]">
+          <div data-reveal className="mt-6 overflow-hidden rounded-md border border-[var(--site-line)]">
             <h3 className="flex items-center gap-2 border-b border-[var(--site-line)] bg-[var(--site-paper)] px-5 py-3 font-bold">
               <Users className="h-4 w-4 text-[var(--site-green-600)]" aria-hidden="true" /> Who can see what
             </h3>
@@ -275,7 +279,7 @@ export function LandingPage() {
         {/* ── Download ── */}
         <section id="download" aria-labelledby="download-title" className="on-dark bg-[var(--site-green)] text-white">
           <div className="mx-auto grid max-w-6xl gap-10 px-4 py-14 md:grid-cols-[1fr_auto] md:items-center md:py-20">
-            <div>
+            <div data-reveal>
               <p className="inline-block rounded-sm bg-[var(--site-gold)] px-2 py-0.5 text-sm font-bold text-[#1F1600]">Pilot</p>
               <h2 id="download-title" className="mt-3 text-balance text-3xl font-extrabold md:text-[2.5rem] md:leading-tight">Get One Vizcaya on your Android phone</h2>
               <p className="mt-3 max-w-xl text-[17px] text-white/85">
@@ -309,8 +313,8 @@ export function LandingPage() {
 function SectionHead({ id, eyebrow, title }: { id: string; eyebrow: string; title: string }) {
   return (
     <>
-      <p className="text-[15px] font-bold text-[var(--site-green-600)]">{eyebrow}</p>
-      <h2 id={`${id}-title`} className="mt-2 max-w-3xl text-balance text-3xl font-extrabold leading-tight md:text-[2.4rem]">{title}</h2>
+      <p data-reveal className="text-[15px] font-bold text-[var(--site-green-600)]">{eyebrow}</p>
+      <h2 data-reveal style={order(1)} id={`${id}-title`} className="mt-2 max-w-3xl text-balance text-3xl font-extrabold leading-tight md:text-[2.4rem]">{title}</h2>
     </>
   );
 }
@@ -326,9 +330,9 @@ function Section({ id, eyebrow, title, muted = false, children }: { id: string; 
   );
 }
 
-function Card({ icon: Icon, title, children }: { icon: LucideIcon; title: string; children: React.ReactNode }) {
+function Card({ i, icon: Icon, title, children }: { i: number; icon: LucideIcon; title: string; children: React.ReactNode }) {
   return (
-    <div className="rounded-md border border-[var(--site-line)] bg-white p-5">
+    <div data-reveal style={order(i)} className="rounded-md border border-[var(--site-line)] bg-white p-5">
       <Icon className="h-6 w-6 text-[var(--site-green-600)]" aria-hidden="true" />
       <h3 className="mt-3 text-lg font-bold">{title}</h3>
       <p className="mt-1.5 text-[15px] leading-relaxed text-[var(--site-muted)]">{children}</p>
