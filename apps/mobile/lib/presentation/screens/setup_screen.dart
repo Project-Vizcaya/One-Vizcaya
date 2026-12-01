@@ -10,7 +10,9 @@ import 'package:geolocator/geolocator.dart' show Position;
 import '../../core/constants/app_constants.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/services/nv_geofence.dart';
+import '../../core/utils/phone_number.dart';
 import '../../data/services/geolocator_service.dart';
+import '../../features/auth/data/repositories/auth_repository.dart';
 import '../state/municipality_state.dart';
 import '../widgets/inline_error_banner.dart';
 import '../../features/auth/presentation/screens/privacy_policy_screen.dart';
@@ -133,6 +135,14 @@ class _MunicipalitySetupScreenState extends State<MunicipalitySetupScreen> {
     }
   }
 
+  // "Not your number?": back to the sign-in screen.
+  Future<void> _signOut() async {
+    await AuthRepository.signOut();
+    if (mounted) {
+      Navigator.of(context).pushNamedAndRemoveUntil('/', (route) => false);
+    }
+  }
+
   // Captures the registrant's GPS once and tests it against the Nueva Vizcaya
   // boundary. Returns the residency outcome; a missing/denied or spoofed (mock)
   // location yields 'unverified' (they can be certified by their LGU instead).
@@ -172,6 +182,7 @@ class _MunicipalitySetupScreenState extends State<MunicipalitySetupScreen> {
   @override
   Widget build(BuildContext context) {
     final activeColor = _getMunicipalityColor(_selectedTown);
+    final phone = FirebaseAuth.instance.currentUser?.phoneNumber ?? '';
     final canProceed = _selectedTown != null &&
         _hasAcceptedPrivacy &&
         _nameController.text.trim().isNotEmpty;
@@ -434,6 +445,20 @@ class _MunicipalitySetupScreenState extends State<MunicipalitySetupScreen> {
                     textAlign: TextAlign.center,
                     style: TextStyle(
                         fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                  ),
+                  const SizedBox(height: 24),
+                  if (phone.isNotEmpty)
+                    Text(
+                      AppStrings.get('setupSignedInAs')
+                          .replaceAll('{phone}', formatPhMobile(phone)),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                          fontSize: 13,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant),
+                    ),
+                  TextButton(
+                    onPressed: _step == _Step.idle ? _signOut : null,
+                    child: Text(AppStrings.get('setupNotYourNumber')),
                   ),
                 ],
               ),

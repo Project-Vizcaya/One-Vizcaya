@@ -130,6 +130,10 @@ class AppStrings {
       'helpEmergencyBody': "Don't wait to sign in. Call 911 or the PDRRMO hotline.",
       'loginHelp': 'Help',
       'loginNeedHelp': 'Need help signing in?',
+      'loginSendCode': 'Send code',
+      'loginPhoneHelper': "We'll text a 6-digit code to this number.",
+      'setupSignedInAs': 'Signed in as {phone}',
+      'setupNotYourNumber': 'Not your number? Sign out',
       // ── end sign-in and setup ──
       'skip': 'Skip',
       'next': 'Next',
@@ -490,6 +494,10 @@ class AppStrings {
       'helpEmergencyBody': 'Huwag nang hintaying makapag-sign in. Tumawag sa 911 o sa PDRRMO hotline.',
       'loginHelp': 'Tulong',
       'loginNeedHelp': 'Kailangan ng tulong sa pag-sign in?',
+      'loginSendCode': 'Ipadala ang code',
+      'loginPhoneHelper': 'Padadalhan namin ng 6 na numerong code ang numerong ito sa pamamagitan ng SMS.',
+      'setupSignedInAs': 'Naka-sign in bilang {phone}',
+      'setupNotYourNumber': 'Hindi mo ito numero? Mag-sign out',
       // ── end sign-in and setup ──
       'skip': 'Laktawan',
       'next': 'Susunod',
@@ -850,6 +858,10 @@ class AppStrings {
       'helpEmergencyBody': 'Dika urayen ti panag-sign in. Tawagam ti 911 wenno ti PDRRMO hotline.',
       'loginHelp': 'Tulong',
       'loginNeedHelp': 'Kasapulam ti tulong iti panag-sign in?',
+      'loginSendCode': 'Ipatulod ti code',
+      'loginPhoneHelper': 'Ipatulodmi ti 6 a numero a code iti daytoy a numero babaen ti SMS.',
+      'setupSignedInAs': 'Naka-sign in a kas {phone}',
+      'setupNotYourNumber': 'Saan a numeromo? Ag-sign out',
       // ── end sign-in and setup ──
       'skip': 'Lusoten',
       'next': 'Sumaganad',

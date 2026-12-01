@@ -340,6 +340,14 @@ class _LoginScreenState extends State<LoginScreen>
                             ),
                             decoration: InputDecoration(
                               hintText: '0917 123 4567',
+                              helperText: AppStrings.get('loginPhoneHelper'),
+                              helperMaxLines: 3,
+                              helperStyle: TextStyle(
+                                fontSize: 13,
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.onSurfaceVariant,
+                              ),
                               errorMaxLines: 3,
                               hintStyle: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
                               prefixIcon: Padding(
@@ -432,16 +440,6 @@ class _LoginScreenState extends State<LoginScreen>
                             ),
                           ),
                           const SizedBox(height: 24),
-                          Center(
-                            child: Text(
-                              'We will send a verification code to this number.',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: Theme.of(context).colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                          ),
                         ],
                       ],
                     ),
@@ -483,9 +481,9 @@ class _LoginScreenState extends State<LoginScreen>
                           borderRadius: BorderRadius.circular(16),
                         ),
                       ),
-                      child: const Text(
-                        'Log in',
-                        style: TextStyle(
+                      child: Text(
+                        AppStrings.get('loginSendCode'),
+                        style: const TextStyle(
                           fontSize: 17,
                           fontWeight: FontWeight.w600,
                           letterSpacing: 0.3,
