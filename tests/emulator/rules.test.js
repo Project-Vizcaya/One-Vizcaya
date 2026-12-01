@@ -189,31 +189,39 @@ test("the super-admin bypass itself still grants writes (a collection no other r
 // ── broadcast scope (from #133) ────────────────────────────────────────────
 
 test("a municipal admin may broadcast only to their own town", async () => {
-  await assertSucceeds(setDoc(doc(as("muni"), "broadcasts/b1"), { scope: "municipality", municipality: "Bambang" }));
+  await assertSucceeds(setDoc(doc(as("muni"), "broadcasts/b1"), { scope: "municipality", municipality: "Bambang", sentBy: "muni" }));
   // The legacy `scope: <town>` spelling is no longer accepted from clients:
   // `municipality` is required so the target is unambiguous (P2).
-  await assertFails(setDoc(doc(as("muni"), "broadcasts/b2"), { scope: "Bambang" }));
-  await assertFails(setDoc(doc(as("muni"), "broadcasts/b3"), { scope: "all" }));
-  await assertFails(setDoc(doc(as("muni"), "broadcasts/b4"), { scope: "municipality", municipality: "Solano" }));
+  await assertFails(setDoc(doc(as("muni"), "broadcasts/b2"), { scope: "Bambang", sentBy: "muni" }));
+  await assertFails(setDoc(doc(as("muni"), "broadcasts/b3"), { scope: "all", sentBy: "muni" }));
+  await assertFails(setDoc(doc(as("muni"), "broadcasts/b4"), { scope: "municipality", municipality: "Solano", sentBy: "muni" }));
+});
+
+test("a broadcast names its writer as sentBy (the Audit Log's actor for broadcast_sent)", async () => {
+  const town = { scope: "municipality", municipality: "Bambang" };
+  await assertFails(setDoc(doc(as("muni"), "broadcasts/s1"), town));
+  await assertFails(setDoc(doc(as("muni"), "broadcasts/s2"), { ...town, sentBy: "prov" }));
+  await assertFails(setDoc(doc(as("prov"), "broadcasts/s3"), { ...town, sentBy: "muni" }));
+  await assertSucceeds(setDoc(doc(as("prov"), "broadcasts/s4"), { ...town, sentBy: "prov" }));
 });
 
 test("an admin with no municipality on their profile cannot reach everyone", async () => {
-  await assertFails(setDoc(doc(as("muniNoTown"), "broadcasts/b5"), { scope: "all", municipality: "" }));
+  await assertFails(setDoc(doc(as("muniNoTown"), "broadcasts/b5"), { scope: "all", municipality: "", sentBy: "muniNoTown" }));
 });
 
 // ── second approver for urgent / province-wide alerts (P2) ─────────────────
 
 test("province-wide or urgent broadcasts cannot be written directly — not even by a super admin", async () => {
   // These go through proposeAdminAlert -> a second admin's approval.
-  await assertFails(setDoc(doc(as("prov"), "broadcasts/b6"), { scope: "all" }));
-  await assertFails(setDoc(doc(as("super"), "broadcasts/b7"), { scope: "all" }));
+  await assertFails(setDoc(doc(as("prov"), "broadcasts/b6"), { scope: "all", sentBy: "prov" }));
+  await assertFails(setDoc(doc(as("super"), "broadcasts/b7"), { scope: "all", sentBy: "super" }));
   const town = { scope: "municipality", municipality: "Bambang" };
-  await assertFails(setDoc(doc(as("muni"), "broadcasts/b8"), { ...town, urgent: true }));
-  await assertFails(setDoc(doc(as("prov"), "broadcasts/b9"), { ...town, urgent: true }));
-  await assertFails(setDoc(doc(as("super"), "broadcasts/b10"), { ...town, urgent: true }));
+  await assertFails(setDoc(doc(as("muni"), "broadcasts/b8"), { ...town, urgent: true, sentBy: "muni" }));
+  await assertFails(setDoc(doc(as("prov"), "broadcasts/b9"), { ...town, urgent: true, sentBy: "prov" }));
+  await assertFails(setDoc(doc(as("super"), "broadcasts/b10"), { ...town, urgent: true, sentBy: "super" }));
   // Routine single-town alerts still go out directly.
-  await assertSucceeds(setDoc(doc(as("prov"), "broadcasts/b11"), { ...town, urgent: false }));
-  await assertSucceeds(setDoc(doc(as("super"), "broadcasts/b12"), town));
+  await assertSucceeds(setDoc(doc(as("prov"), "broadcasts/b11"), { ...town, urgent: false, sentBy: "prov" }));
+  await assertSucceeds(setDoc(doc(as("super"), "broadcasts/b12"), { ...town, sentBy: "super" }));
 });
 
 test("super admins can still read and delete broadcasts", async () => {
@@ -306,9 +314,9 @@ test("the console's uncapped report queries are allowed exactly as written", asy
 
 test("admins cannot write an alert's delivery counts themselves", async () => {
   const b = { title: "t", body: "b", scope: "municipality", municipality: "Bambang" };
-  await assertSucceeds(setDoc(doc(as("muni"), "broadcasts/x1"), b));
-  await assertFails(setDoc(doc(as("muni"), "broadcasts/x2"), { ...b, delivery: { delivered: 9999 } }));
-  await assertFails(setDoc(doc(as("prov"), "broadcasts/x3"), { ...b, delivery: { delivered: 9999 } }));
+  await assertSucceeds(setDoc(doc(as("muni"), "broadcasts/x1"), { ...b, sentBy: "muni" }));
+  await assertFails(setDoc(doc(as("muni"), "broadcasts/x2"), { ...b, sentBy: "muni", delivery: { delivered: 9999 } }));
+  await assertFails(setDoc(doc(as("prov"), "broadcasts/x3"), { ...b, sentBy: "prov", delivery: { delivered: 9999 } }));
 
   const a = { title: "t", body: "b", municipality: "Bambang" };
   await assertSucceeds(setDoc(doc(as("muni"), "announcements/y1"), a));
