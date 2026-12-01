@@ -901,7 +901,8 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
                               child: Icon(
                                 Icons.verified,
                                 size: 14,
-                                color: Colors.green.shade700,
+                                color: ColorUtils.textSafeAccent(
+                                    AppColors.success, Colors.green.shade50),
                               ),
                             ),
                             const SizedBox(width: 6),
@@ -914,7 +915,8 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
                                 '${(_photoLatitude != null && _photoLongitude != null) ? '\nGPS: ${_photoLatitude!.toStringAsFixed(5)}, ${_photoLongitude!.toStringAsFixed(5)}' : ''}',
                                 style: TextStyle(
                                   fontSize: 12,
-                                  color: Colors.green.shade700,
+                                  color: ColorUtils.textSafeAccent(
+                                      AppColors.success, Colors.green.shade50),
                                 ),
                               ),
                             ),
@@ -1407,6 +1409,11 @@ class _ModeOption extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final base =
+        isDark ? theme.colorScheme.surfaceContainerHighest : Colors.white;
+    // The chosen option's text and icons, at 4.5:1 on its tinted fill.
+    final fg = ColorUtils.onOwnTint(selectedColor, base, isDark ? 0.22 : 0.1);
+    final muted = theme.colorScheme.onSurfaceVariant;
     return Semantics(
       button: true,
       selected: selected,
@@ -1435,9 +1442,7 @@ class _ModeOption extends StatelessWidget {
               Icon(
                 icon,
                 size: 20,
-                color: selected
-                    ? selectedColor
-                    : (isDark ? const Color(0xFFA8ADB5) : Colors.grey.shade500),
+                color: selected ? fg : muted,
               ),
               const SizedBox(width: 8),
               Expanded(
@@ -1450,7 +1455,7 @@ class _ModeOption extends StatelessWidget {
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
                         color: selected
-                            ? selectedColor
+                            ? fg
                             : (isDark
                                 ? theme.colorScheme.onSurface
                                 : const Color(0xFF333333)),
@@ -1461,9 +1466,7 @@ class _ModeOption extends StatelessWidget {
                       subtitle,
                       style: TextStyle(
                         fontSize: 12,
-                        color: selected
-                            ? selectedColor.withValues(alpha: isDark ? 0.9 : 0.75)
-                            : (isDark ? const Color(0xFFA8ADB5) : Colors.grey.shade500),
+                        color: selected ? fg : muted,
                       ),
                     ),
                   ],
@@ -1473,7 +1476,7 @@ class _ModeOption extends StatelessWidget {
                 Icon(
                   Icons.check_circle_rounded,
                   size: 15,
-                  color: selectedColor,
+                  color: fg,
                 ),
             ],
           ),
@@ -1659,9 +1662,11 @@ class _CategoryTreeSelectorState extends State<_CategoryTreeSelector> {
               ),
               if (widget.hasError) ...[
                 const SizedBox(width: 8),
-                const Text(
+                Text(
                   '* Required',
-                  style: TextStyle(fontSize: 12, color: Colors.red),
+                  style: TextStyle(
+                      fontSize: 12,
+                      color: Theme.of(context).colorScheme.error),
                 ),
               ],
             ],
@@ -1693,7 +1698,8 @@ class _CategoryTreeSelectorState extends State<_CategoryTreeSelector> {
             padding: const EdgeInsets.only(top: 6, left: 4),
             child: Text(
               'Please pick a category (search or browse) to continue.',
-              style: TextStyle(fontSize: 12, color: Colors.red.shade700),
+              style: TextStyle(
+                  fontSize: 12, color: Theme.of(context).colorScheme.error),
             ),
           ),
       ],
@@ -1751,7 +1757,9 @@ class _CategoryTreeSelectorState extends State<_CategoryTreeSelector> {
           children: [
             Text(
               'No categories match "$query".',
-              style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
+              style: TextStyle(
+                  fontSize: 13,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 4),
@@ -1807,7 +1815,7 @@ class _CategoryTreeSelectorState extends State<_CategoryTreeSelector> {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(p.icon, size: 16, color: p.color),
+            Icon(p.icon, size: 16, color: ColorUtils.readableAccentOf(context, p.color)),
             const SizedBox(width: 6),
             Expanded(
               child: Text.rich(
@@ -1816,7 +1824,7 @@ class _CategoryTreeSelectorState extends State<_CategoryTreeSelector> {
                     text: p.displayName,
                     style: TextStyle(
                       fontWeight: FontWeight.w700,
-                      color: p.color,
+                      color: ColorUtils.readableAccentOf(context, p.color),
                     ),
                   ),
                   TextSpan(
@@ -1840,6 +1848,9 @@ class _CategoryTreeSelectorState extends State<_CategoryTreeSelector> {
     final p = widget.selectedCategory!.basePriority;
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    // Severity text at 4.5:1 on the tinted box (Medium orange was ~2:1).
+    final pText =
+        ColorUtils.onOwnTint(p.color, theme.scaffoldBackgroundColor, 0.07);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1871,7 +1882,7 @@ class _CategoryTreeSelectorState extends State<_CategoryTreeSelector> {
                     const SizedBox(height: 2),
                     Row(
                       children: [
-                        Icon(p.icon, size: 14, color: p.color),
+                        Icon(p.icon, size: 14, color: pText),
                         const SizedBox(width: 4),
                         Flexible(
                           child: Text(
@@ -1880,7 +1891,7 @@ class _CategoryTreeSelectorState extends State<_CategoryTreeSelector> {
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
-                              color: p.color,
+                              color: pText,
                             ),
                           ),
                         ),
@@ -1934,7 +1945,7 @@ class _CategoryTreeSelectorState extends State<_CategoryTreeSelector> {
             widget.selectedCategory!.description,
             style: TextStyle(
               fontSize: 12,
-              color: Colors.grey.shade600,
+              color: theme.colorScheme.onSurfaceVariant,
               fontStyle: FontStyle.italic,
               height: 1.5,
             ),
@@ -1983,7 +1994,7 @@ class _CategoryCard extends StatelessWidget {
             ),
             child: Row(
               children: [
-                Icon(p.icon, size: 18, color: p.color),
+                Icon(p.icon, size: 18, color: ColorUtils.readableAccentOf(context, p.color)),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(

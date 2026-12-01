@@ -233,8 +233,11 @@ class _ReportStatusCardState extends State<ReportStatusCard>
     final isResolved = widget.report.status == ReportStatus.solved ||
         widget.report.status == ReportStatus.archived;
     const stepLabels = ['Reported', 'Acknowledged', 'Under Review', 'In Progress', 'Resolved'];
-    final activeColor = Colors.green.shade600;
+    // Done/current steps in the shared success green at 4.5:1 (green.shade600
+    // was 3:1 as text); later steps' labels in the muted text colour.
+    final activeColor = ColorUtils.readableAccentOf(context, AppColors.success);
     const greyColor = Color(0xFFBDBDBD);
+    final mutedLabel = Theme.of(context).colorScheme.onSurfaceVariant;
     const size = 20.0;
 
     // Responsive stepper. Five labels side by side need ~420 logical px, so on
@@ -250,7 +253,7 @@ class _ReportStatusCardState extends State<ReportStatusCard>
 
     Color nodeColor(int i) {
       final done = step > i || (isResolved && step == i);
-      return done || (step == i && !isResolved) ? activeColor : greyColor;
+      return done || (step == i && !isResolved) ? activeColor : mutedLabel;
     }
 
     Widget node(int i) {
@@ -498,7 +501,8 @@ class _ReportStatusCardState extends State<ReportStatusCard>
                           fontSize: 13,
                           fontWeight: FontWeight.w500,
                           color: selectedRating > 0
-                              ? _starColor(selectedRating)
+                              ? ColorUtils.readableAccentOf(
+                                  ctx, _starColor(selectedRating))
                               : Colors.transparent,
                         ),
                         textAlign: TextAlign.center,
@@ -755,7 +759,12 @@ class _ReportStatusCardState extends State<ReportStatusCard>
     final statusColor = _getStatusColor(widget.report.status);
     final statusText = _getStatusText(widget.report.status);
     final statusIcon = _getStatusIcon(widget.report.status);
-    final priorityColor = widget.report.priority.color;
+    // Priority and status text sit on a wash of their own colour; adjusted
+    // to 4.5:1 there (Medium orange, Low green and Ongoing orange were not).
+    final surface = Theme.of(context).colorScheme.surface;
+    final priorityColor =
+        ColorUtils.onOwnTint(widget.report.priority.color, surface, 0.15);
+    final statusInk = ColorUtils.onOwnTint(statusColor, surface, 0.1);
     // Contrast-adjusted municipality accent so a dark LGU colour stays legible
     // as foreground text/icons on dark surfaces (dark mode).
     final accent = ColorUtils.readableAccentOf(context, widget.lguColor);
@@ -769,7 +778,7 @@ class _ReportStatusCardState extends State<ReportStatusCard>
             width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
             decoration: BoxDecoration(
-              color: priorityColor.withAlpha((255 * 0.15).round()),
+              color: widget.report.priority.color.withAlpha((255 * 0.15).round()),
               borderRadius: const BorderRadius.only(
                 topLeft: Radius.circular(12),
                 topRight: Radius.circular(12),
@@ -863,13 +872,13 @@ class _ReportStatusCardState extends State<ReportStatusCard>
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(statusIcon, color: statusColor, size: 16),
+                      Icon(statusIcon, color: statusInk, size: 16),
                       const SizedBox(width: 6),
                       Flexible(
                         child: Text(
                           statusText,
                           style: TextStyle(
-                            color: statusColor,
+                            color: statusInk,
                             fontWeight: FontWeight.bold,
                             fontSize: 12,
                           ),
@@ -907,8 +916,8 @@ class _ReportStatusCardState extends State<ReportStatusCard>
                       margin: const EdgeInsets.only(bottom: 6),
                       decoration: BoxDecoration(
                         color: (widget.report.photoSource == 'camera'
-                                ? Colors.green
-                                : Colors.orange)
+                                ? AppColors.success
+                                : AppColors.warning)
                             .withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(6),
                       ),
@@ -920,9 +929,12 @@ class _ReportStatusCardState extends State<ReportStatusCard>
                                 ? Icons.photo_camera
                                 : Icons.photo_library,
                             size: 13,
-                            color: widget.report.photoSource == 'camera'
-                                ? Colors.green.shade700
-                                : Colors.orange.shade800,
+                            color: ColorUtils.onOwnTint(
+                                widget.report.photoSource == 'camera'
+                                    ? AppColors.success
+                                    : AppColors.warning,
+                                surface,
+                                0.12),
                           ),
                           const SizedBox(width: 5),
                           Text(
@@ -932,9 +944,12 @@ class _ReportStatusCardState extends State<ReportStatusCard>
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
-                              color: widget.report.photoSource == 'camera'
-                                  ? Colors.green.shade800
-                                  : Colors.orange.shade900,
+                              color: ColorUtils.onOwnTint(
+                                  widget.report.photoSource == 'camera'
+                                      ? AppColors.success
+                                      : AppColors.warning,
+                                  surface,
+                                  0.12),
                             ),
                           ),
                         ],
@@ -1022,7 +1037,10 @@ class _ReportStatusCardState extends State<ReportStatusCard>
                           style: Theme.of(context)
                               .textTheme
                               .bodySmall
-                              ?.copyWith(color: Colors.grey),
+                              ?.copyWith(
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant),
                           overflow: TextOverflow.ellipsis,
                           maxLines: 1,
                         ),
@@ -1044,13 +1062,15 @@ class _ReportStatusCardState extends State<ReportStatusCard>
                               children: [
                                 Icon(Icons.check_circle,
                                     size: 14,
-                                    color: Colors.green.shade600),
+                                    color: ColorUtils.readableAccentOf(
+                                        context, AppColors.success)),
                                 const SizedBox(width: 4),
                                 Text(
                                   'Feedback submitted',
                                   style: TextStyle(
                                       fontSize: 12,
-                                      color: Colors.green.shade600),
+                                      color: ColorUtils.readableAccentOf(
+                                          context, AppColors.success)),
                                 ),
                               ],
                             )
@@ -1060,7 +1080,8 @@ class _ReportStatusCardState extends State<ReportStatusCard>
                                   style: TextStyle(fontSize: 12)),
                               onPressed: _showRatingSheet,
                               style: TextButton.styleFrom(
-                                foregroundColor: Colors.amber.shade700,
+                                foregroundColor: ColorUtils.readableAccentOf(
+                                    context, AppColors.warning),
                                 padding: const EdgeInsets.symmetric(
                                     horizontal: 8, vertical: 4),
                                 minimumSize: Size.zero,
@@ -1162,9 +1183,11 @@ class _ReportStatusCardState extends State<ReportStatusCard>
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 4),
-            const Text(
+            Text(
               'Show to LGU staff, or share/print to track this report',
-              style: TextStyle(color: Colors.grey, fontSize: 12),
+              style: TextStyle(
+                  color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+                  fontSize: 12),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 16),

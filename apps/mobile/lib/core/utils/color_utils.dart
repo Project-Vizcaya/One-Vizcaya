@@ -90,4 +90,10 @@ class ColorUtils {
     }
     return hsl.toColor();
   }
+
+  /// [color] as text or an icon on a light wash of itself ([alpha]) over
+  /// [surface], as on status chips and priority banners, at 4.5:1.
+  static Color onOwnTint(Color color, Color surface, double alpha) =>
+      textSafeAccent(
+          color, Color.alphaBlend(color.withValues(alpha: alpha), surface));
 }
