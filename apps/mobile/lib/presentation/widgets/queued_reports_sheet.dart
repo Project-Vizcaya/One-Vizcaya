@@ -218,7 +218,7 @@ class _QueuedReportsSheetState extends State<QueuedReportsSheet> {
                         children: [
                           Expanded(
                             child: Text(
-                              category.displayName,
+                              category.label,
                               style: const TextStyle(
                                 fontWeight: FontWeight.w600,
                                 fontSize: 14,

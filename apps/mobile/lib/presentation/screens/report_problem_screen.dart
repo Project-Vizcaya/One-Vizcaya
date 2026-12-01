@@ -226,14 +226,12 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
             RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         icon: const Icon(Icons.verified_user_outlined,
             color: Color(0xFF2E7D32), size: 40),
-        title: const Text('Verify your residency first'),
-        content: const Text(
-            'Only verified Nueva Vizcaya residents can submit reports. Verify '
-            'your residency once and you can report from anywhere.'),
+        title: Text(AppStrings.get('rpResidencyTitle')),
+        content: Text(AppStrings.get('rpResidencyBody')),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Later')),
+              child: Text(AppStrings.get('rpLater'))),
           ElevatedButton(
             onPressed: () {
               Navigator.pop(ctx);
@@ -242,7 +240,7 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
             style: ElevatedButton.styleFrom(
                 backgroundColor: const Color(0xFF2E7D32),
                 foregroundColor: Colors.white),
-            child: const Text('Verify now'),
+            child: Text(AppStrings.get('rpVerifyNow')),
           ),
         ],
       ),
@@ -508,7 +506,7 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
                   ? AppStrings.get('rpPriorityRaised')
                       .replaceAll('{n}', '${result.duplicateCount}')
                   : AppStrings.get('rpPriorityIs'))
-              .replaceAll('{priority}', result.priority.displayName);
+              .replaceAll('{priority}', result.priority.label);
       final next = await showReportOutcomeDialog(
         context,
         sent: true,
@@ -632,9 +630,7 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
                           const SizedBox(width: 12),
                           Expanded(
                             child: Text(
-                              'Verify your Nueva Vizcaya residency to submit '
-                              'reports. Tap to verify — then you can report '
-                              'from anywhere.',
+                              AppStrings.get('rpResidencyBanner'),
                               style: TextStyle(
                                   fontSize: 12.5,
                                   height: 1.4,
@@ -644,7 +640,7 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
                           TextButton(
                             onPressed: () => Navigator.of(context)
                                 .pushNamed('/verify-residency'),
-                            child: const Text('Verify'),
+                            child: Text(AppStrings.get('rpVerify')),
                           ),
                         ],
                       ),
@@ -909,9 +905,10 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
                             const SizedBox(width: 6),
                             Expanded(
                               child: Text(
-                                'Evidence timestamp: '
-                                '${AppDates.dateTime(_photoTimestamp!)}'
-                                '${(_photoLatitude != null && _photoLongitude != null) ? '\nGPS: ${_photoLatitude!.toStringAsFixed(5)}, ${_photoLongitude!.toStringAsFixed(5)}' : ''}',
+                                AppStrings.get('rpEvidenceTime').replaceAll(
+                                        '{date}',
+                                        AppDates.dateTime(_photoTimestamp!)) +
+                                    '${(_photoLatitude != null && _photoLongitude != null) ? '\nGPS: ${_photoLatitude!.toStringAsFixed(5)}, ${_photoLongitude!.toStringAsFixed(5)}' : ''}',
                                 style: TextStyle(
                                   fontSize: 12,
                                   color: ColorUtils.textSafeAccent(
@@ -1014,19 +1011,19 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
                   ),
                 ),
                 const SizedBox(height: 20),
-                const Text(
-                  'Attach Photo Evidence',
+                Text(
+                  AppStrings.get('rpPhotoSheetTitle'),
                   style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'Camera photos include a verified timestamp and GPS location.',
+                  AppStrings.get('rpPhotoCameraNote'),
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Gallery photos do not include a timestamp or GPS.',
+                  AppStrings.get('rpPhotoGalleryNote'),
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
                 ),
@@ -1293,8 +1290,7 @@ class _SubmissionOptionsCard extends StatelessWidget {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    'Submitted under your verified account so the LGU can '
-                    'follow up and keep records accountable.',
+                    AppStrings.get('rpIdentityNote'),
                     style: TextStyle(
                       fontSize: 12,
                       height: 1.35,
@@ -1613,13 +1609,6 @@ class _CategoryTreeSelectorState extends State<_CategoryTreeSelector> {
     ReportPriority.low,
   ];
 
-  static const _prioritySubtitles = {
-    ReportPriority.critical: 'Life, safety & major disasters',
-    ReportPriority.high: 'Urgent infrastructure & order',
-    ReportPriority.medium: 'Roads, utilities & environment',
-    ReportPriority.low: 'Community & general concerns',
-  };
-
   List<ReportCategory> _categoriesFor(ReportPriority p) =>
       ReportCategory.values.where((c) => c.basePriority == p).toList();
 
@@ -1651,7 +1640,7 @@ class _CategoryTreeSelectorState extends State<_CategoryTreeSelector> {
               const SizedBox(width: 6),
               Flexible(
                 child: Text(
-                  'Select Problem Category',
+                  AppStrings.get('rpCategoryTitle'),
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
@@ -1662,7 +1651,7 @@ class _CategoryTreeSelectorState extends State<_CategoryTreeSelector> {
               if (widget.hasError) ...[
                 const SizedBox(width: 8),
                 Text(
-                  '* Required',
+                  AppStrings.get('rpRequired'),
                   style: TextStyle(
                       fontSize: 12,
                       color: Theme.of(context).colorScheme.error),
@@ -1696,7 +1685,7 @@ class _CategoryTreeSelectorState extends State<_CategoryTreeSelector> {
           Padding(
             padding: const EdgeInsets.only(top: 6, left: 4),
             child: Text(
-              'Please pick a category (search or browse) to continue.',
+              AppStrings.get('rpPickCategoryInline'),
               style: TextStyle(
                   fontSize: 12, color: Theme.of(context).colorScheme.error),
             ),
@@ -1716,13 +1705,13 @@ class _CategoryTreeSelectorState extends State<_CategoryTreeSelector> {
       textInputAction: TextInputAction.search,
       decoration: InputDecoration(
         isDense: true,
-        hintText: 'Search e.g. "traffic", "flood", "streetlight"…',
+        hintText: AppStrings.get('rpSearchHint'),
         hintStyle: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.onSurfaceVariant),
         prefixIcon: Icon(Icons.search, size: 20, color: widget.primaryColor),
         suffixIcon: _query.isNotEmpty
             ? IconButton(
                 icon: const Icon(Icons.close, size: 18),
-                tooltip: 'Clear search',
+                tooltip: AppStrings.get('rpClearSearch'),
                 onPressed: () {
                   _searchCtrl.clear();
                   setState(() => _query = '');
@@ -1743,6 +1732,9 @@ class _CategoryTreeSelectorState extends State<_CategoryTreeSelector> {
   Widget _buildSearchResults(String query) {
     final matches = ReportCategory.values
         .where((c) =>
+            // In the app language and in English (the words people know).
+            c.label.toLowerCase().contains(query) ||
+            c.example.toLowerCase().contains(query) ||
             c.displayName.toLowerCase().contains(query) ||
             c.description.toLowerCase().contains(query))
         .toList();
@@ -1759,7 +1751,7 @@ class _CategoryTreeSelectorState extends State<_CategoryTreeSelector> {
         child: Column(
           children: [
             Text(
-              'No categories match "$query".',
+              AppStrings.get('rpNoMatch').replaceAll('{q}', query),
               style: TextStyle(
                   fontSize: 13,
                   color: Theme.of(context).colorScheme.onSurfaceVariant),
@@ -1767,7 +1759,7 @@ class _CategoryTreeSelectorState extends State<_CategoryTreeSelector> {
             ),
             const SizedBox(height: 4),
             Text(
-              "Report it under “Others” and describe it — the LGU will route it.",
+              AppStrings.get('rpNoMatchHelp'),
               style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
               textAlign: TextAlign.center,
             ),
@@ -1775,7 +1767,7 @@ class _CategoryTreeSelectorState extends State<_CategoryTreeSelector> {
             OutlinedButton.icon(
               onPressed: () => widget.onCategorySelected(ReportCategory.others),
               icon: const Icon(Icons.help_outline, size: 18),
-              label: const Text('Report under "Others"'),
+              label: Text(AppStrings.get('rpReportUnderOthers')),
               style: OutlinedButton.styleFrom(
                 foregroundColor: widget.primaryColor,
                 side: BorderSide(color: widget.primaryColor.withValues(alpha: 0.5)),
@@ -1794,7 +1786,8 @@ class _CategoryTreeSelectorState extends State<_CategoryTreeSelector> {
         Padding(
           padding: const EdgeInsets.only(bottom: 6, left: 2),
           child: Text(
-            '${matches.length} match${matches.length == 1 ? '' : 'es'}',
+            AppStrings.get(matches.length == 1 ? 'rpMatchOne' : 'rpMatchMany')
+                .replaceAll('{n}', '${matches.length}'),
             style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
           ),
         ),
@@ -1824,14 +1817,14 @@ class _CategoryTreeSelectorState extends State<_CategoryTreeSelector> {
               child: Text.rich(
                 TextSpan(children: [
                   TextSpan(
-                    text: p.displayName,
+                    text: p.label,
                     style: TextStyle(
                       fontWeight: FontWeight.w700,
                       color: ColorUtils.readableAccentOf(context, p.color),
                     ),
                   ),
                   TextSpan(
-                    text: ' · ${_prioritySubtitles[p]!}',
+                    text: ' · ${AppStrings.get('rpTier_${p.name}')}',
                     style: TextStyle(
                       color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
@@ -1873,7 +1866,7 @@ class _CategoryTreeSelectorState extends State<_CategoryTreeSelector> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      widget.selectedCategory!.displayName,
+                      widget.selectedCategory!.label,
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
@@ -1890,7 +1883,7 @@ class _CategoryTreeSelectorState extends State<_CategoryTreeSelector> {
                         Flexible(
                           child: Text(
                             AppStrings.get('rpSeverity')
-                                .replaceAll('{priority}', p.displayName),
+                                .replaceAll('{priority}', p.label),
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
@@ -1906,7 +1899,7 @@ class _CategoryTreeSelectorState extends State<_CategoryTreeSelector> {
               // The chip stays small; its tap area is 48 dp tall.
               Semantics(
                 button: true,
-                label: 'Change category',
+                label: AppStrings.get('rpChangeCategory'),
                 excludeSemantics: true,
                 child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
@@ -1925,7 +1918,7 @@ class _CategoryTreeSelectorState extends State<_CategoryTreeSelector> {
                     borderRadius: BorderRadius.circular(6),
                   ),
                   child: Text(
-                    'Change',
+                    AppStrings.get('rpChange'),
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
@@ -1945,7 +1938,7 @@ class _CategoryTreeSelectorState extends State<_CategoryTreeSelector> {
         Padding(
           padding: const EdgeInsets.only(top: 8, left: 4, right: 4),
           child: Text(
-            widget.selectedCategory!.description,
+            widget.selectedCategory!.example,
             style: TextStyle(
               fontSize: 12,
               color: theme.colorScheme.onSurfaceVariant,
@@ -2004,7 +1997,7 @@ class _CategoryCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        category.displayName,
+                        category.label,
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
@@ -2015,7 +2008,7 @@ class _CategoryCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        category.description,
+                        category.example,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(

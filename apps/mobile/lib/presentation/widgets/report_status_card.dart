@@ -148,24 +148,8 @@ class _ReportStatusCardState extends State<ReportStatusCard>
     }
   }
 
-  String _getStatusText(ReportStatus status) {
-    switch (status) {
-      case ReportStatus.reported:
-        return 'Reported';
-      case ReportStatus.acknowledged:
-        return 'Acknowledged';
-      case ReportStatus.underReview:
-        return 'Under Review';
-      case ReportStatus.ongoing:
-        return 'Ongoing Process';
-      case ReportStatus.solved:
-        return 'Problem Solved';
-      case ReportStatus.archived:
-        return 'Archived';
-      case ReportStatus.closed:
-        return 'Closed — no action taken';
-    }
-  }
+  String _getStatusText(ReportStatus status) =>
+      AppStrings.get('rpStatus_${status.name}');
 
   // ── POLISH 1: Animated Step Tracker ─────────────────────────────────────
   int _currentStep(ReportStatus status) {
@@ -204,7 +188,12 @@ class _ReportStatusCardState extends State<ReportStatusCard>
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Closed without action: ${ProblemReport.dispositionLabel(r.disposition)}',
+            AppStrings.get('rpClosedHeading').replaceAll(
+                '{reason}',
+                AppStrings.get('rpDisposition_${r.disposition}') ==
+                        'rpDisposition_${r.disposition}'
+                    ? ProblemReport.dispositionLabel(r.disposition)
+                    : AppStrings.get('rpDisposition_${r.disposition}')),
             style: TextStyle(
               fontWeight: FontWeight.w700,
               fontSize: 13,
@@ -212,11 +201,9 @@ class _ReportStatusCardState extends State<ReportStatusCard>
             ),
           ),
           const SizedBox(height: 4),
-          const Text(
-            'The LGU reviewed this report and closed it without action. If you '
-            'believe this is a mistake, contact your LGU or file a new report '
-            'with more detail.',
-            style: TextStyle(fontSize: 12, height: 1.35),
+          Text(
+            AppStrings.get('rpClosedBody'),
+            style: const TextStyle(fontSize: 12, height: 1.35),
           ),
         ],
       ),
@@ -230,7 +217,10 @@ class _ReportStatusCardState extends State<ReportStatusCard>
     // pulsing active outline and never shows its checkmark.
     final isResolved = widget.report.status == ReportStatus.solved ||
         widget.report.status == ReportStatus.archived;
-    const stepLabels = ['Reported', 'Acknowledged', 'Under Review', 'In Progress', 'Resolved'];
+    final stepLabels = [
+      for (final k in ['reported', 'acknowledged', 'underReview', 'ongoing', 'solved'])
+        AppStrings.get('rpStep_$k'),
+    ];
     // Done/current steps in the shared success green at 4.5:1 (green.shade600
     // was 3:1 as text); later steps' labels in the muted text colour.
     final activeColor = ColorUtils.readableAccentOf(context, AppColors.success);
@@ -246,8 +236,11 @@ class _ReportStatusCardState extends State<ReportStatusCard>
     // single summary instead of five fragments.
     final current = step.clamp(0, stepLabels.length - 1);
     final summary = isResolved
-        ? 'Resolved'
-        : 'Step ${current + 1} of ${stepLabels.length} · ${stepLabels[current]}';
+        ? stepLabels.last
+        : AppStrings.get('rpProgressStep')
+            .replaceAll('{n}', '${current + 1}')
+            .replaceAll('{total}', '${stepLabels.length}')
+            .replaceAll('{label}', stepLabels[current]);
 
     Color nodeColor(int i) {
       final done = step > i || (isResolved && step == i);
@@ -295,7 +288,7 @@ class _ReportStatusCardState extends State<ReportStatusCard>
     }
 
     return Semantics(
-      label: 'Report progress: $summary',
+      label: AppStrings.get('rpProgressA11y').replaceAll('{summary}', summary),
       excludeSemantics: true,
       child: LayoutBuilder(builder: (context, c) {
         final scale = MediaQuery.textScalerOf(context).scale(1);
@@ -348,22 +341,8 @@ class _ReportStatusCardState extends State<ReportStatusCard>
     bool submitting = false;
     bool showThanks = false;
 
-    String _ratingLabel(int rating) {
-      switch (rating) {
-        case 1:
-          return 'Poor — Not resolved';
-        case 2:
-          return 'Fair — Partially resolved';
-        case 3:
-          return 'Good — Mostly resolved';
-        case 4:
-          return 'Very Good — Well handled';
-        case 5:
-          return 'Excellent! — Fully resolved';
-        default:
-          return '';
-      }
-    }
+    String _ratingLabel(int rating) =>
+        rating >= 1 && rating <= 5 ? AppStrings.get('rpRating$rating') : '';
 
     Color _starColor(int rating) {
       if (rating <= 2) return Colors.orange.shade300;
@@ -398,14 +377,14 @@ class _ReportStatusCardState extends State<ReportStatusCard>
                         color: ColorUtils.readableAccentOf(ctx, AppColors.success),
                         size: 64),
                     const SizedBox(height: 16),
-                    const Text(
-                      'Thank you!',
+                    Text(
+                      AppStrings.get('rpThanks'),
                       style:
                           TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      'Your feedback has been submitted.',
+                      AppStrings.get('rpFeedbackSent'),
                       style: TextStyle(fontSize: 14, color: muted),
                     ),
                   ],
@@ -442,8 +421,8 @@ class _ReportStatusCardState extends State<ReportStatusCard>
                     ),
                   ),
                   const SizedBox(height: 20),
-                  const Text(
-                    'How was this resolved?',
+                  Text(
+                    AppStrings.get('rpRateTitle'),
                     style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                     textAlign: TextAlign.center,
                   ),
@@ -526,7 +505,7 @@ class _ReportStatusCardState extends State<ReportStatusCard>
                     controller: commentController,
                     maxLines: 3,
                     decoration: InputDecoration(
-                      hintText: 'Additional comments (optional)',
+                      hintText: AppStrings.get('rpRateComment'),
                       filled: true,
                       fillColor:
                           sheetTheme.colorScheme.surfaceContainerHighest,
@@ -596,7 +575,7 @@ class _ReportStatusCardState extends State<ReportStatusCard>
                                 } catch (e) {
                                   setSheetState(() => submitting = false);
                                   ToastUtils.showError(
-                                      'Failed to submit feedback. Try again.');
+                                      AppStrings.get('rpFeedbackFailed'));
                                 }
                               },
                         style: ElevatedButton.styleFrom(
@@ -619,7 +598,7 @@ class _ReportStatusCardState extends State<ReportStatusCard>
                                   color: Colors.white,
                                 ),
                               )
-                            : const Text('Submit',
+                            : Text(AppStrings.get('rpRateSubmit'),
                                 style: TextStyle(
                                     fontSize: 16,
                                     fontWeight: FontWeight.w600)),
@@ -803,7 +782,8 @@ class _ReportStatusCardState extends State<ReportStatusCard>
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
-                    '${widget.report.priority.displayName} Priority',
+                    AppStrings.get('rpPriorityBanner')
+                        .replaceAll('{priority}', widget.report.priority.label),
                     style: TextStyle(
                       color: priorityColor,
                       fontWeight: FontWeight.bold,
@@ -853,7 +833,7 @@ class _ReportStatusCardState extends State<ReportStatusCard>
                       child: Padding(
                         padding: const EdgeInsets.only(top: 12),
                         child: Text(
-                          widget.report.category.displayName,
+                          widget.report.category.label,
                           style: Theme.of(context)
                               .textTheme
                               .bodyLarge
@@ -950,9 +930,9 @@ class _ReportStatusCardState extends State<ReportStatusCard>
                           ),
                           const SizedBox(width: 5),
                           Text(
-                            widget.report.photoSource == 'camera'
-                                ? 'Live camera · GPS-stamped'
-                                : 'From gallery · unverified',
+                            AppStrings.get(widget.report.photoSource == 'camera'
+                                ? 'rpPhotoTagCamera'
+                                : 'rpPhotoTagGallery'),
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
@@ -1033,7 +1013,8 @@ class _ReportStatusCardState extends State<ReportStatusCard>
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'Reported on: ${AppDates.dateTime(widget.report.reportedAt)}',
+                        AppStrings.get('rpReportedOn').replaceAll(
+                            '{date}', AppDates.dateTime(widget.report.reportedAt)),
                         style: Theme.of(context).textTheme.bodyMedium,
                       ),
                     ),
@@ -1086,7 +1067,7 @@ class _ReportStatusCardState extends State<ReportStatusCard>
                                         context, AppColors.success)),
                                 const SizedBox(width: 4),
                                 Text(
-                                  'Feedback submitted',
+                                  AppStrings.get('rpFeedbackDone'),
                                   style: TextStyle(
                                       fontSize: 12,
                                       color: ColorUtils.readableAccentOf(
@@ -1096,7 +1077,7 @@ class _ReportStatusCardState extends State<ReportStatusCard>
                             )
                           : TextButton.icon(
                               icon: const Icon(Icons.star_outline, size: 16),
-                              label: const Text('Rate Resolution',
+                              label: Text(AppStrings.get('rpRateResolution'),
                                   style: TextStyle(fontSize: 12)),
                               onPressed: _showRatingSheet,
                               style: TextButton.styleFrom(
@@ -1113,7 +1094,7 @@ class _ReportStatusCardState extends State<ReportStatusCard>
                       alignment: Alignment.centerRight,
                       child: OutlinedButton.icon(
                         icon: const Icon(Icons.qr_code, size: 16),
-                        label: const Text('Show QR',
+                        label: Text(AppStrings.get('rpShowQr'),
                             style: TextStyle(fontSize: 12)),
                         onPressed: widget.report.id.isEmpty ? null : () => _showReportQr(context),
                         style: OutlinedButton.styleFrom(
@@ -1165,8 +1146,8 @@ class _ReportStatusCardState extends State<ReportStatusCard>
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text(
-              'Report QR Code',
+            Text(
+              AppStrings.get('rpQrTitle'),
               style:
                   TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
             ),
@@ -1194,14 +1175,14 @@ class _ReportStatusCardState extends State<ReportStatusCard>
                 textAlign: TextAlign.center,
               ),
             Text(
-              '${widget.report.category.displayName} • ${_getStatusText(widget.report.status)}',
+              '${widget.report.category.label} • ${_getStatusText(widget.report.status)}',
               style: const TextStyle(
                   fontWeight: FontWeight.w600, fontSize: 13),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 4),
             Text(
-              'Show to LGU staff, or share/print to track this report',
+              AppStrings.get('rpQrHelp'),
               style: TextStyle(
                   color: Theme.of(ctx).colorScheme.onSurfaceVariant,
                   fontSize: 12),
@@ -1214,7 +1195,7 @@ class _ReportStatusCardState extends State<ReportStatusCard>
                   child: OutlinedButton.icon(
                     onPressed: () => _shareQrImage(qrKey),
                     icon: const Icon(Icons.share, size: 18),
-                    label: const Text('Share'),
+                    label: Text(AppStrings.get('rpShare')),
                     style: OutlinedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 12),
                     ),
@@ -1225,7 +1206,7 @@ class _ReportStatusCardState extends State<ReportStatusCard>
                   child: ElevatedButton.icon(
                     onPressed: () => _saveQrImage(qrKey),
                     icon: const Icon(Icons.download, size: 18),
-                    label: const Text('Save Image'),
+                    label: Text(AppStrings.get('rpSaveImage')),
                     style: ElevatedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 12),
                     ),

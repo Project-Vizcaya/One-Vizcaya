@@ -171,8 +171,8 @@ class _ReportStatusScreenState extends State<ReportStatusScreen> {
                         return Padding(
                           padding: const EdgeInsets.only(right: 6),
                           child: FilterChip(
-                            avatar: Icon(priority.icon, size: 14, color: priority.color, semanticLabel: priority.displayName),
-                            label: Text(priority.displayName),
+                            avatar: Icon(priority.icon, size: 14, color: priority.color, semanticLabel: priority.label),
+                            label: Text(priority.label),
                             selected: _filterPriority == priority,
                             selectedColor: priority.color.withAlpha((255 * 0.2).round()),
                             onSelected: (_) => setState(() => _filterPriority = priority),

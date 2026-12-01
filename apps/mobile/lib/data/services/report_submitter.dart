@@ -14,6 +14,7 @@ import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../../core/utils/connectivity_probe.dart';
+import '../../core/l10n/app_strings.dart';
 import '../../core/utils/toast_utils.dart';
 import '../../domain/enums/report_category.dart';
 import '../../domain/enums/report_priority.dart';
@@ -264,9 +265,9 @@ class QueueFlusher with WidgetsBindingObserver {
     try {
       final delivered = (await deliverQueued()).delivered;
       if (delivered > 0) {
-        ToastUtils.showSuccess(delivered == 1
-            ? 'Your saved report was sent.'
-            : '$delivered saved reports were sent.');
+        ToastUtils.showSuccess(AppStrings.get(
+                delivered == 1 ? 'rpQueuedSentOne' : 'rpQueuedSentMany')
+            .replaceAll('{n}', '$delivered'));
       }
     } catch (e) {
       debugPrint('QueueFlusher.flush error: $e');

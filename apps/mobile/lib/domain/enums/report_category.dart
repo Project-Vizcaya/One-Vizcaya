@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
 // One Vizcaya. Use is governed by the LICENSE file at the repository root.
 
+import '../../core/l10n/app_strings.dart';
 import 'report_priority.dart';
 
 /// Each category carries a [basePriority] that represents the inherent urgency
@@ -143,6 +144,18 @@ enum ReportCategory {
   final ReportPriority basePriority;
 
   const ReportCategory(this.displayName, this.description, this.basePriority);
+
+  /// The name shown to residents, in the app language. [displayName] stays
+  /// the stored value: Firestore, the console and the Hub match on it.
+  String get label => _t('cat_$name', displayName);
+
+  /// The examples line under the name, in the app language.
+  String get example => _t('catEx_$name', description);
+
+  static String _t(String key, String fallback) {
+    final v = AppStrings.get(key);
+    return v == key ? fallback : v;
+  }
 
   static ReportCategory fromString(String categoryString) {
     return ReportCategory.values.firstWhere(
