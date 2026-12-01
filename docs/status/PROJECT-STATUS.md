@@ -1,6 +1,6 @@
 # One Vizcaya: project status (what's done, being built, queued)
 
-**Last updated:** 1 December 2026, 04:50 UTC (12:50 PM Philippine time). Merged so far: Audit Log, SOS + responders, Broadcasts, Users + 6.3 (all tests pass: 187 functions, 204 rules/emulator, 106 app, web build). I update this file as each part
+**Last updated:** 1 December 2026, 10:30 UTC (6:30 PM Philippine time). Merged so far: Audit Log, SOS + responders, Broadcasts, Users + 6.3, App report flow (all tests pass: 187 functions, 204 rules/emulator, 335 app, web build).
 finishes. If it stops being updated, the newest state is whatever is on the branch below.
 
 **Where the work is:** branch `claude/one-vizcaya-general-updates-QhJAr`. `main` holds everything up to the
@@ -64,43 +64,43 @@ page role change must also update the sign-in permission. ⏳
 
 ## 3. App review items P1–P7
 
-Report-flow items are on `fix/mobile-report` (🔄 being built now); sign-in/setup items are on
-`fix/mobile-signin` (🔄 just started).
+Report-flow items: 🔀 built and MERGED (`fix/mobile-report`; independent review still to run). Sign-in/setup
+items: 🔄 being built on `fix/mobile-signin`.
 
 | # | Item | Status |
 |---|---|---|
 | **P1** | **Safety and lost reports** | |
-| 1 | SMS to the placeholder number | 🔄 committed: SMS only to a confirmed town number |
-| 2 | Offline reports filed twice | 🔄 committed: one report when offline |
-| 3 | Offline turns off GPS and photos | 🔄 committed |
-| 4 | GPS required online | 🔄 committed: GPS not required |
-| 5 | "Pending" forever | 🔄 committed: "Not sent" with Call / Edit / Delete |
-| 6 | Offline form stays open; spam-like block | 🔄 committed |
+| 1 | SMS to the placeholder number | 🔀 merged: SMS only to a confirmed town number |
+| 2 | Offline reports filed twice | 🔀 merged: one report when offline |
+| 3 | Offline turns off GPS and photos | 🔀 merged |
+| 4 | GPS required online | 🔀 merged: GPS not required |
+| 5 | "Pending" forever | 🔀 merged: "Not sent" with Call / Edit / Delete |
+| 6 | Offline form stays open; spam-like block | 🔀 merged |
 | **P2** | **Sign-in failures** | |
 | 7–13 | Raw errors, resend, code box, +63 numbers, false "failed", setup loop, spinners | 🔄 being built (`fix/mobile-signin`) |
 | **P3** | **Privacy and trust** | |
 | 14 | Setup saves GPS without saying so | 🔄 `fix/mobile-signin` |
-| 15 | QR holds account ID and GPS | 🔄 committed: report and incident IDs only |
+| 15 | QR holds account ID and GPS | 🔀 merged: report and incident IDs only |
 | 16 | "Help" does nothing | 🔄 `fix/mobile-signin` |
 | 17 | Biometrics just sends an SMS; saved number survives | 🔄 `fix/mobile-signin` |
-| 18 | Temp photos kept; Clear Queue doesn't ask | 🔄 committed |
+| 18 | Temp photos kept; Clear Queue doesn't ask | 🔀 merged |
 | **P4** | **Language** | |
 | 19 | Login, setup, privacy English only | 🔄 `fix/mobile-signin` |
-| 20 | Report flow English only | 🔄 `fix/mobile-report` (not yet committed) |
+| 20 | Report flow English only | 🔀 merged (Tagalog and Ilocano; native-speaker review in docs/2-fill-in/translation-review.md) |
 | **P5** | **Readability and accessibility** | |
 | 21, 22 | Login contrast; setup unreadable for light towns/dark mode | 🔄 `fix/mobile-signin` |
-| 23 | Dark-mode sheets white | 🔄 `fix/mobile-report` |
-| 24 | Priority tiles overflow | 🔄 committed |
-| 25–27 | Status colours, report card tap targets/stars, screen reader labels | 🔄 `fix/mobile-report` |
+| 23 | Dark-mode sheets white | 🔀 merged |
+| 24 | Priority tiles overflow | 🔀 merged |
+| 25–27 | Status colours, report card tap targets/stars, screen reader labels | 🔀 merged |
 | **P6** | **Accuracy and clarity** | |
-| 28 | Attach GPS erases landmark | 🔄 committed |
-| 29, 30 | Photo messages; gallery tag | 🔄 committed |
-| 31 | Success message: reference number, blank form | 🔄 committed |
-| 32 | Description 30–75 characters | 🔄 committed: 10–500, counter red only when it matters |
+| 28 | Attach GPS erases landmark | 🔀 merged |
+| 29, 30 | Photo messages; gallery tag | 🔀 merged |
+| 31 | Success message: reference number, blank form | 🔀 merged |
+| 32 | Description 30–75 characters | 🔀 merged: 10–500, counter red only when it matters |
 | 33 | Consent checkbox; greyed-out button | 🔄 `fix/mobile-signin` |
 | **P7** | **Polish** | |
-| 34, 35 | Category first; proxy switch after it | 🔄 committed |
-| 36 | Three date formats | 🔄 `fix/mobile-report` |
+| 34, 35 | Category first; proxy switch after it | 🔀 merged |
+| 36 | Three date formats | 🔀 merged |
 | 37 | "Send code", helper text, "Not your number? Sign out" | 🔄 `fix/mobile-signin` |
 
 "Committed" means the change is on the part's branch but not yet reviewed, merged or tested on a phone.
