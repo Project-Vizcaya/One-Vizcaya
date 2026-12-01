@@ -89,12 +89,14 @@ interface UvSlot {
 
 const _MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-// WHO UV Index risk bands.
+// WHO UV Index risk bands. The bands are for whole numbers, so the reading
+// is rounded first (5.8 is UV 6, High) and shown rounded.
 function uvLevel(uv: number): { label: string; color: string } {
-  if (uv < 3) return { label: "Low", color: "#2E7D32" };
-  if (uv < 6) return { label: "Moderate", color: "#F9A825" };
-  if (uv < 8) return { label: "High", color: "#E65100" };
-  if (uv < 11) return { label: "Very High", color: "#C62828" };
+  const i = Math.round(uv);
+  if (i <= 2) return { label: "Low", color: "#2E7D32" };
+  if (i <= 5) return { label: "Moderate", color: "#F9A825" };
+  if (i <= 7) return { label: "High", color: "#E65100" };
+  if (i <= 10) return { label: "Very High", color: "#C62828" };
   return { label: "Extreme", color: "#6A1B9A" };
 }
 
@@ -155,7 +157,7 @@ function WeatherPage() {
             key: t,
             dateLabel: `${_MONTHS[m - 1]} ${dd}`,
             timeLabel: `${h12} ${hour < 12 ? "AM" : "PM"}`,
-            uv: Math.round((values[i] ?? 0) * 10) / 10,
+            uv: Math.round(values[i] ?? 0),
           });
         }
         setUv(slots);
