@@ -30,7 +30,7 @@ const asHole = (ring: LatLng[]) =>
 export interface TownFill { fill: string; stroke: string; opacity: number }
 
 export function BoundaryLayer({
-  set, scope, borders = true, fillFor, labelOffset,
+  set, scope, borders = true, fillFor, labelOffsetPx = 0,
 }: {
   set: BoundarySet;
   /** The municipality in scope, or null for the whole province. */
@@ -39,8 +39,8 @@ export function BoundaryLayer({
   borders?: boolean;
   /** Fill each town (the Incident Map's intensity colours). */
   fillFor?: (name: string) => TownFill;
-  /** Push a town's name this many pixels below its point (under the Incident Map's zone bubbles). */
-  labelOffset?: (name: string) => number;
+  /** Push names this many pixels below their point (the Incident Map's zone bubbles sit just above it). */
+  labelOffsetPx?: number;
 }) {
   const zoom = useMapZoom();
   const [hover, setHover] = useState<string | null>(null);
@@ -57,14 +57,14 @@ export function BoundaryLayer({
       Number(b.name === scope) - Number(a.name === scope) || size(b) - size(a));
     for (const t of order) {
       const { x, y } = worldPixel(t.label, zoom);
-      const w = townLabel(t.name).length * 7 + 12, h = 18, cy = y + (labelOffset?.(t.name) ?? 0);
+      const w = townLabel(t.name).length * 7 + 12, h = 18, cy = y + labelOffsetPx;
       const box = { x0: x - w / 2, x1: x + w / 2, y0: cy - h / 2, y1: cy + h / 2 };
       if (boxes.some((b) => b.x0 < box.x1 && box.x0 < b.x1 && b.y0 < box.y1 && box.y0 < b.y1)) continue;
       boxes.push(box);
       out.add(t.name);
     }
     return out;
-  }, [set, zoom, scope, labelOffset]);
+  }, [set, zoom, scope, labelOffsetPx]);
 
   // Names fade out between town and street zoom.
   const labelOpacity = zoom === null || zoom <= 11 ? 1 : zoom === 12 ? 0.75 : zoom === 13 ? 0.45 : 0;
@@ -118,7 +118,7 @@ export function BoundaryLayer({
                 opacity: hover === t.name ? 1 : labelOpacity,
                 textShadow: "0 0 2px #fff, 0 0 2px #fff, 0 0 4px #fff",
                 display: "inline-block",
-                transform: labelOffset ? `translateY(${labelOffset(t.name)}px)` : undefined,
+                transform: labelOffsetPx ? `translateY(${labelOffsetPx}px)` : undefined,
               }}
             >
               {townLabel(t.name)}
