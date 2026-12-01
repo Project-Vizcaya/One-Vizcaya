@@ -774,6 +774,31 @@ async function finishDelivery(ref, result) {
   }
 }
 
+// ── FCM token ownership (D4.2) ──────────────────────────────────────────────
+// A phone's token belongs to the account signed in on it now. When a profile
+// gets a token, remove that same token from any other profile (e.g. the admin
+// account last used on this phone), so the phone stops receiving the other
+// account's pushes. Removal fires this trigger again, as a no-op.
+const { onDocumentWritten } = require("firebase-functions/v2/firestore");
+const { claimedToken } = require("./messaging/tokens");
+
+exports.onFcmTokenClaimed = onDocumentWritten("users/{userId}", async (event) => {
+  const token = claimedToken(event.data?.before?.data(), event.data?.after?.data());
+  if (!token) return;
+  const db = admin.firestore();
+  const holders = await db.collection("users").where("fcmToken", "==", token).get();
+  for (const doc of holders.docs) {
+    if (doc.id === event.params.userId) continue;
+    await db.runTransaction(async (tx) => {
+      const snap = await tx.get(doc.ref);
+      // Only if it still holds this token (it may have re-registered since).
+      if (snap.exists && snap.data().fcmToken === token) {
+        tx.update(doc.ref, { fcmToken: admin.firestore.FieldValue.delete() });
+      }
+    }).catch((e) => console.error(`Could not release token from ${doc.id}:`, e));
+  }
+});
+
 /**
  * Sends a push notification to all users in a municipality
  * when a broadcast document is created.
