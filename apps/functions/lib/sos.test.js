@@ -6,7 +6,8 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const {
-  closureOf, newlyAbuse, closureMessage, openedSummary, closedSummary, NOTICE_RESOLVED, NOTICE_CLOSED,
+  closureOf, historyChange, applyHistory, priorClosures, priorFlagReason, closureMessage,
+  openedSummary, closedSummary, NOTICES,
 } = require("./sos");
 
 const open = { uid: "res", name: "Juan Dela Cruz", municipality: "Bambang", barangay: "Poblacion", status: "active" };
@@ -38,24 +39,66 @@ test("location updates, dispatch and edits to a closed SOS are not closures", ()
   assert.equal(closureOf({ ...open, status: "cancelled" }, { ...open, status: "resolved" }), null);
 });
 
-test("misuse counts once, when the reason first becomes abuse", () => {
-  assert.equal(newlyAbuse(open, { ...open, status: "resolved", closureReason: "abuse" }), true);
-  assert.equal(newlyAbuse(open, { ...open, status: "resolved", disposition: "abuse" }), true);
-  const abused = { ...open, status: "resolved", closureReason: "abuse" };
-  assert.equal(newlyAbuse(abused, { ...abused, note: "x" }), false);
-  assert.equal(newlyAbuse(open, { ...open, status: "resolved", closureReason: "false_alarm" }), false);
+test("a false alarm or misuse closure adds to the resident's record; resolved doesn't", () => {
+  const closed = (reason) => ({ ...open, status: "resolved", closureReason: reason });
+  assert.deepEqual(historyChange(open, closed("false_alarm")), { add: "false_alarm", remove: null });
+  assert.deepEqual(historyChange(open, { ...open, status: "resolved", disposition: "abuse" }), { add: "abuse", remove: null });
+  assert.equal(historyChange(open, closed("resolved")), null);
+  assert.equal(historyChange(open, { ...open, status: "cancelled" }), null);
+  // Edits to a closed SOS don't count twice; a changed reason moves the count.
+  assert.equal(historyChange(closed("abuse"), { ...closed("abuse"), note: "x" }), null);
+  assert.deepEqual(historyChange(closed("false_alarm"), closed("abuse")), { add: "abuse", remove: "false_alarm" });
+  assert.deepEqual(historyChange(closed("abuse"), { ...open, status: "active" }), { add: null, remove: "abuse" });
+  // Staff marking an SOS the resident ended themselves counts too.
+  assert.deepEqual(historyChange({ ...open, status: "cancelled" }, closed("abuse")), { add: "abuse", remove: null });
 });
 
-test("the resident's push carries a data part and neutral text", () => {
+test("the record keeps counts and the date of the last of each", () => {
+  const first = applyHistory(undefined, { add: "false_alarm", remove: null }, "s1", "T1");
+  assert.deepEqual(first, { falseAlarmCount: 1, abuseCount: 0, lastFalseAlarmAt: "T1", lastSosId: "s1" });
+  const moved = applyHistory(first, { add: "abuse", remove: "false_alarm" }, "s1", "T2");
+  assert.deepEqual(moved, { falseAlarmCount: 0, abuseCount: 1, lastAbuseAt: "T2", lastSosId: "s1" });
+  assert.deepEqual(applyHistory({ abuseCount: 0 }, { add: null, remove: "abuse" }, "s1", "T3"),
+    { falseAlarmCount: 0, abuseCount: 0 });
+});
+
+test("staff see earlier closures; only repeated misuse flags, false alarms never do", () => {
+  assert.equal(priorClosures(undefined), null);
+  assert.equal(priorClosures({ falseAlarmCount: 0, abuseCount: 0 }), null);
+  const p = priorClosures({ falseAlarmCount: 3, lastFalseAlarmAt: "T", lastSosId: "s9", lastEventId: "e" });
+  assert.deepEqual(p, { falseAlarmCount: 3, abuseCount: 0, lastFalseAlarmAt: "T", lastAbuseAt: null });
+  assert.equal(priorFlagReason(p, {}), null);
+  assert.equal(priorFlagReason(priorClosures({ abuseCount: 1 }), {}), null);
+  assert.equal(priorFlagReason(priorClosures({ abuseCount: 2 }), {}), "2 earlier SOS closed as misuse");
+  // Misuse counted on the profile before sos_history existed still flags.
+  assert.equal(priorFlagReason(null, { sosAbuseCount: 2 }), "prior false / abuse reports");
+  assert.equal(priorFlagReason(null, { sosFlagged: true }), "prior false / abuse reports");
+  assert.equal(priorFlagReason(null, undefined), null);
+});
+
+test("the resident's push carries a data part and the notice for how it ended", () => {
   const m = closureMessage("tok", "s1", "resolved");
   assert.equal(m.token, "tok");
   assert.deepEqual(m.data, { type: "sos_closed", sosId: "s1", closureReason: "resolved", click_action: "FLUTTER_NOTIFICATION_CLICK" });
-  assert.equal(m.notification.body, NOTICE_RESOLVED);
-  for (const r of ["false_alarm", "abuse"]) {
-    const n = closureMessage("tok", "s1", r);
-    assert.equal(n.notification.body, NOTICE_CLOSED);
-    assert.equal(n.data.closureReason, r);
-    assert.doesNotMatch(JSON.stringify(n.notification), /false|abuse|misuse/i);
+  assert.deepEqual([m.notification.title, m.notification.body], NOTICES.resolved);
+  assert.match(m.notification.body, /call 911 or press SOS again/);
+
+  const f = closureMessage("tok", "s1", "false_alarm");
+  assert.equal(f.data.closureReason, "false_alarm");
+  assert.deepEqual([f.notification.title, f.notification.body], NOTICES.false_alarm);
+  assert.match(f.notification.body, /accidental presses happen/);
+  assert.match(f.notification.body, /I'm safe now/);
+
+  // Misuse warns; a repeat says the LGU may contact them. No text suggests a
+  // limit or a block, and every one says how to get help.
+  assert.equal(closureMessage("tok", "s1", "abuse").notification.body, NOTICES.abuse[1]);
+  assert.equal(closureMessage("tok", "s1", "abuse", 1).notification.body, NOTICES.abuse[1]);
+  assert.equal(closureMessage("tok", "s1", "abuse", 2).notification.body, NOTICES.abuse_repeat[1]);
+  assert.match(NOTICES.abuse[1], /never blocked/);
+  assert.match(NOTICES.abuse_repeat[1], /LGU may contact you/);
+  for (const [, body] of Object.values(NOTICES)) {
+    assert.match(body, /call 911/);
+    assert.doesNotMatch(body, /suspend|disabled|\bban/i);
   }
 });
 

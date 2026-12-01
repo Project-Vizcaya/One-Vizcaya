@@ -257,7 +257,9 @@ service cloud.firestore {
     function serverOnlyCollections() {
       return ['pagasa_products', 'alert_drafts', 'system_health',
               'weather_pagasa', 'weather_pagasa_points',
-              'hazard_signals', 'hazard_feed_status', 'ai_usage'];
+              'hazard_signals', 'hazard_feed_status', 'ai_usage',
+              // A resident's record of SOS closed as false alarm / misuse.
+              'sos_history'];
     }
 
     // ─── User profiles ──────────────────────────────────────────────────────
@@ -665,12 +667,14 @@ service cloud.firestore {
     match /sos_alerts/{alertId} {
       // Citizens create their OWN beacon, active + unverified — they cannot
       // self-verify or pre-clear an abuse flag (those are operator/server only),
-      // nor create one already closed.
+      // nor create one already closed, nor write the earlier-closures record
+      // the server copies onto it from sos_history.
       allow create: if isAuth()
                     && request.resource.data.uid == request.auth.uid
                     && request.resource.data.status == 'active'
                     && request.resource.data.get('verified', false) == false
-                    && !request.resource.data.keys().hasAny(sosClosureFields());
+                    && !request.resource.data.keys().hasAny(sosClosureFields())
+                    && !('priorClosures' in request.resource.data);
       allow read:   if isOwner(resource.data.uid)
                     || isProvincialAdmin()
                     || municipalScoped(resource.data)

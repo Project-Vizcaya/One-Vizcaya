@@ -930,6 +930,7 @@ exports.onSosAlertCreated = onDocumentCreated(
     // history of false/abuse dispositions. Flagged alerts are shown last and
     // marked "verify before dispatch" — a real emergency is never dropped.
     let flagReason = null;
+    let prior = null;
     try {
       // Burst detection: > 3 SOS within a 10-minute rolling window.
       const rateRef = db.collection("sos_rate").doc(uid);
@@ -955,19 +956,26 @@ exports.onSosAlertCreated = onDocumentCreated(
         if (count > 3) flagReason = "rapid repeated SOS";
       });
 
-      // Prior-abuse history on the citizen's profile.
-      if (!flagReason && uid) {
-        const u = (await db.collection("users").doc(uid).get()).data() || {};
-        if (u.sosFlagged === true || (u.sosAbuseCount || 0) >= 2) {
-          flagReason = "prior false / abuse reports";
-        }
+      // Earlier staff closures of this person's SOS (sos_history, written only
+      // by onSosAlertUpdated; misuse counted on the profile before that).
+      // Copied onto the beacon so staff see them and call back first; repeated
+      // misuse also flags it. Never delays or blocks the SOS.
+      if (uid) {
+        const [h, u] = await Promise.all([
+          db.collection("sos_history").doc(uid).get(),
+          db.collection("users").doc(uid).get(),
+        ]);
+        prior = sosLifecycle.priorClosures(h.data());
+        if (!flagReason) flagReason = sosLifecycle.priorFlagReason(prior, u.data());
       }
     } catch (e) {
       console.error("SOS anti-abuse check failed (fail-open):", e);
     }
-    if (flagReason) {
-      await alertRef.set({ flagged: true, flagReason }, { merge: true })
-        .catch((e) => console.error("SOS flag write failed:", e));
+    if (flagReason || prior) {
+      await alertRef.set({
+        ...(flagReason ? { flagged: true, flagReason } : {}),
+        ...(prior ? { priorClosures: prior } : {}),
+      }, { merge: true }).catch((e) => console.error("SOS flag write failed:", e));
     }
 
     // Audit Log (D7): every SOS, attributed to the resident who sent it.
@@ -1050,15 +1058,16 @@ exports.onSosAlertCreated = onDocumentCreated(
 
 // ── SOS closure (P0) and abuse accounting ────────────────────────────────────
 // When staff close an SOS (status 'resolved' + closureReason), the resident's
-// phone gets a push: a neutral notification, plus a data part (type
-// "sos_closed") so an app version that handles it can stop location sharing in
-// the background. Every closure, by staff or by the resident ("I'm safe now"),
+// phone gets a push: a notice for how it ended (lib/sos.js NOTICES), plus a
+// data part (type "sos_closed") so an app version that handles it can stop
+// location sharing in the background. Every closure, by staff or by the resident ("I'm safe now"),
 // is audited as sos_closed.
 //
-// When an operator closes an SOS as 'abuse', increment that citizen's abuse
-// tally; once it reaches the threshold the profile is flagged so their FUTURE
-// SOS are auto-marked "verify first" (they are never blocked — an operator
-// still checks every one, guarding against false positives).
+// When staff close an SOS as a false alarm or misuse, the resident's record of
+// staff closures (sos_history/{uid}: counts and last dates, server-only) is
+// updated. Their next SOS shows it to staff, and repeated misuse flags it so
+// staff call back first. An SOS is never limited, delayed or blocked; the
+// resident gets a warning only (project lead, DECISIONS 4).
 exports.onSosAlertUpdated = onDocumentUpdated(
   "sos_alerts/{alertId}",
   async (event) => {
@@ -1069,17 +1078,22 @@ exports.onSosAlertUpdated = onDocumentUpdated(
     const alertId = event.params.alertId;
     const db = admin.firestore();
 
-    let abuseCount = null;
-    if (uid && sosLifecycle.newlyAbuse(before, after)) {
-      const userRef = db.collection("users").doc(uid);
-      abuseCount = await db.runTransaction(async (tx) => {
-        const snap = await tx.get(userRef);
-        const c = ((snap.data() || {}).sosAbuseCount || 0) + 1;
-        tx.set(userRef, {
-          sosAbuseCount: c,
-          sosFlagged: c >= 2, // auto-flag once a pattern emerges
+    let history = null;
+    const change = sosLifecycle.historyChange(before, after);
+    if (uid && change) {
+      const ref = db.collection("sos_history").doc(uid);
+      history = await db.runTransaction(async (tx) => {
+        const snap = await tx.get(ref);
+        const prev = snap.data();
+        if (event.id && prev && prev.lastEventId === event.id) return prev; // retried delivery
+        const next = sosLifecycle.applyHistory(prev, change, alertId,
+          admin.firestore.FieldValue.serverTimestamp());
+        tx.set(ref, {
+          ...next,
+          lastEventId: event.id || null,
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
         }, { merge: true });
-        return c;
+        return next;
       });
     }
 
@@ -1089,7 +1103,10 @@ exports.onSosAlertUpdated = onDocumentUpdated(
     if (closure.by === "staff" && uid) {
       try {
         const token = (await db.collection("users").doc(uid).get()).data()?.fcmToken;
-        if (token) await admin.messaging().send(sosLifecycle.closureMessage(token, alertId, closure.reason));
+        if (token) {
+          await admin.messaging().send(
+            sosLifecycle.closureMessage(token, alertId, closure.reason, history ? history.abuseCount : 0));
+        }
       } catch (e) {
         console.error("SOS closure push failed:", e);
       }
@@ -1106,7 +1123,10 @@ exports.onSosAlertUpdated = onDocumentUpdated(
       before: { status: before.status },
       after: { status: closure.reason },
       source: closure.by === "resident" ? "app" : "function",
-      extra: { residentUid: uid || null, ...(abuseCount != null ? { abuseCount } : {}) },
+      extra: {
+        residentUid: uid || null,
+        ...(history ? { falseAlarmCount: history.falseAlarmCount, abuseCount: history.abuseCount } : {}),
+      },
     });
   }
 );

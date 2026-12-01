@@ -194,3 +194,31 @@ test("Live Emergencies only lists open SOS, so a cancelled one drops off", async
     orderBy("createdAt", "desc"))));
   if (snap.docs.map((d) => d.id).join() !== "s2") throw new Error(`unexpected ${snap.docs.map((d) => d.id)}`);
 });
+
+// ── earlier closures (sos_history, priorClosures) ─────────────────────────
+// The resident's record of SOS closed as false alarm / misuse is written only
+// by the server (onSosAlertUpdated) and copied onto their next SOS by
+// onSosAlertCreated; no client writes either.
+
+test("a resident can't put an earlier-closures record on their own SOS", async () => {
+  await assertFails(setDoc(doc(as("resident"), SOS),
+    created({ priorClosures: { falseAlarmCount: 0, abuseCount: 0 } })));
+  await seed(created({ priorClosures: { falseAlarmCount: 2, abuseCount: 0 } }));
+  await assertFails(setDoc(doc(as("resident"), SOS),
+    { priorClosures: { falseAlarmCount: 0, abuseCount: 0 }, updatedAt: serverTimestamp() }, { merge: true }));
+  // Their location writes still pass on a beacon that carries the record.
+  await assertSucceeds(setDoc(doc(as("resident"), SOS), location(), { merge: true }));
+});
+
+test("no client writes sos_history, not even a super admin; the resident can't read it", async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), "users/super"), { role: "super_admin" });
+    await setDoc(doc(ctx.firestore(), "sos_history/resident"), { falseAlarmCount: 1, abuseCount: 1 });
+  });
+  for (const uid of ["resident", "muni", "prov", "super"]) {
+    await assertFails(setDoc(doc(as(uid), "sos_history/resident"), { falseAlarmCount: 0, abuseCount: 0 }));
+    await assertFails(setDoc(doc(as(uid), "sos_history/other"), { falseAlarmCount: 0, abuseCount: 0 }));
+  }
+  await assertFails(getDoc(doc(as("resident"), "sos_history/resident")));
+  await assertFails(getDoc(doc(as("muni"), "sos_history/resident")));
+});
