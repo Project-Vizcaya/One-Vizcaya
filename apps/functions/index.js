@@ -2554,6 +2554,40 @@ exports.deleteOldArchivedReports = scheduled("deleteOldArchivedReports",
   }
 );
 
+// ── Analytics for the read-only Auditor (project lead, round 2) ─────────────
+// Auditors read no report documents (firestore.rules). The Analytics page
+// gets their figures from here: counts, daily totals and response times,
+// with no personal data (reports/analytics.js). Admins may call it for their
+// own scope too; their page computes the same figures in the browser.
+const reportAnalytics = require("./reports/analytics");
+
+exports.getAnalyticsSummary = callable("getAnalyticsSummary", { timeoutSeconds: 120 }, async (request) => {
+  if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first.");
+  const db = admin.firestore();
+  const role = await resolveCallerRole(request);
+  const profile = (await db.collection("users").doc(request.auth.uid).get()).data() || {};
+  const scope = reportAnalytics.analyticsScope(role, profile, request.data?.municipality);
+  if (scope.code) throw new HttpsError(scope.code, scope.message);
+
+  // The same scope as the page's query (useReports), on the same indexes.
+  let q = db.collectionGroup("reports");
+  if (scope.escalatedOnly) {
+    q = q.where("escalatedToProvince", "==", true);
+  } else {
+    q = q.where("municipality", "==", scope.municipality);
+    if (scope.barangay) q = q.where("barangay", "==", scope.barangay);
+  }
+  const [snap, slaDoc] = await Promise.all([
+    q.orderBy("reportedAt", "desc").select(...reportAnalytics.FIELDS).get(),
+    db.collection("config").doc("sla").get(),
+  ]);
+  const nowMs = Date.now();
+  return {
+    ...reportAnalytics.summarizeReports(snap.docs.map((d) => d.data()), resolveSla(slaDoc.data()), nowMs),
+    generatedAt: nowMs,
+  };
+});
+
 // ── Seed responders collection with verified Nueva Vizcaya contacts ──────────
 // Phone numbers sourced from the One Vizcaya mobile app (emergency_contacts_screen.dart).
 // PNP numbers are verified; BFP numbers marked as UNVERIFIED use a placeholder

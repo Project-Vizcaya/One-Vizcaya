@@ -9,6 +9,7 @@ import {
 } from "recharts";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import type { AnalyticsSummary } from "@/hooks/useAnalyticsSummary";
 import type { Report } from "@/types";
 
 const COLORS = ["#166534", "#1565C0", "#6A1B9A", "#E65100", "#827717", "#00695C", "#37474F", "#BF360C"];
@@ -22,13 +23,23 @@ const STATUS_COLORS: Record<string, string> = {
   closed: "#64748B",
 };
 
+// Charts from the reports, or (the Auditor's page) from the counts in the
+// server's summary, getAnalyticsSummary.
 interface AnalyticsChartsProps {
-  reports: Report[];
+  reports?: Report[];
+  summary?: AnalyticsSummary;
 }
 
 type WeekRange = 4 | 8 | 12;
+const NO_REPORTS: Report[] = [];
 
-export function AnalyticsCharts({ reports }: AnalyticsChartsProps) {
+function countBy(reports: Report[], key: (r: Report) => string): Record<string, number> {
+  const counts: Record<string, number> = {};
+  reports.forEach((r) => { counts[key(r)] = (counts[key(r)] ?? 0) + 1; });
+  return counts;
+}
+
+export function AnalyticsCharts({ reports = NO_REPORTS, summary }: AnalyticsChartsProps) {
   const [weekRange, setWeekRange] = useState<WeekRange>(8);
 
   const trendData = useMemo(() => {
@@ -38,40 +49,43 @@ export function AnalyticsCharts({ reports }: AnalyticsChartsProps) {
     return weeks.map((weekStart) => {
       const weekEnd = new Date(weekStart);
       weekEnd.setDate(weekEnd.getDate() + 7);
-      const count = reports.filter((r) => r.reportedAt >= weekStart && r.reportedAt < weekEnd).length;
+      // The summary counts reports per Manila day.
+      const count = summary
+        ? Object.entries(summary.daily).reduce((n, [day, c]) => {
+          const t = new Date(`${day}T00:00:00+08:00`);
+          return t >= weekStart && t < weekEnd ? n + c : n;
+        }, 0)
+        : reports.filter((r) => r.reportedAt >= weekStart && r.reportedAt < weekEnd).length;
       return { week: format(weekStart, "MMM d"), count };
     });
-  }, [reports, weekRange]);
+  }, [reports, summary, weekRange]);
 
   const categoryData = useMemo(() => {
-    const counts: Record<string, number> = {};
-    reports.forEach((r) => { counts[r.category] = (counts[r.category] ?? 0) + 1; });
+    const counts = summary?.byCategory ?? countBy(reports, (r) => r.category);
     return Object.entries(counts)
       .sort((a, b) => b[1] - a[1])
       .slice(0, 8)
       .map(([name, value]) => ({ name, value }));
-  }, [reports]);
+  }, [reports, summary]);
 
   const statusData = useMemo(() => {
-    const counts: Record<string, number> = {};
-    reports.forEach((r) => { counts[r.status] = (counts[r.status] ?? 0) + 1; });
+    const counts = summary?.byStatus ?? countBy(reports, (r) => r.status);
     return Object.entries(counts).map(([name, value]) => ({
       name: name.replace("_", " ").replace(/\b\w/g, (c) => c.toUpperCase()),
       value,
       fill: STATUS_COLORS[name] ?? "#94A3B8",
     }));
-  }, [reports]);
+  }, [reports, summary]);
 
   const muniData = useMemo(() => {
-    const counts: Record<string, number> = {};
-    reports.forEach((r) => { counts[r.municipality] = (counts[r.municipality] ?? 0) + 1; });
+    const counts = summary?.byMunicipality ?? countBy(reports, (r) => r.municipality);
     return Object.entries(counts)
       .sort((a, b) => b[1] - a[1])
       .slice(0, 10)
       .map(([name, count]) => ({ name: name.length > 12 ? name.slice(0, 12) + "…" : name, count }));
-  }, [reports]);
+  }, [reports, summary]);
 
-  if (reports.length === 0) {
+  if ((summary ? summary.total : reports.length) === 0) {
     return (
       <div className="flex items-center justify-center h-40 text-muted-foreground text-sm">
         No report data yet
