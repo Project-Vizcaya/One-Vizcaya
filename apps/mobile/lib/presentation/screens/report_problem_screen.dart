@@ -53,6 +53,16 @@ class ReportProblemScreen extends StatefulWidget {
     ].join('\n');
   }
 
+  /// What the toast says after a photo is attached: it mentions GPS only
+  /// when a GPS point was actually recorded with the photo.
+  @visibleForTesting
+  static String photoToastKey(
+      {required bool camera, required bool stamped, required bool hasGps}) {
+    if (!camera) return 'rpPhotoFromGallery';
+    if (stamped) return 'rpPhotoStamped';
+    return hasGps ? 'rpPhotoWithGps' : 'rpPhotoNoGps';
+  }
+
   @override
   _ReportProblemScreenState createState() => _ReportProblemScreenState();
 }
@@ -254,7 +264,7 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
     }
     if (_selectedCategory == null) {
       setState(() => _categoryError = true);
-      ToastUtils.showError('Please select a problem category.');
+      ToastUtils.showError(AppStrings.get('rpPickCategory'));
       return;
     }
     if (!(_formKey.currentState?.validate() ?? false)) return;
@@ -343,8 +353,7 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
     if (_selectedImage != null) {
       photoPath = await ReportSubmitter.persistPhoto(_selectedImage!, queueId);
       if (photoPath == null) {
-        ToastUtils.showError(
-            'Photo could not be processed — submitting report without it.');
+        ToastUtils.showError(AppStrings.get('rpPhotoProcessFailed'));
       }
     }
     return <String, dynamic>{
@@ -1152,6 +1161,8 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
           _discardTempPhoto(); // the photo this one replaces
           _photoIsTemp = true;
           _selectedImage = imageFile;
+          // Kept for gallery photos too: the report shows "From gallery ·
+          // unverified" so staff know the photo has no verified time/place.
           _photoSource = source == ImageSource.camera ? 'camera' : 'gallery';
           if (source == ImageSource.camera) {
             _photoTimestamp = captureTime;
@@ -1161,19 +1172,16 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
             _photoTimestamp = null;
             _photoLatitude = null;
             _photoLongitude = null;
-            _photoSource = null;
           }
         });
-        ToastUtils.showSuccess(
-          source == ImageSource.camera
-              ? (stamped
-                  ? 'Photo stamped with location, time & QR'
-                  : 'Photo attached with timestamp & GPS')
-              : 'Photo attached successfully',
-        );
+        ToastUtils.showSuccess(AppStrings.get(ReportProblemScreen.photoToastKey(
+          camera: source == ImageSource.camera,
+          stamped: stamped,
+          hasGps: lat != null && lng != null,
+        )));
       }
-    } catch (e) {
-      ToastUtils.showError('Failed to pick image: $e');
+    } catch (_) {
+      ToastUtils.showError(AppStrings.get('rpPhotoFailed'));
     }
   }
 }
