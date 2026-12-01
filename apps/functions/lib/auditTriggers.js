@@ -16,8 +16,10 @@ const { callable } = require("./callable");
 const { writeAudit, actorInfo } = require("./audit");
 const ev = require("./auditEvents");
 
-const ADMIN_ROLES = ["barangay_admin", "municipal_admin", "provincial_admin", "super_admin", "admin"];
-const PROVINCIAL_ROLES = ["provincial_admin", "super_admin", "admin"];
+const ADMIN_ROLES = ["barangay_admin", "municipal_admin", "provincial_admin", "super_admin", "admin", "auditor"];
+// Read the whole province's audit log: provincial admins and the read-only
+// Auditor / Oversight role.
+const PROVINCE_READERS = ["provincial_admin", "super_admin", "admin", "auditor"];
 
 const eventMs = (event) => Date.parse(event.time) || Date.now();
 const dataOf = (snap) => (snap && snap.exists ? snap.data() : null);
@@ -92,7 +94,7 @@ exports.recordAdminSignIn = callable("recordAdminSignIn", async (request) => {
   await writeAudit(db, {
     action: "admin_signed_in",
     actor,
-    municipality: PROVINCIAL_ROLES.includes(role) ? null : actor.actorMunicipality,
+    municipality: PROVINCE_READERS.includes(role) ? null : actor.actorMunicipality,
     targetType: "user",
     targetId: request.auth.uid,
     summary: "Signed in to the One Vizcaya console",
@@ -106,7 +108,7 @@ exports.recordAdminSignIn = callable("recordAdminSignIn", async (request) => {
 // is itself in the log. `filters` is the page's own one-line description.
 exports.logAuditExport = callable("logAuditExport", async (request) => {
   const { db, actor, role } = await caller(request);
-  const provincial = PROVINCIAL_ROLES.includes(role);
+  const provincial = PROVINCE_READERS.includes(role);
   if (!provincial && role !== "municipal_admin") {
     throw new HttpsError("permission-denied", "Only admins who can read the audit log can export it.");
   }

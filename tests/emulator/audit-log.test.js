@@ -112,3 +112,17 @@ test("exports are logged; a municipal admin's export is filed under their town",
   await assert.rejects(run({ data: { count: 1 }, auth: { uid: "citizen", token: {} } }), code("permission-denied"));
   await assert.rejects(run({ data: {}, auth: { uid: "prov", token: {} } }), code("invalid-argument"));
 });
+
+test("the read-only Auditor's sign-ins and province-wide exports are logged", async () => {
+  await db.doc("users/aud").set({ role: "auditor", name: "Pia PPDO" });
+  const auth = { uid: "aud", token: { role: "auditor", auth_time: 1764500001 } };
+  assert.deepEqual(await fft.wrap(fns.recordAdminSignIn)({ data: {}, auth }), { recorded: true });
+  await fft.wrap(fns.logAuditExport)({ data: { count: 3, filters: "all entries", municipality: null }, auth });
+  const got = await audits();
+  assert.deepEqual(got.map((e) => e.action).sort(), ["admin_signed_in", "audit_exported"]);
+  for (const e of got) {
+    assert.equal(e.actorName, "Pia PPDO");
+    assert.equal(e.actorRole, "auditor");
+    assert.equal(e.municipality, null);
+  }
+});

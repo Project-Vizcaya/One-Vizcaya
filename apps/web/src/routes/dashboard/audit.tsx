@@ -29,7 +29,9 @@ export const Route = createFileRoute("/dashboard/audit")({
   component: AuditPage,
 });
 
-const PROVINCIAL = ["admin", "provincial_admin", "super_admin"];
+// Read the whole province's log and follow the Scope selector: provincial
+// roles and the read-only Auditor / Oversight role.
+const PROVINCIAL = ["admin", "provincial_admin", "super_admin", "auditor"];
 const ALL = "all";
 const PROVINCE_ONLY = "__province";
 
@@ -55,6 +57,8 @@ function AuditPage() {
   const scopeTown = provincial ? (viewAs === "municipal" ? viewMunicipality : null) : (user?.municipality ?? null);
   const townLocked = !provincial || !!scopeTown;
   const enabled = canRead && (provincial || !!scopeTown);
+  // The Auditor has no Live Reports, Emergencies or Broadcast pages to open.
+  const canOpen = user?.role !== "auditor";
 
   const [search, setSearch] = useState("");
   const [from, setFrom] = useState("");
@@ -87,6 +91,10 @@ function AuditPage() {
     ...pool.map((e) => (typeof e.raw.targetUid === "string" ? e.raw.targetUid : null)),
     ...earlier.map((e) => e.actorUid),
   ]);
+  // The Auditor can't read admin profiles: offer the actors named in the entries.
+  const actors = admins.length ? admins : [...new Map(pool.filter((e) => e.actorUid && e.actorName)
+    .map((e) => [e.actorUid as string, { uid: e.actorUid as string, name: e.actorName as string }])).values()]
+    .sort((a, b) => a.name.localeCompare(b.name));
 
   // Search: matches within the window, paged here.
   const matches = useMemo(
@@ -111,7 +119,7 @@ function AuditPage() {
   const filterText = () => [
     townLocked ? scopeTown : muni === ALL ? null : muni === PROVINCE_ONLY ? "Province-wide entries" : muni,
     action !== ALL ? actionLabel(action) : null,
-    actor !== ALL ? `by ${admins.find((a) => a.uid === actor)?.name ?? actor}` : null,
+    actor !== ALL ? `by ${actors.find((a) => a.uid === actor)?.name ?? actor}` : null,
     target !== ALL ? TARGET_TYPES[target] : null,
     from || to ? `${from || "start"} to ${to || "today"}` : null,
     searching ? `search "${search.trim()}"` : null,
@@ -183,7 +191,7 @@ function AuditPage() {
 
       {!canRead ? (
         <Card><CardContent className="p-6 text-sm text-muted-foreground">
-          The audit log is for municipal and provincial administrators.
+          The audit log is for municipal and provincial administrators and auditors.
         </CardContent></Card>
       ) : !enabled ? (
         <Card><CardContent className="p-6 text-sm text-muted-foreground">
@@ -244,7 +252,7 @@ function AuditPage() {
                     <SelectTrigger className="h-8 text-xs" aria-labelledby="f-actor"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value={ALL}>Anyone</SelectItem>
-                      {admins.map((a) => <SelectItem key={a.uid} value={a.uid}>{a.name}</SelectItem>)}
+                      {actors.map((a) => <SelectItem key={a.uid} value={a.uid}>{a.name}</SelectItem>)}
                     </SelectContent>
                   </Select>
                 </div>
@@ -287,7 +295,7 @@ function AuditPage() {
               ) : (
                 <ul className="space-y-1.5">
                   {rows.map((e) => (
-                    <EntryRow key={e.id} e={e} nameOf={nameOf} onOpenReport={() => openReportScope(e)} />
+                    <EntryRow key={e.id} e={e} nameOf={nameOf} canOpen={canOpen} onOpenReport={() => openReportScope(e)} />
                   ))}
                 </ul>
               )}
@@ -320,7 +328,7 @@ function AuditPage() {
                   municipality, so the filters, search and export above don't include them.
                 </p>
                 <ul className="space-y-1.5">
-                  {earlier.map((e) => <EntryRow key={e.id} e={e} nameOf={nameOf} onOpenReport={() => {}} />)}
+                  {earlier.map((e) => <EntryRow key={e.id} e={e} nameOf={nameOf} canOpen={canOpen} onOpenReport={() => {}} />)}
                 </ul>
               </div>
             </details>
@@ -331,12 +339,12 @@ function AuditPage() {
   );
 }
 
-function EntryRow({ e, nameOf, onOpenReport }: { e: AuditEntry; nameOf: NameOf; onOpenReport: () => void }) {
+function EntryRow({ e, nameOf, canOpen, onOpenReport }: { e: AuditEntry; nameOf: NameOf; canOpen: boolean; onOpenReport: () => void }) {
   const [open, setOpen] = useState(false);
   const a = actorOf(e, nameOf);
   const text = describe(e, nameOf);
-  const ref = reportRef(e);
-  const other = otherRef(e);
+  const ref = canOpen ? reportRef(e) : null;
+  const other = canOpen ? otherRef(e) : null;
   const linkText = ref ? (ref.incidentId ?? ref.reportId) : null;
 
   // The report's ID in the sentence becomes the link to it.

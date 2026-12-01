@@ -37,6 +37,11 @@ const ROLE_RANK: Record<string, number> = {
   super_admin: 4,
 };
 
+// The read-only Auditor / Oversight role (PPDO, PDRRMO, Provincial
+// Administrator's Office) sees only these pages (dashboard/route.tsx sends it
+// here from any other); firestore.rules give it reads only.
+export const AUDITOR_PAGES = ["/dashboard/analytics", "/dashboard/audit"];
+
 const NAV_GROUPS = [
   {
     label: "Operations",
@@ -81,6 +86,7 @@ const ROLE_LABELS: Record<string, string> = {
   admin: "Provincial Administrator",
   provincial_admin: "Provincial Administrator",
   municipal_admin: "Municipal Administrator",
+  auditor: "Auditor / Oversight",
   citizen: "Citizen",
 };
 
@@ -91,7 +97,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   const routerState = useRouterState();
   const currentPath = routerState.location.pathname;
 
-  const canViewProvince = (["admin", "provincial_admin", "super_admin"] as AdminRole[]).includes(
+  const canViewProvince = (["admin", "provincial_admin", "super_admin", "auditor"] as AdminRole[]).includes(
     user?.role as AdminRole
   );
   const municipality = viewAs === "municipal" ? viewMunicipality : null;
@@ -330,7 +336,8 @@ function SidebarContent({
       <nav className="flex-1 overflow-y-auto py-3 px-2 space-y-4" aria-label="Main navigation">
         {NAV_GROUPS.map((group) => {
           const rank = ROLE_RANK[user?.role ?? ""] ?? 0;
-          const items = group.items.filter((it) => rank >= it.minRank);
+          const items = group.items.filter((it) =>
+            user?.role === "auditor" ? AUDITOR_PAGES.includes(it.path) : rank >= it.minRank);
           if (items.length === 0) return null;
           return { ...group, items };
         }).filter((g): g is NonNullable<typeof g> => g !== null).map((group) => (

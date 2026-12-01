@@ -201,7 +201,7 @@ export function useUserNames(uids: (string | null | undefined)[]) {
 
 export interface AdminAccount { uid: string; name: string; role: string; municipality: string | null }
 
-const ADMIN_ROLES = ["barangay_admin", "municipal_admin", "provincial_admin", "super_admin", "admin"];
+const ADMIN_ROLES = ["barangay_admin", "municipal_admin", "provincial_admin", "super_admin", "admin", "auditor"];
 
 /** Admin accounts, for the "Actor" filter. */
 export function useAdminAccounts() {

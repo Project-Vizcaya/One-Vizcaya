@@ -23,6 +23,7 @@ const ROLE_LABELS = {
   municipal_admin: "Municipal Admin",
   barangay_admin: "Barangay Admin",
   admin: "Admin",
+  auditor: "Auditor / Oversight",
   responder: "Responder",
   citizen: "Citizen",
 };

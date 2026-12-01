@@ -56,6 +56,8 @@ service cloud.firestore {
     //   municipal_admin    → read/update reports; manage announcements & responders;
     //                        approve Municipal→Provincial escalations & residents
     //   barangay_admin     → certify residents of their barangay (lowest tier)
+    //   auditor            → read-only oversight: audit log + Analytics data,
+    //                        province-wide; no writes (isAuditor())
     //   citizen            → own data only
 
     function isSuperAdmin() {
@@ -80,6 +82,14 @@ service cloud.firestore {
     // intentionally excluded here — it is not a broad-read role.
     function isAdmin() {
       return isAuth() && role() in ['municipal_admin', 'provincial_admin', 'admin', 'super_admin'];
+    }
+
+    // Read-only Auditor / Oversight (PPDO, PDRRMO, the Provincial
+    // Administrator's Office). It is in none of the admin role lists above, so
+    // no rule grants it a write; it gets reads one rule at a time: the audit
+    // log, and the reports and SLA targets behind Analytics, province-wide.
+    function isAuditor() {
+      return isAuth() && role() == 'auditor';
     }
 
     function isOwner(uid) {
@@ -445,6 +455,7 @@ service cloud.firestore {
     // reporter's phone and GPS. The feed now shows only the user's own.)
     match /{path=**}/reports/{reportId} {
       allow read:   if isProvincialAdmin()
+                    || isAuditor()
                     || municipalScoped(resource.data)
                     || barangayScoped(resource.data);
       // NOTE: this collection-group match ALSO matches users/{uid}/reports/{id},
@@ -533,7 +544,7 @@ service cloud.firestore {
     match /audit_logs/{logId} {
       // Provincial roles read every entry; a Municipal admin only their own
       // town's (D7.3), so their queries must filter on municipality.
-      allow read:   if isProvincialAdmin() || municipalScoped(resource.data);
+      allow read:   if isProvincialAdmin() || isAuditor() || municipalScoped(resource.data);
       // No client writes entries: every audited action is logged server-side.
       // Letting admins create them meant any admin could forge one. Nobody
       // edits or deletes an entry from a client, not even a super admin:
@@ -584,7 +595,7 @@ service cloud.firestore {
 
     // ─── App config ──────────────────────────────────────────────────────────
     match /config/{docId} {
-      allow read:  if isAdmin();
+      allow read:  if isAdmin() || (isAuditor() && docId == 'sla');
       // config/hub says where citizen reports are sent (the Command Hub
       // bridge): only a super admin may change it.
       allow write: if isProvincialAdmin() && docId != 'hub';
@@ -661,7 +672,7 @@ service cloud.firestore {
                     && request.resource.data.targetUid is string
                     && request.resource.data.requestedRole in
                          ['citizen', 'barangay_admin', 'municipal_admin',
-                          'provincial_admin', 'super_admin'];
+                          'provincial_admin', 'super_admin', 'auditor'];
       // Only a super_admin decides. (The super_admin bypass above already grants
       // this; stated explicitly for clarity and in case the bypass is tightened.)
       allow update, delete: if isSuperAdmin();

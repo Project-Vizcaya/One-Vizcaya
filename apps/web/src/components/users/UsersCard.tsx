@@ -24,6 +24,8 @@ const ROLE_OPTIONS = [
   { value: "provincial_admin", label: "Provincial Admin" },
   { value: "municipal_admin", label: "Municipal Admin" },
   { value: "barangay_admin", label: "Barangay Admin" },
+  // Read-only: Audit Log and Analytics, province-wide (PPDO, PDRRMO, PA's Office).
+  { value: "auditor", label: "Auditor / Oversight" },
   { value: "citizen", label: "Citizen" },
 ] as const;
 
@@ -35,7 +37,8 @@ const ROLE_RANK: Record<string, number> = {
   admin: 1,
   municipal_admin: 2,
   barangay_admin: 3,
-  citizen: 4,
+  auditor: 4,
+  citizen: 5,
 };
 
 const ROLE_LABEL: Record<string, string> = {
@@ -44,6 +47,7 @@ const ROLE_LABEL: Record<string, string> = {
   admin: "Admin (legacy)",
   municipal_admin: "Municipal Admin",
   barangay_admin: "Barangay Admin",
+  auditor: "Auditor / Oversight",
   citizen: "Citizen",
 };
 

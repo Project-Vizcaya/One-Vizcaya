@@ -455,6 +455,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
       case UserRole.superAdmin:
         return const Text('Full access — provincial + municipal view switching',
             style: TextStyle(fontSize: 12));
+      case UserRole.auditor:
+        return const Text('Read-only: Audit Log and Analytics in the web console',
+            style: TextStyle(fontSize: 12));
     }
   }
 
@@ -4797,6 +4800,9 @@ class _RoleManagementTabState extends State<_RoleManagementTab> {
       case UserRole.superAdmin:
         return const Text('Full access — provincial + municipal view switching',
             style: TextStyle(fontSize: 12));
+      case UserRole.auditor:
+        return const Text('Read-only: Audit Log and Analytics in the web console',
+            style: TextStyle(fontSize: 12));
     }
   }
 
@@ -4812,6 +4818,8 @@ class _RoleManagementTabState extends State<_RoleManagementTab> {
         return const Color(0xFF4A148C);
       case UserRole.superAdmin:
         return const Color(0xFF1B5E20);
+      case UserRole.auditor:
+        return Colors.blueGrey.shade600;
     }
   }
 

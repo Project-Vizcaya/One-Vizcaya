@@ -114,10 +114,11 @@ const ROLE_LABELS: Record<string, string> = {
   admin: "Provincial Admin",
   municipal_admin: "Municipal Admin",
   barangay_admin: "Barangay Admin",
+  auditor: "Auditor / Oversight",
   responder: "Responder",
   citizen: "Resident",
 };
-const PROVINCIAL = ["super_admin", "provincial_admin", "admin"];
+const PROVINCIAL = ["super_admin", "provincial_admin", "admin", "auditor"];
 
 export const roleLabel = (r: string | null | undefined) => (r ? ROLE_LABELS[r] ?? r : "");
 export const actionLabel = (a: string) => AUDIT_ACTIONS[a]?.label ?? a.replace(/_/g, " ");

@@ -282,7 +282,8 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
     try {
       final p = (await FirebaseFirestore.instance.collection('users').doc(uid).get()).data() ?? {};
       final role = p['role'] as String? ?? 'citizen';
-      final isAdmin = role != 'citizen' && role.isNotEmpty;
+      // The read-only Auditor may not file for others (firestore.rules).
+      final isAdmin = role != 'citizen' && role != 'auditor' && role.isNotEmpty;
       if (!isAdmin && p['residencyStatus'] != 'certified') {
         ToastUtils.showError(AppStrings.get('proxyNotAllowed'));
         return;

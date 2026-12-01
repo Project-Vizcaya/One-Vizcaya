@@ -618,6 +618,72 @@ test("no client can edit or delete an audit log entry, not even a super admin (D
   await assertSucceeds(getDoc(doc(as("super"), "audit_logs/e1")));
 });
 
+test("the read-only Auditor reads the audit log and Analytics data province-wide, and writes nothing", async () => {
+  const { orderBy, limit, collectionGroup } = require("firebase/firestore");
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, "users/aud"), { role: "auditor", name: "Pia PPDO" });
+    await setDoc(doc(db, "audit_logs/a1"), { action: "report_status_changed", municipality: "Bambang", at: Timestamp.now() });
+    await setDoc(doc(db, "audit_logs/a2"), { action: "setting_changed", municipality: null, at: Timestamp.now() });
+    await setDoc(doc(db, "config/sla"), { hoursByPriority: { critical: 4 } });
+    await setDoc(doc(db, "config/hub"), { enabled: false });
+    await setDoc(doc(db, "announcements/n1"), { title: "Road closed", municipality: "Bambang" });
+    await setDoc(doc(db, "responders/x1"), { name: "BFP Bambang", municipality: "Bambang" });
+    await setDoc(doc(db, "sos_alerts/s1"), { uid: "citizen", status: "active", municipality: "Bambang" });
+    await setDoc(doc(db, "users/citizen/dataRequests/d1"), { status: "new", type: "access" });
+    await setDoc(doc(db, "verificationRequests/v1"),
+      { uid: "citizen", status: "pending", municipality: "Bambang", barangay: "Poblacion" });
+  });
+  const a = as("aud");
+  // Reads: the whole audit log, any town's reports (Analytics), the SLA targets.
+  const log = await assertSucceeds(getDocs(query(collection(a, "audit_logs"), orderBy("at", "desc"), limit(50))));
+  assert.equal(log.size, 2);
+  await assertSucceeds(getDocs(query(collectionGroup(a, "reports"), where("municipality", "==", "Bambang"))));
+  await assertSucceeds(getDocs(query(collectionGroup(a, "reports"), where("escalatedToProvince", "==", true))));
+  await assertSucceeds(getDoc(doc(a, REPORT)));
+  await assertSucceeds(getDoc(doc(a, "config/sla")));
+  // Nothing else that only admins read: other config, other users' profiles,
+  // emergencies (live location), privacy requests, residency requests.
+  await assertFails(getDoc(doc(a, "config/hub")));
+  await assertFails(getDoc(doc(a, "users/citizen")));
+  await assertFails(getDoc(doc(a, "sos_alerts/s1")));
+  await assertFails(getDoc(doc(a, "users/citizen/dataRequests/d1")));
+  await assertFails(getDoc(doc(a, "verificationRequests/v1")));
+  // Writes: none, anywhere an admin could write.
+  const stamp = { updatedBy: "aud", updatedAt: serverTimestamp() };
+  await assertFails(setDoc(doc(a, "audit_logs/f1"), { action: "audit_exported", at: serverTimestamp() }));
+  await assertFails(updateDoc(doc(a, "audit_logs/a1"), { summary: "Nothing happened" }));
+  await assertFails(deleteDoc(doc(a, "audit_logs/a1")));
+  await assertFails(updateDoc(doc(a, REPORT), { status: "acknowledged", ...stamp }));
+  await assertFails(updateDoc(doc(a, REPORT), closeBy("aud")));
+  await assertFails(setDoc(doc(a, "announcements/n2"), { title: "Test", municipality: "Bambang", ...stamp }));
+  await assertFails(updateDoc(doc(a, "announcements/n1"), { title: "Edited", ...stamp }));
+  await assertFails(deleteDoc(doc(a, "announcements/n1")));
+  await assertFails(setDoc(doc(a, "responders/x2"), { name: "New", municipality: "Bambang", ...stamp }));
+  await assertFails(updateDoc(doc(a, "responders/x1"), { name: "Edited", ...stamp }));
+  await assertFails(deleteDoc(doc(a, "responders/x1")));
+  await assertFails(setDoc(doc(a, "broadcasts/b1"), { title: "Alert", body: "x", municipality: "Bambang", urgent: false }));
+  await assertFails(setDoc(doc(a, "public_settings/transparency"), { floodControlPublic: true, ...stamp }));
+  await assertFails(setDoc(doc(a, "config/sla"), { hoursByPriority: { critical: 1 } }));
+  await assertFails(updateDoc(doc(a, "users/citizen"), { name: "Renamed" }));
+  await assertFails(updateDoc(doc(a, "users/aud"), { role: "super_admin" }));
+  await assertFails(setDoc(doc(a, "roleRequests/q1"), {
+    status: "pending", nominatedBy: "aud", targetUid: "citizen", requestedRole: "auditor" }));
+  await assertFails(updateDoc(doc(a, "verificationRequests/v1"),
+    { status: "approved", decidedBy: "aud", decidedAt: serverTimestamp() }));
+  await assertFails(updateDoc(doc(a, "users/citizen/dataRequests/d1"),
+    { status: "done", handledBy: "aud", handledAt: serverTimestamp() }));
+  await assertFails(updateDoc(doc(a, "sos_alerts/s1"), { status: "resolved" }));
+  await assertFails(setDoc(doc(a, "demo_meta/m1"), { x: 1 }));
+});
+
+test("only a super admin's approval can grant the Auditor role: admins may nominate for it", async () => {
+  await assertSucceeds(setDoc(doc(as("prov"), "roleRequests/q2"), {
+    status: "pending", nominatedBy: "prov", targetUid: "citizen", requestedRole: "auditor" }));
+  await assertFails(updateDoc(doc(as("prov"), "roleRequests/q2"), { status: "approved" }));
+  await assertSucceeds(updateDoc(doc(as("super"), "roleRequests/q2"), { status: "approved", decidedBy: "super" }));
+});
+
 // ── privacy and inbox tightening (Nov 2026) ────────────────────────────────
 
 test("a resident cannot read other people's reports, solved or not", async () => {

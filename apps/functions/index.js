@@ -485,6 +485,11 @@ const VALID_ROLES = [
   "municipal_admin",
   "provincial_admin",
   "super_admin",
+  // Read-only Auditor / Oversight (PPDO, PDRRMO, Provincial Administrator's
+  // Office): views and exports the audit log and views Analytics. Granted
+  // only by a super admin (here, or by approving a nomination); no rule or
+  // function gives it any write.
+  "auditor",
 ];
 
 // Apply a role to a user everywhere it must live: the Auth custom claim (drives
