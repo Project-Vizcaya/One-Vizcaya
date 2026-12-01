@@ -71,8 +71,8 @@ const TINT: Record<string, string> = {};
 // desktop screen; the province is 400 units wide).
 // Names sit inside the larger towns, clear of their borders. The small
 // towns of the centre and the two narrow Dupax towns are named outside the
-// province, with a leader line to the town (FIXES 2.7: names crossed borders).
-// Checked by eye against the borders at 1366 px; recheck if the data changes.
+// province, with a leader line to the town, so no name crosses a border.
+// Checked against the borders at 1366 px; recheck if the data changes.
 const FONT = 14, LINE = 15, CHAR = 7.4;
 type Place = { at: [number, number]; lines?: string[]; anchor?: "start" | "middle" | "end"; callout?: boolean };
 const PLACES: Record<string, Place> = {
