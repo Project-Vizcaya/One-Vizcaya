@@ -29,6 +29,10 @@ const NAV = [
   { label: "Privacy", href: "#privacy" },
 ];
 
+// The scroll-spy also follows the sections around the nav's, so the address
+// bar names the section in view (fix 2.4). The header highlights only nav ones.
+const SPY = ["problem", ...NAV.map((n) => n.href.slice(1)), "download"];
+
 const PROBLEMS = [
   { icon: EyeOff, title: "Hazards go unreported", body: "A blocked drainage canal or a cracked slope is easy to walk past. Without a simple way to report it, the barangay finds out only after it becomes an emergency." },
   { icon: Shuffle, title: "Reports get lost between offices", body: "A concern raised at the barangay hall travels to the municipality and then the Province by phone, paper or chat. Details and photos drop off along the way." },
@@ -71,7 +75,7 @@ const ROLES = [
 ];
 
 export function LandingPage() {
-  const active = useActiveSection(NAV.map((n) => n.href.slice(1)));
+  const active = useActiveSection(SPY);
   const [tab, setTab] = useState(FEATURES[0].id);
   const current = FEATURES.find((f) => f.id === tab) ?? FEATURES[0];
   const towns = [...MUNICIPALITIES].map((m) => townLabel(m.name)).sort((a, b) => a.localeCompare(b));
@@ -321,9 +325,11 @@ function Card({ icon: Icon, title, children }: { icon: LucideIcon; title: string
   );
 }
 
-// The section in the middle of the viewport, for the header's active link.
+// The section in the middle of the viewport, for the header's active link and
+// the URL hash. Undefined until the spy has seen a section, so a link like
+// /#coverage keeps its hash while the page scrolls to it.
 function useActiveSection(ids: string[]) {
-  const [active, setActive] = useState<string | null>(null);
+  const [active, setActive] = useState<string | null | undefined>(undefined);
   const key = ids.join(",");
   useEffect(() => {
     const els = key.split(",").map((id) => document.getElementById(id)).filter((e): e is HTMLElement => !!e);
@@ -336,5 +342,17 @@ function useActiveSection(ids: string[]) {
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => { obs.disconnect(); window.removeEventListener("scroll", onScroll); };
   }, [key]);
-  return active;
+  // Fix 2.4: the hash follows the section in view (none at the top), replacing
+  // the current history entry. The native History method: TanStack Router
+  // patches history.replaceState and would treat this as a navigation and
+  // scroll the section into view under the reader.
+  // The path check skips a late spy update that lands after a link has
+  // already left this page.
+  const [path] = useState(() => location.pathname);
+  useEffect(() => {
+    if (active === undefined || location.pathname !== path) return;
+    const url = `${path}${location.search}${active ? `#${active}` : ""}`;
+    if (url !== `${path}${location.search}${location.hash}`) History.prototype.replaceState.call(history, history.state, "", url);
+  }, [active, path]);
+  return active ?? null;
 }
