@@ -555,14 +555,44 @@ test("the reporter cannot edit a filed report: not priority, town, escalation or
   await assertFails(updateDoc(r, { description: "edited" }));
 });
 
-test("account deletion can still archive the reporter's own reports", async () => {
-  // Exactly what app_settings_screen.dart writes before deleting the profile.
+test("account deletion happens only on the server: no client archive or profile delete (6.3)", async () => {
+  // What older app versions wrote before deleting the profile and sign-in
+  // themselves; deleteMyAccount does it now and also blocks the number.
   const archive = { archived: true, archivedReason: "account_deleted", archivedAt: serverTimestamp(),
     status: "archived", reporterName: "Juan Dela Cruz" };
-  await assertFails(updateDoc(doc(as("citizen"), REPORT), { ...archive, archivedReason: "other" }));
-  await assertFails(updateDoc(doc(as("citizen"), REPORT), { ...archive, priority: "critical" }));
+  await assertFails(updateDoc(doc(as("citizen"), REPORT), archive));
   await assertFails(updateDoc(doc(as("muniOther"), REPORT), archive));
-  await assertSucceeds(updateDoc(doc(as("citizen"), REPORT), archive));
+  await assertFails(deleteDoc(doc(as("citizen"), "users/citizen")));
+  await assertFails(deleteDoc(doc(as("prov"), "users/citizen")));
+  await assertFails(deleteDoc(doc(as("muni"), "users/citizen")));
+  // A Super Admin keeps the general bypass (as for every collection); the
+  // console deletes through deleteUsers.
+  await assertSucceeds(deleteDoc(doc(as("super"), "users/citizen")));
+});
+
+test("nobody marks their own profile as a test account or reactivates it (D8)", async () => {
+  await assertFails(updateDoc(doc(as("citizen"), "users/citizen"), { testAccount: true }));
+  await assertFails(updateDoc(doc(as("prov"), "users/citizen"), { testAccount: true }));
+  await assertFails(updateDoc(doc(as("prov"), "users/citizen"), { deactivated: true }));
+  await assertFails(setDoc(doc(as("fresh"), "users/fresh"), { role: "citizen", testAccount: true }));
+  await assertFails(setDoc(doc(as("prov"), "users/fresh"), { role: "citizen", testAccount: true }));
+  await env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), "users/citizen"), { deactivated: true }));
+  await assertFails(updateDoc(doc(as("citizen"), "users/citizen"), { deactivated: deleteField() }));
+  // Other profile edits still work.
+  await assertSucceeds(updateDoc(doc(as("citizen"), "users/citizen"), { name: "Juan D. Cruz" }));
+  await assertSucceeds(setDoc(doc(as("fresh"), "users/fresh"), { role: "citizen", municipality: "Bambang" }));
+});
+
+test("deleted_accounts: read by a Super Admin only, written by nobody (6.3)", async () => {
+  await env.withSecurityRulesDisabled((ctx) =>
+    setDoc(doc(ctx.firestore(), "deleted_accounts/gone"), { blockNumber: true, deletedBy: "self" }));
+  await assertSucceeds(getDoc(doc(as("super"), "deleted_accounts/gone")));
+  await assertSucceeds(getDocs(collection(as("super"), "deleted_accounts")));
+  await assertFails(getDoc(doc(as("prov"), "deleted_accounts/gone")));
+  await assertFails(getDoc(doc(as("gone"), "deleted_accounts/gone")));
+  await assertFails(setDoc(doc(as("super"), "deleted_accounts/x"), { blockNumber: true }));
+  await assertFails(deleteDoc(doc(as("super"), "deleted_accounts/gone")));
+  await assertFails(setDoc(doc(as("prov"), "deleted_accounts/x"), { blockNumber: true }));
 });
 
 test("an admin cannot move themselves to another town or barangay", async () => {

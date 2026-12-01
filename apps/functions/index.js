@@ -49,6 +49,8 @@ Object.assign(exports, require("./lib/auditTriggers"));
 exports.onUserDeleted = onDocumentDeleted("users/{userId}", async (event) => {
   const uid = event.params.userId;
   const data = (event.data && event.data.data()) || {};
+  // Deleted through users/account.js, which has already written the entry.
+  if (data.deletionLogged === true) return;
   await admin.firestore().collection("audit_logs").add({
     action: "account_deleted",
     targetUid: uid,
@@ -545,17 +547,30 @@ exports.setAdminRole = callable("setAdminRole", async (request) => {
     throw new HttpsError("invalid-argument", `Invalid role: ${role}`);
   }
 
-  await applyRole(uid, role, municipality, barangay);
-  await admin.firestore().collection("audit_logs").add({
-    action: "role_assigned_direct",
-    targetUid: uid,
-    role,
-    municipality: municipality || null,
-    barangay: barangay || null,
-    decidedBy: request.auth.uid,
-    at: admin.firestore.FieldValue.serverTimestamp(),
+  const db = admin.firestore();
+  const target = { uid, ...(await db.collection("users").doc(uid).get()).data() };
+  const refusal = accountRules.roleChangeRefusal({
+    target, role, municipality, barangay, activeSuperAdmins: await activeSuperAdmins(db),
   });
-  return { message: `User ${uid} role set to ${role}.` };
+  if (refusal) throw new HttpsError("failed-precondition", refusal);
+
+  await applyRole(uid, role, municipality, barangay);
+  const name = accountRules.nameOf(target);
+  const where = [barangay, municipality].filter(Boolean).join(", ");
+  await userAudit.writeAudit(db, {
+    action: "user_role_changed",
+    actorUid: request.auth.uid,
+    municipality: municipality || target.municipality || null,
+    targetType: "user",
+    targetId: uid,
+    summary: (target.role || "citizen") === role
+      ? `Re-applied the ${accountRules.roleName(role)} role of ${name}${where ? ` (${where})` : ""}.`
+      : `Made ${name} a ${accountRules.roleName(role)}${where ? ` (${where})` : ""}; was ${accountRules.roleName(target.role || "citizen")}.`,
+    before: { role: target.role || "citizen", municipality: target.municipality || null, barangay: target.barangay || null },
+    after: { role, municipality: municipality || null, barangay: role === "barangay_admin" ? barangay || null : null },
+    source: "dashboard",
+  });
+  return { message: `${name} is now a ${accountRules.roleName(role)}.` };
 });
 
 // ── Role-request approval (#8: nominate → super-admin approval) ───────────────
@@ -621,6 +636,188 @@ exports.migrateLegacyAdmins = callable("migrateLegacyAdmins", async (request) =>
     at: admin.firestore.FieldValue.serverTimestamp(),
   });
   return { migrated };
+});
+
+// ── Deleting, deactivating and marking accounts (test finding 6.3, D8) ──────
+// Deleting an account goes through users/account.js, from the app
+// (deleteMyAccount) or the console (deleteUsers): reports are archived and
+// kept, the profile is removed, and the sign-in is DISABLED so the same number
+// can't sign up again for 24 months (create, file false reports, delete,
+// repeat). A Super Admin can lift that block early (unblockDeletedNumber).
+// Who may do what is in users/policy.js; every action is audited.
+const accountRules = require("./users/policy");
+const accounts = require("./users/account");
+const userAudit = require("./lib/audit");
+
+/** uids of Super Admins who can still sign in. */
+async function activeSuperAdmins(db) {
+  const snap = await db.collection("users").where("role", "==", "super_admin").get();
+  return snap.docs.filter((d) => d.data().deactivated !== true).map((d) => d.id);
+}
+
+async function requireSuperAdmin(request) {
+  if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first.");
+  if ((await resolveCallerRole(request)) !== "super_admin") {
+    throw new HttpsError("permission-denied", "Only a Super Admin can do this.");
+  }
+}
+
+const cleanReason = (r) => (typeof r === "string" && r.trim() ? r.trim().slice(0, 500) : null);
+
+/** A resident (or staff member) deletes their own account in the app. */
+exports.deleteMyAccount = callable("deleteMyAccount", async (request) => {
+  if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first.");
+  const db = admin.firestore();
+  const uid = request.auth.uid;
+  const refusal = accountRules.selfDeleteRefusal({ uid, activeSuperAdmins: await activeSuperAdmins(db) });
+  if (refusal) throw new HttpsError("failed-precondition", refusal);
+  return accounts.deleteAccount(db, admin.auth(), { uid, self: true, blockNumber: true });
+});
+
+/** A Super Admin deletes one or more accounts from the console Users page. */
+exports.deleteUsers = callable("deleteUsers", { timeoutSeconds: 300 }, async (request) => {
+  await requireSuperAdmin(request);
+  const { uids, reason } = request.data || {};
+  if (!Array.isArray(uids) || uids.length === 0 || uids.length > 50 ||
+      !uids.every((u) => typeof u === "string" && u)) {
+    throw new HttpsError("invalid-argument", "Choose between 1 and 50 accounts to delete.");
+  }
+  const db = admin.firestore();
+  const ids = [...new Set(uids)];
+  const snaps = await Promise.all(ids.map((u) => db.collection("users").doc(u).get()));
+  const missing = snaps.find((s) => !s.exists);
+  if (missing) throw new HttpsError("not-found", "One of these accounts no longer exists. Reload the page.");
+  const targets = snaps.map((s) => ({ uid: s.id, ...s.data() }));
+  const refusal = accountRules.deleteRefusal({
+    callerUid: request.auth.uid, targets, activeSuperAdmins: await activeSuperAdmins(db),
+  });
+  if (refusal) throw new HttpsError("failed-precondition", refusal);
+
+  const actor = await userAudit.actorInfo(db, request.auth.uid);
+  let reportsArchived = 0;
+  for (const t of targets) {
+    const r = await accounts.deleteAccount(db, admin.auth(), {
+      uid: t.uid, actorUid: request.auth.uid, actor, self: false,
+      blockNumber: accountRules.blocksNumber(t, false), reason: cleanReason(reason),
+    });
+    reportsArchived += r.reportsArchived;
+  }
+  return { deleted: targets.length, reportsArchived };
+});
+
+/** Deactivate (sign-in blocked, account kept) or reactivate an account. */
+exports.setUserDeactivated = callable("setUserDeactivated", async (request) => {
+  await requireSuperAdmin(request);
+  const { uid, deactivated, reason } = request.data || {};
+  if (typeof uid !== "string" || !uid || typeof deactivated !== "boolean") {
+    throw new HttpsError("invalid-argument", "uid and deactivated are required.");
+  }
+  const db = admin.firestore();
+  const ref = db.collection("users").doc(uid);
+  const snap = await ref.get();
+  if (!snap.exists) throw new HttpsError("not-found", "This account no longer exists. Reload the page.");
+  const target = { uid, ...snap.data() };
+  const refusal = accountRules.deactivateRefusal({
+    callerUid: request.auth.uid, target, deactivate: deactivated, activeSuperAdmins: await activeSuperAdmins(db),
+  });
+  if (refusal) throw new HttpsError("failed-precondition", refusal);
+
+  await admin.auth().updateUser(uid, { disabled: deactivated });
+  if (deactivated) await admin.auth().revokeRefreshTokens(uid);
+  const FieldValue = admin.firestore.FieldValue;
+  await ref.update(deactivated
+    // No pushes (broadcasts, SOS locations) to a deactivated account's phone.
+    ? { deactivated: true, deactivatedAt: FieldValue.serverTimestamp(), deactivatedBy: request.auth.uid, fcmToken: FieldValue.delete() }
+    : { deactivated: FieldValue.delete(), deactivatedAt: FieldValue.delete(), deactivatedBy: FieldValue.delete() });
+  const name = accountRules.nameOf(target);
+  await userAudit.writeAudit(db, {
+    action: deactivated ? "user_deactivated" : "user_reactivated",
+    actorUid: request.auth.uid,
+    municipality: target.municipality || null,
+    targetType: "user",
+    targetId: uid,
+    summary: deactivated
+      ? `Deactivated the account of ${name} (${accountRules.roleName(target.role || "citizen")}); it can no longer sign in.`
+      : `Reactivated the account of ${name}; it can sign in again.`,
+    before: { deactivated: target.deactivated === true },
+    after: { deactivated },
+    source: "dashboard",
+    extra: { reason: cleanReason(reason) },
+  });
+  return { deactivated };
+});
+
+/** Mark or unmark a test account (only test accounts of residents can be deleted from the console). */
+exports.markTestAccount = callable("markTestAccount", async (request) => {
+  await requireSuperAdmin(request);
+  const { uid, test } = request.data || {};
+  if (typeof uid !== "string" || !uid || typeof test !== "boolean") {
+    throw new HttpsError("invalid-argument", "uid and test are required.");
+  }
+  const db = admin.firestore();
+  const ref = db.collection("users").doc(uid);
+  const snap = await ref.get();
+  if (!snap.exists) throw new HttpsError("not-found", "This account no longer exists. Reload the page.");
+  await ref.update({ testAccount: test ? true : admin.firestore.FieldValue.delete() });
+  const name = accountRules.nameOf(snap.data());
+  await userAudit.writeAudit(db, {
+    action: "user_marked_test",
+    actorUid: request.auth.uid,
+    municipality: snap.data().municipality || null,
+    targetType: "user",
+    targetId: uid,
+    summary: test ? `Marked ${name} as a test account.` : `Removed the test account mark from ${name}.`,
+    before: { testAccount: snap.data().testAccount === true },
+    after: { testAccount: test },
+    source: "dashboard",
+  });
+  return { testAccount: test };
+});
+
+/** Lets the number of a deleted account sign up again before its 24 months are up. */
+exports.unblockDeletedNumber = callable("unblockDeletedNumber", async (request) => {
+  await requireSuperAdmin(request);
+  const { uid } = request.data || {};
+  if (typeof uid !== "string" || !uid) throw new HttpsError("invalid-argument", "uid is required.");
+  const db = admin.firestore();
+  const snap = await db.collection("deleted_accounts").doc(uid).get();
+  if (!snap.exists) throw new HttpsError("not-found", "This number is no longer blocked.");
+  await accounts.liftBlock(db, admin.auth(), uid);
+  const hint = snap.data().phoneHint;
+  await userAudit.writeAudit(db, {
+    action: "deleted_number_unblocked",
+    actorUid: request.auth.uid,
+    targetType: "user",
+    targetId: uid,
+    summary: `Lifted the block on the number of a deleted account${hint ? ` (ending ${hint.replace("…", "")})` : ""}; ` +
+      "it can sign up again as a new account.",
+    before: { blockedUntil: snap.data().blockedUntil || null },
+    after: { blocked: false },
+    source: "dashboard",
+  });
+  return { unblocked: true };
+});
+
+// Daily: a deleted account's number is blocked for as long as its archived
+// reports are kept (24 months); then the disabled sign-in is deleted for good.
+exports.liftExpiredNumberBlocks = scheduled("liftExpiredNumberBlocks",
+  { schedule: "30 3 * * *", timeZone: "Asia/Manila" },
+  async () => {
+    const n = await accounts.liftExpiredBlocks(admin.firestore(), admin.auth(), Date.now());
+    console.log(`liftExpiredNumberBlocks: lifted ${n} block(s)`);
+  }
+);
+
+// Every profile gets a role (D8.2). The app's FCM token save can create the
+// profile document (set with merge) before the sign-in screen writes it, which
+// then sees an existing document and skips role: "citizen". Rules already
+// treat a missing role as citizen; this keeps the data and console consistent.
+exports.defaultUserRole = onDocumentCreated("users/{userId}", async (event) => {
+  const ref = event.data.ref;
+  await admin.firestore().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (snap.exists && !snap.data().role) tx.update(ref, { role: "citizen" });
+  });
 });
 
 // ── Auto-archive reports older than 12 months ───────────────────────────────

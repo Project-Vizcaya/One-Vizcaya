@@ -112,6 +112,22 @@ export interface AdminUser {
   municipality?: string;
   barangay?: string;
   fcmToken?: string;
+  /** Marked by a Super Admin; only test accounts of residents can be deleted from the console (D8). */
+  testAccount?: boolean;
+  /** Sign-in blocked by a Super Admin; the account is kept. */
+  deactivated?: boolean;
+}
+
+/** A deleted account whose number can't sign up again until blockedUntil (test finding 6.3). */
+export interface DeletedAccount {
+  id: string;
+  deletedAt?: Date;
+  blockedUntil?: Date;
+  /** "self" (deleted in the app) or the uid of the Super Admin who deleted it. */
+  deletedBy: string;
+  reason?: string | null;
+  /** Last 4 digits only, e.g. "…4567". */
+  phoneHint?: string | null;
 }
 
 export interface Announcement {

@@ -2,16 +2,28 @@
 // One Vizcaya. Use is governed by the LICENSE file at the repository root.
 
 import { useMemo, useState } from "react";
-import { Save, Loader2, Users, UserPlus, Search } from "lucide-react";
+import {
+  Save, Loader2, Users, UserPlus, Search, MoreHorizontal, Trash2, UserMinus, Ban, RotateCcw, FlaskConical,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
-import { saveUserRole } from "@/hooks/useUsers";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { markTestAccount } from "@/hooks/useUsers";
 import { nominateForRole } from "@/hooks/useRoleRequests";
 import { useAuthStore } from "@/stores/authStore";
 import { toast } from "@/hooks/useToast";
+import { errorMessage } from "@/lib/callableError";
+import {
+  ROLE_FILTERS, canDelete, incompleteReason, isStaff, matchesRoleFilter, missingBarangay, roleLabel, roleOf,
+  type RoleFilter,
+} from "@/lib/userAdmin";
+import { DeactivateDialog, DeleteUsersDialog, RoleChangeDialog, type RoleChange } from "@/components/users/UserDialogs";
 import { MUNICIPALITIES } from "@/data/municipalities";
 import { barangaysOf } from "@/data/barangays";
 import type { AdminUser } from "@/types";
@@ -41,16 +53,6 @@ const ROLE_RANK: Record<string, number> = {
   citizen: 5,
 };
 
-const ROLE_LABEL: Record<string, string> = {
-  super_admin: "Super Admin",
-  provincial_admin: "Provincial Admin",
-  admin: "Admin (legacy)",
-  municipal_admin: "Municipal Admin",
-  barangay_admin: "Barangay Admin",
-  auditor: "Auditor / Oversight",
-  citizen: "Citizen",
-};
-
 // Roles that are scoped to a single municipality (must pick a town).
 const MUNI_SCOPED = new Set(["municipal_admin", "barangay_admin"]);
 
@@ -73,6 +75,13 @@ export function UsersCard({ users, loading }: UsersCardProps) {
   // Municipality filter (province-wide admins only). Municipal/barangay admins
   // are hard-scoped to their own town below.
   const [muniFilter, setMuniFilter] = useState<string>("all");
+  // Admins first: residents are listed only when asked for (D8.2).
+  const [roleFilter, setRoleFilter] = useState<RoleFilter>("admins");
+  // Super Admin account actions (D8.1).
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [deleting, setDeleting] = useState<AdminUser[]>([]);
+  const [roleChange, setRoleChange] = useState<RoleChange | null>(null);
+  const [deactivating, setDeactivating] = useState<AdminUser | null>(null);
 
   const visibleUsers = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -85,6 +94,7 @@ export function UsersCard({ users, loading }: UsersCardProps) {
         if (muniFilter !== "all") return (u.municipality ?? "") === muniFilter;
         return true;
       })
+      .filter((u) => matchesRoleFilter(u, roleFilter))
       .filter((u) => {
         if (!term) return true;
         return (
@@ -93,15 +103,37 @@ export function UsersCard({ users, loading }: UsersCardProps) {
         );
       })
       .sort((a, b) => {
-        const ra = ROLE_RANK[a.role] ?? 99;
-        const rb = ROLE_RANK[b.role] ?? 99;
+        const ra = ROLE_RANK[roleOf(a)] ?? 99;
+        const rb = ROLE_RANK[roleOf(b)] ?? 99;
         if (ra !== rb) return ra - rb;
         return (a.name ?? "").localeCompare(b.name ?? "");
       });
-  }, [users, search, muniFilter, isProvincial, me?.municipality]);
+  }, [users, search, muniFilter, roleFilter, isProvincial, me?.municipality]);
+
+  const clearPending = (id: string) => {
+    setPendingRoles((p) => { const n = { ...p }; delete n[id]; return n; });
+    setPendingMunis((p) => { const n = { ...p }; delete n[id]; return n; });
+    setPendingBrgys((p) => { const n = { ...p }; delete n[id]; return n; });
+  };
+
+  // Only rows that may be deleted can be selected; a selection hidden by a
+  // filter change is dropped so a bulk delete never includes unseen rows.
+  const selectable = visibleUsers.filter((u) => canDelete(u, me?.uid));
+  const selectedUsers = selectable.filter((u) => selected.has(u.id));
+  const toggle = (id: string, on: boolean) =>
+    setSelected((s) => { const n = new Set(s); if (on) n.add(id); else n.delete(id); return n; });
+
+  const toggleTest = async (user: AdminUser) => {
+    try {
+      await markTestAccount(user.id, user.testAccount !== true);
+      toast({ title: user.testAccount ? "Test account mark removed" : "Marked as a test account", variant: "success" as never });
+    } catch (e) {
+      toast({ title: errorMessage(e, "The mark was not changed."), variant: "destructive" });
+    }
+  };
 
   const handleSave = async (user: AdminUser) => {
-    const role = (pendingRoles[user.id] ?? user.role) as AdminRole | "citizen";
+    const role = (pendingRoles[user.id] ?? roleOf(user)) as AdminRole | "citizen";
     const muni = pendingMunis[user.id] ?? user.municipality ?? "";
     const brgy = pendingBrgys[user.id] ?? user.barangay ?? "";
     // A Barangay admin must be pinned to BOTH a municipality and a barangay,
@@ -114,35 +146,34 @@ export function UsersCard({ users, loading }: UsersCardProps) {
       toast({ title: "Pick a municipality for this role", variant: "destructive" });
       return;
     }
+    if (isSuper) {
+      // Confirm first ("Make Juan Dela Cruz a Provincial Admin?"); the dialog
+      // saves through setAdminRole, which logs the change (D8.2).
+      setRoleChange({
+        user,
+        role,
+        municipality: MUNI_SCOPED.has(role) ? muni : undefined,
+        barangay: role === "barangay_admin" ? brgy : undefined,
+      });
+      return;
+    }
     setSaving((p) => ({ ...p, [user.id]: true }));
     try {
-      if (isSuper) {
-        await saveUserRole(
-          user.id,
-          role,
-          MUNI_SCOPED.has(role) ? muni : undefined,
-          role === "barangay_admin" ? brgy : undefined,
-        );
-        toast({ title: "Role updated", variant: "success" as never });
-      } else {
-        // Nominate → a super admin approves; the role is applied server-side.
-        await nominateForRole({
-          targetUid: user.id,
-          targetName: user.name || user.phoneNumber || user.id,
-          targetPhone: user.phoneNumber,
-          requestedRole: role,
-          municipality: MUNI_SCOPED.has(role) ? muni : undefined,
-          barangay: role === "barangay_admin" ? brgy : undefined,
-          nominatedBy: me?.uid ?? "",
-          nominatedByName: me?.name ?? "",
-        });
-        toast({ title: "Nomination submitted for super-admin approval", variant: "success" as never });
-      }
-      setPendingRoles((p) => { const n = { ...p }; delete n[user.id]; return n; });
-      setPendingMunis((p) => { const n = { ...p }; delete n[user.id]; return n; });
-      setPendingBrgys((p) => { const n = { ...p }; delete n[user.id]; return n; });
+      // Nominate → a super admin approves; the role is applied server-side.
+      await nominateForRole({
+        targetUid: user.id,
+        targetName: user.name || user.phoneNumber || user.id,
+        targetPhone: user.phoneNumber,
+        requestedRole: role,
+        municipality: MUNI_SCOPED.has(role) ? muni : undefined,
+        barangay: role === "barangay_admin" ? brgy : undefined,
+        nominatedBy: me?.uid ?? "",
+        nominatedByName: me?.name ?? "",
+      });
+      toast({ title: "Nomination submitted for super-admin approval", variant: "success" as never });
+      clearPending(user.id);
     } catch {
-      toast({ title: isSuper ? "Failed to save" : "Failed to submit nomination", variant: "destructive" });
+      toast({ title: "Failed to submit nomination", variant: "destructive" });
     } finally {
       setSaving((p) => ({ ...p, [user.id]: false }));
     }
@@ -156,10 +187,10 @@ export function UsersCard({ users, loading }: UsersCardProps) {
     );
   }
 
-  const pendingRole = (user: AdminUser) => pendingRoles[user.id] ?? user.role;
+  const pendingRole = (user: AdminUser) => pendingRoles[user.id] ?? roleOf(user);
   const pendingMuni = (user: AdminUser) => pendingMunis[user.id] ?? user.municipality ?? "";
   const isDirty = (user: AdminUser) =>
-    (pendingRoles[user.id] && pendingRoles[user.id] !== user.role) ||
+    (pendingRoles[user.id] && pendingRoles[user.id] !== roleOf(user)) ||
     (pendingMunis[user.id] && pendingMunis[user.id] !== (user.municipality ?? "")) ||
     (pendingBrgys[user.id] && pendingBrgys[user.id] !== (user.barangay ?? ""));
 
@@ -176,8 +207,16 @@ export function UsersCard({ users, loading }: UsersCardProps) {
             className="pl-8 h-8 text-xs"
           />
         </div>
+        <Select value={roleFilter} onValueChange={(v) => { setRoleFilter(v as RoleFilter); setSelected(new Set()); }}>
+          <SelectTrigger className="h-8 text-xs w-full sm:w-44" aria-label="Show"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            {ROLE_FILTERS.map((f) => (
+              <SelectItem key={f.value} value={f.value} className="text-xs">{f.label}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         {isProvincial && (
-          <Select value={muniFilter} onValueChange={setMuniFilter}>
+          <Select value={muniFilter} onValueChange={(v) => { setMuniFilter(v); setSelected(new Set()); }}>
             <SelectTrigger className="h-8 text-xs w-full sm:w-48"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="all" className="text-xs">All municipalities</SelectItem>
@@ -196,6 +235,27 @@ export function UsersCard({ users, loading }: UsersCardProps) {
         </p>
       )}
 
+      {isSuper && selectable.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-md border bg-muted/30 px-3 py-1.5 text-xs">
+          <label className="flex items-center gap-2">
+            <Checkbox
+              checked={selectedUsers.length > 0 && selectedUsers.length === selectable.length}
+              onCheckedChange={(v) => setSelected(v === true ? new Set(selectable.map((u) => u.id)) : new Set())}
+              aria-label="Select all accounts shown that can be deleted"
+            />
+            {selectedUsers.length > 0 ? `${selectedUsers.length} selected` : `Select all ${selectable.length} that can be deleted`}
+          </label>
+          {selectedUsers.length > 0 && (
+            <Button size="sm" variant="destructive" className="h-7 text-xs ml-auto" onClick={() => setDeleting(selectedUsers)}>
+              <Trash2 className="h-3 w-3" /> Delete selected
+            </Button>
+          )}
+          <span className="basis-full text-muted-foreground">
+            Residents' accounts can be deleted here only when marked as test accounts; real residents can be deactivated.
+          </span>
+        </div>
+      )}
+
       {visibleUsers.length === 0 ? (
         <div className="text-center py-10 text-muted-foreground">
           <Users className="h-8 w-8 mx-auto mb-2 opacity-40" />
@@ -203,9 +263,18 @@ export function UsersCard({ users, loading }: UsersCardProps) {
         </div>
       ) : (
         visibleUsers.map((user) => (
-          <div key={user.id} className="border rounded-lg p-3 bg-white">
+          <div key={user.id} className={`border rounded-lg p-3 bg-white ${user.deactivated ? "opacity-70" : ""}`}>
             <div className="flex flex-col sm:flex-row sm:items-center gap-2">
               <div className="flex items-center gap-2.5 flex-1 min-w-0">
+                {isSuper && (
+                  canDelete(user, me?.uid) ? (
+                    <Checkbox
+                      checked={selected.has(user.id)}
+                      onCheckedChange={(v) => toggle(user.id, v === true)}
+                      aria-label={`Select ${user.name || user.phoneNumber}`}
+                    />
+                  ) : <span className="w-4 shrink-0" aria-hidden />
+                )}
                 <div className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
                   <span className="text-xs font-bold text-primary">
                     {(user.name || user.phoneNumber || "?").charAt(0).toUpperCase()}
@@ -219,12 +288,27 @@ export function UsersCard({ users, loading }: UsersCardProps) {
                   </p>
                 </div>
                 <Badge variant="outline" className="text-xs shrink-0 hidden md:inline-flex">
-                  {ROLE_LABEL[user.role] ?? user.role}
+                  {roleLabel(roleOf(user))}
                 </Badge>
+              </div>
+              <div className="flex items-center gap-1 flex-wrap">
+                {user.deactivated && <Badge variant="outline" className="text-xs border-red-300 text-red-700">Deactivated</Badge>}
+                {user.testAccount && <Badge variant="outline" className="text-xs border-amber-300 text-amber-800">Test account</Badge>}
+                {missingBarangay(user) && (
+                  <Badge variant="outline" className="text-xs border-red-300 text-red-700"
+                    title="A Barangay Admin without a barangay can see no reports. Pick one and save.">
+                    No barangay
+                  </Badge>
+                )}
+                {incompleteReason(user) && (
+                  <Badge variant="outline" className="text-xs text-muted-foreground" title={incompleteReason(user) ?? undefined}>
+                    Profile incomplete
+                  </Badge>
+                )}
               </div>
               <div className="flex items-center gap-2 flex-wrap">
                 <Select
-                  value={pendingRoles[user.id] ?? user.role}
+                  value={pendingRoles[user.id] ?? roleOf(user)}
                   onValueChange={(v) => setPendingRoles((p) => ({ ...p, [user.id]: v }))}
                 >
                   <SelectTrigger className="h-7 text-xs w-36">
@@ -234,6 +318,10 @@ export function UsersCard({ users, loading }: UsersCardProps) {
                     {ROLE_OPTIONS.map((r) => (
                       <SelectItem key={r.value} value={r.value} className="text-xs">{r.label}</SelectItem>
                     ))}
+                    {/* A role this page doesn't assign (e.g. added later) still shows. */}
+                    {!ROLE_OPTIONS.some((r) => r.value === roleOf(user)) && (
+                      <SelectItem value={roleOf(user)} className="text-xs">{roleLabel(roleOf(user))}</SelectItem>
+                    )}
                   </SelectContent>
                 </Select>
                 {MUNI_SCOPED.has(pendingRole(user)) && (
@@ -286,12 +374,64 @@ export function UsersCard({ users, loading }: UsersCardProps) {
                     <span className="ml-1 hidden sm:inline">{isSuper ? "Save" : "Nominate"}</span>
                   </Button>
                 )}
+                {isSuper && (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button size="sm" variant="ghost" className="h-7 w-7 p-0" aria-label={`More actions for ${user.name || user.phoneNumber}`}>
+                        <MoreHorizontal className="h-4 w-4" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-56">
+                      {isStaff(user) && user.id !== me?.uid && (
+                        <DropdownMenuItem onSelect={() => setRoleChange({ user, role: "citizen" })}>
+                          <UserMinus /> Remove admin role
+                        </DropdownMenuItem>
+                      )}
+                      {user.id !== me?.uid && (
+                        <DropdownMenuItem onSelect={() => setDeactivating(user)}>
+                          {user.deactivated ? <><RotateCcw /> Reactivate</> : <><Ban /> Deactivate</>}
+                        </DropdownMenuItem>
+                      )}
+                      <DropdownMenuItem onSelect={() => toggleTest(user)}>
+                        <FlaskConical /> {user.testAccount ? "Unmark test account" : "Mark as test account"}
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem
+                        disabled={!canDelete(user, me?.uid)}
+                        onSelect={() => setDeleting([user])}
+                        className="text-red-700 focus:text-red-700"
+                      >
+                        <Trash2 /> Delete account…
+                      </DropdownMenuItem>
+                      {!canDelete(user, me?.uid) && (
+                        <p className="px-2 pb-1.5 text-[11px] leading-snug text-muted-foreground">
+                          {user.id === me?.uid
+                            ? "You can't delete your own account here."
+                            : "A resident's account can only be deactivated. Mark it as a test account first if it is one."}
+                        </p>
+                      )}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                )}
               </div>
             </div>
           </div>
         ))
       )}
       <p className="text-xs text-muted-foreground text-right">{visibleUsers.length} of {users.length} users</p>
+
+      <DeleteUsersDialog
+        targets={deleting}
+        onClose={(deleted) => {
+          if (deleted) setSelected((s) => { const n = new Set(s); deleting.forEach((u) => n.delete(u.id)); return n; });
+          setDeleting([]);
+        }}
+      />
+      <RoleChangeDialog
+        change={roleChange}
+        onClose={(saved) => { if (saved && roleChange) clearPending(roleChange.user.id); setRoleChange(null); }}
+      />
+      <DeactivateDialog user={deactivating} onClose={() => setDeactivating(null)} />
     </div>
   );
 }

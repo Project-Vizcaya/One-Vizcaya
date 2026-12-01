@@ -281,9 +281,15 @@ class AppStrings {
       'deletingProfile': 'Deleting profile...',
       'removingAccount': 'Removing account...',
       'accountDeleted':
-          'Your account has been deleted. Your reports are kept as archived LGU records.',
+          'Your account has been deleted. Your reports are kept as archived LGU records, and this number can\'t be used for a new account for 24 months.',
       'deleteButton': 'Delete',
       'continueButton': 'Continue',
+      // Deleted account: the number stays blocked (test finding 6.3)
+      'deleteBlockedTitle': 'Your number stays blocked for 24 months',
+      'deleteBlockedBody':
+          'To prevent misuse, this phone number can\'t be used to make a new One Vizcaya account for 24 months. Your MDRRMO or an administrator can lift the block if needed.',
+      'signInDisabledAccount':
+          'This number belonged to a One Vizcaya account that was deleted or deactivated, so it can\'t be used to sign in or sign up again for now. If this is a mistake, contact your MDRRMO.',
       // Notifications screen
       'notificationsTitle': 'Notifications',
       'loginForNotifications': 'Please log in to see notifications.',
@@ -598,9 +604,15 @@ class AppStrings {
       'deletingProfile': 'Binubura ang profile...',
       'removingAccount': 'Inaalis ang account...',
       'accountDeleted':
-          'Nabura na ang iyong account. Ang iyong mga ulat ay naka-archive bilang rekord ng LGU.',
+          'Nabura na ang iyong account. Ang iyong mga ulat ay naka-archive bilang rekord ng LGU, at hindi magagamit ang numerong ito para sa bagong account sa loob ng 24 na buwan.',
       'deleteButton': 'Burahin',
       'continueButton': 'Ituloy',
+      // Deleted account: the number stays blocked (test finding 6.3)
+      'deleteBlockedTitle': 'Mananatiling naka-block ang iyong numero nang 24 na buwan',
+      'deleteBlockedBody':
+          'Upang maiwasan ang maling paggamit, hindi magagamit ang numerong ito para gumawa ng bagong One Vizcaya account sa loob ng 24 na buwan. Maaaring alisin ng iyong MDRRMO o ng administrator ang block kung kailangan.',
+      'signInDisabledAccount':
+          'Ang numerong ito ay ginamit ng One Vizcaya account na binura o in-deactivate, kaya hindi ito magagamit sa pag-sign in o pag-sign up muli sa ngayon. Kung ito ay pagkakamali, makipag-ugnayan sa iyong MDRRMO.',
       // Notifications screen
       'notificationsTitle': 'Mga Abiso',
       'loginForNotifications': 'Mangyaring mag-login upang makita ang mga abiso.',
@@ -915,9 +927,15 @@ class AppStrings {
       'deletingProfile': 'Pangiburasen ti profile...',
       'removingAccount': 'Pangikkaten ti account...',
       'accountDeleted':
-          'Naikkaten ti account mo. Dagiti report mo ket naka-archive kas rekord ti LGU.',
+          'Naikkaten ti account mo. Dagiti report mo ket naka-archive kas rekord ti LGU, ken saan a mausar daytoy a numero para iti baro nga account iti uneg ti 24 a bulan.',
       'deleteButton': 'Ikkaten',
       'continueButton': 'Ituloy',
+      // Deleted account: the number stays blocked (test finding 6.3)
+      'deleteBlockedTitle': 'Agtalinaed a naka-block ti numero mo iti 24 a bulan',
+      'deleteBlockedBody':
+          'Tapno malapdan ti di umiso a panangusar, saan a mausar daytoy a numero a pangaramid iti baro nga account ti One Vizcaya iti uneg ti 24 a bulan. Mabalin nga ikkaten ti MDRRMO mo wenno ti administrator ti block no kasapulan.',
+      'signInDisabledAccount':
+          'Daytoy a numero ket kukua ti One Vizcaya account a naikkaten wenno na-deactivate, isu a saan pay a mausar a pang-sign in wenno pang-sign up manen. No biddut daytoy, kontaken ti MDRRMO mo.',
       // Notifications screen
       'notificationsTitle': 'Dagiti Notipikasyon',
       'loginForNotifications': 'Pakimangrugi tapno makita dagiti notipikasyon.',
