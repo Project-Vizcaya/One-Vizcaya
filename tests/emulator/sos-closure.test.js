@@ -186,3 +186,37 @@ test("a resident without a device token still gets the closure audited", async (
   assert.equal(sent.length, 0);
   assert.equal((await audits()).length, 1);
 });
+
+// ── sos_history retention (decisions round 2) ─────────────────────────────
+const DAY = 24 * 3600e3;
+const near = (ts, ms) => assert.ok(Math.abs(ts.toMillis() - ms) < DAY, `${ts.toDate().toISOString()} ≈ ${new Date(ms).toISOString()}`);
+const in24Months = () => { const d = new Date(); d.setMonth(d.getMonth() + 24); return d.getTime(); };
+
+test("the resident's record expires 24 months after their last SOS event", async () => {
+  await update(open, close("false_alarm"));
+  near((await history()).expireAt, in24Months());
+
+  // A new SOS moves the date on; it creates no record for anyone without one.
+  await db.doc("sos_history/res").update({ expireAt: admin.firestore.Timestamp.fromMillis(Date.now() + DAY) });
+  await create(open);
+  near((await history()).expireAt, in24Months());
+  await db.doc("sos_history/res").delete();
+  await create(open);
+  assert.equal(await history(), undefined);
+});
+
+test("the daily job deletes expired records only, also of deleted accounts", async () => {
+  const T = admin.firestore.Timestamp;
+  const ago = (m) => { const d = new Date(); d.setMonth(d.getMonth() - m); return T.fromDate(d); };
+  await db.doc("sos_history/expired").set({ falseAlarmCount: 1, abuseCount: 0, expireAt: T.fromMillis(Date.now() - DAY) });
+  await db.doc("sos_history/kept").set({ falseAlarmCount: 1, abuseCount: 0, expireAt: T.fromMillis(Date.now() + DAY) });
+  // A later SOS moved expireAt on: an old last update doesn't delete it.
+  await db.doc("sos_history/extended").set({ abuseCount: 1, updatedAt: ago(30), expireAt: T.fromMillis(Date.now() + DAY) });
+  // Written before expireAt existed.
+  await db.doc("sos_history/oldNoExpiry").set({ abuseCount: 1, updatedAt: ago(25) });
+  await db.doc("sos_history/recentNoExpiry").set({ abuseCount: 1, updatedAt: ago(23) });
+  await fft.wrap(fns.deleteExpiredSosHistory)({});
+  const left = (await db.collection("sos_history").get()).docs.map((d) => d.id).sort();
+  assert.deepEqual(left, ["extended", "kept", "recentNoExpiry"]);
+  assert.ok((await db.doc("system_health/deleteExpiredSosHistory").get()).data().lastSuccessAt);
+});

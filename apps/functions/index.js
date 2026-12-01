@@ -1214,6 +1214,12 @@ exports.onSosAlertCreated = onDocumentCreated(
         ]);
         prior = sosLifecycle.priorClosures(h.data());
         if (!flagReason) flagReason = sosLifecycle.priorFlagReason(prior, u.data());
+        // The record is kept 24 months after the resident's last SOS event.
+        if (h.exists) {
+          await h.ref.update({
+            expireAt: admin.firestore.Timestamp.fromDate(sosLifecycle.historyExpireAt(Date.now())),
+          });
+        }
       }
     } catch (e) {
       console.error("SOS anti-abuse check failed (fail-open):", e);
@@ -1339,6 +1345,7 @@ exports.onSosAlertUpdated = onDocumentUpdated(
           ...next,
           lastEventId: event.id || null,
           updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          expireAt: admin.firestore.Timestamp.fromDate(sosLifecycle.historyExpireAt(Date.now())),
         }, { merge: true });
         return next;
       });
@@ -1375,6 +1382,39 @@ exports.onSosAlertUpdated = onDocumentUpdated(
         ...(history ? { falseAlarmCount: history.falseAlarmCount, abuseCount: history.abuseCount } : {}),
       },
     });
+  }
+);
+
+// Daily: deletes the resident's record of staff closures (sos_history) 24
+// months after their last SOS event (expireAt, lib/sos.js), also when the
+// account has been deleted (project lead, decisions round 2).
+exports.deleteExpiredSosHistory = scheduled("deleteExpiredSosHistory",
+  { schedule: "15 3 * * *", timeZone: "Asia/Manila" },
+  async () => {
+    const db = admin.firestore();
+    const nowMs = Date.now();
+    const Timestamp = admin.firestore.Timestamp;
+    const col = db.collection("sos_history");
+    const [byExpiry, byUpdate] = await Promise.all([
+      col.where("expireAt", "<=", Timestamp.fromMillis(nowMs)).get(),
+      // Records written before expireAt existed.
+      col.where("updatedAt", "<=", Timestamp.fromDate(sosLifecycle.historyCutoff(nowMs))).get(),
+    ]);
+    const due = new Map();
+    for (const d of [...byExpiry.docs, ...byUpdate.docs]) {
+      if (sosLifecycle.historyExpired(d.data(), nowMs)) due.set(d.id, d.ref);
+    }
+    let batch = db.batch();
+    let count = 0;
+    for (const ref of due.values()) {
+      batch.delete(ref);
+      if (++count % 450 === 0) {
+        await batch.commit();
+        batch = db.batch();
+      }
+    }
+    if (count % 450 !== 0) await batch.commit();
+    console.log(`deleteExpiredSosHistory: deleted ${count} record(s)`);
   }
 );
 
