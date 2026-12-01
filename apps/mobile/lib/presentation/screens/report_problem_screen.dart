@@ -67,7 +67,6 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
 
   final _formKey = GlobalKey<FormState>();
   ReportCategory? _selectedCategory;
-  ReportPriority? _selectedPriority;
   bool _categoryError = false;
   final _descriptionController =
       _LimitHighlightTextEditingController(limit: _descMax);
@@ -450,7 +449,6 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
     if (!mounted) return;
     setState(() {
       _selectedCategory = null;
-      _selectedPriority = null;
       _selectedBarangay = null;
       _categoryError = false;
       _gpsLat = null;
@@ -534,9 +532,6 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
                     ),
                     const SizedBox(height: 16),
                   ],
-                  // Proxy reporting (P3)
-                  _proxySection(),
-                  const SizedBox(height: 8),
                   _SubmissionOptionsCard(
                     isOffline: _isOffline,
                     municipality: activeMunicipalityName,
@@ -544,26 +539,23 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
                     onOfflineChanged: (v) => setState(() => _isOffline = v),
                   ),
                   const SizedBox(height: 24),
+                  // What it is first: the category (its severity follows
+                  // from it), then who it is for.
                   _CategoryTreeSelector(
                     primaryColor: primaryLguColor,
-                    selectedPriority: _selectedPriority,
                     selectedCategory: _selectedCategory,
                     hasError: _categoryError,
-                    onPrioritySelected: (p) => setState(() {
-                      _selectedPriority = p;
-                      _selectedCategory = null;
-                      _categoryError = false;
-                    }),
                     onCategorySelected: (c) => setState(() {
                       _selectedCategory = c;
                       _categoryError = false;
                     }),
                     onReset: () => setState(() {
-                      _selectedPriority = null;
                       _selectedCategory = null;
                       _categoryError = false;
                     }),
                   ),
+                  // Proxy reporting (P3)
+                  _proxySection(),
                   const SizedBox(height: 16),
                   TextFormField(
                     controller: _locationController,
@@ -1463,26 +1455,22 @@ class _BarangayDropdown extends StatelessWidget {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-// TWO-STEP INLINE CATEGORY TREE SELECTOR
-// Step 1: pick a priority tier (Critical / High / Medium / Low)
-// Step 2: pick a specific category within that tier
+// CATEGORY SELECTOR
+// Category first: search, or browse every category grouped by severity. The
+// severity follows from the category and is shown once one is picked.
 // ═══════════════════════════════════════════════════════════════════════════
 
 class _CategoryTreeSelector extends StatefulWidget {
   final Color primaryColor;
-  final ReportPriority? selectedPriority;
   final ReportCategory? selectedCategory;
   final bool hasError;
-  final ValueChanged<ReportPriority> onPrioritySelected;
   final ValueChanged<ReportCategory> onCategorySelected;
   final VoidCallback onReset;
 
   const _CategoryTreeSelector({
     required this.primaryColor,
-    required this.selectedPriority,
     required this.selectedCategory,
     required this.hasError,
-    required this.onPrioritySelected,
     required this.onCategorySelected,
     required this.onReset,
   });
@@ -1520,7 +1508,7 @@ class _CategoryTreeSelectorState extends State<_CategoryTreeSelector> {
 
   @override
   Widget build(BuildContext context) {
-    // ── State C: both selected → show breadcrumb summary ──────────────────
+    // ── A category is chosen → show it with its severity ──────────────────
     if (widget.selectedCategory != null) {
       return _buildSummary(context);
     }
@@ -1538,12 +1526,14 @@ class _CategoryTreeSelectorState extends State<_CategoryTreeSelector> {
             children: [
               Icon(Icons.category, size: 16, color: widget.primaryColor),
               const SizedBox(width: 6),
-              Text(
-                'Select Problem Category',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: widget.primaryColor,
+              Flexible(
+                child: Text(
+                  'Select Problem Category',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: widget.primaryColor,
+                  ),
                 ),
               ),
               if (widget.hasError) ...[
@@ -1563,17 +1553,19 @@ class _CategoryTreeSelectorState extends State<_CategoryTreeSelector> {
 
         if (searching)
           _buildSearchResults(query)
-        else ...[
-          // ── State A: no priority chosen yet → show 2×2 priority tiles ─────
-          if (widget.selectedPriority == null) _buildPriorityGrid(),
-
-          // ── State B: priority chosen → show category list for that tier ───
-          if (widget.selectedPriority != null) ...[
-            _buildSelectedPriorityHeader(),
+        else
+          // ── Browse: every category, grouped by severity ────────────────
+          for (final p in _priorityOrder) ...[
+            _buildPriorityHeader(p),
+            const SizedBox(height: 6),
+            ..._categoriesFor(p).map(
+              (c) => _CategoryCard(
+                category: c,
+                onTap: () => widget.onCategorySelected(c),
+              ),
+            ),
             const SizedBox(height: 8),
-            _buildCategoryList(),
           ],
-        ],
 
         if (widget.hasError)
           Padding(
@@ -1684,95 +1676,40 @@ class _CategoryTreeSelectorState extends State<_CategoryTreeSelector> {
     );
   }
 
-  // ── 2×2 priority tile grid ────────────────────────────────────────────────
-  Widget _buildPriorityGrid() {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final cols = constraints.maxWidth > AppConstants.kTabletBreakpoint
-            ? 4
-            : 2;
-        return GridView.count(
-          crossAxisCount: cols,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          crossAxisSpacing: 10,
-          mainAxisSpacing: 10,
-          childAspectRatio: cols == 4 ? 2.2 : 2.4,
-          children: _priorityOrder.map((p) {
-            final count = _categoriesFor(p).length;
-            return _PriorityTile(
-              priority: p,
-              subtitle: _prioritySubtitles[p]!,
-              categoryCount: count,
-              onTap: () => widget.onPrioritySelected(p),
-            );
-          }).toList(),
-        );
-      },
-    );
-  }
-
-  // ── Selected priority header with back button ─────────────────────────────
-  Widget _buildSelectedPriorityHeader() {
-    final p = widget.selectedPriority!;
+  // ── Severity heading above its categories (wraps; never a fixed height,
+  //    so large system text can't overflow it) ────────────────────────────
+  Widget _buildPriorityHeader(ReportPriority p) {
     return Semantics(
-      button: true,
-      label: 'Change priority, currently ${p.displayName}',
-      excludeSemantics: true,
-      child: GestureDetector(
-      onTap: widget.onReset,
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 48),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
-          color: p.color.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: p.color.withValues(alpha: 0.3)),
-        ),
+      header: true,
+      child: Padding(
+        padding: const EdgeInsets.only(top: 4, left: 2),
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(Icons.arrow_back_ios, size: 13, color: p.color),
-            const SizedBox(width: 6),
             Icon(p.icon, size: 16, color: p.color),
             const SizedBox(width: 6),
-            Text(
-              '${p.displayName} Priority',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-                color: p.color,
-              ),
-            ),
-            const Spacer(),
-            Text(
-              'Change',
-              style: TextStyle(
-                fontSize: 12,
-                color: p.color.withValues(alpha: 0.7),
+            Expanded(
+              child: Text.rich(
+                TextSpan(children: [
+                  TextSpan(
+                    text: p.displayName,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: p.color,
+                    ),
+                  ),
+                  TextSpan(
+                    text: ' · ${_prioritySubtitles[p]!}',
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ]),
+                style: const TextStyle(fontSize: 13),
               ),
             ),
           ],
         ),
-      ),
-      ),
-    );
-  }
-
-  // ── Category cards for the selected priority tier ─────────────────────────
-  Widget _buildCategoryList() {
-    final categories = _categoriesFor(widget.selectedPriority!);
-    return AnimatedSize(
-      duration: const Duration(milliseconds: 250),
-      curve: Curves.easeOut,
-      child: Column(
-        children: categories
-            .map(
-              (c) => _CategoryCard(
-                category: c,
-                onTap: () => widget.onCategorySelected(c),
-              ),
-            )
-            .toList(),
       ),
     );
   }
@@ -1795,34 +1732,40 @@ class _CategoryTreeSelectorState extends State<_CategoryTreeSelector> {
           ),
           child: Row(
             children: [
-              Icon(p.icon, size: 16, color: p.color),
-              const SizedBox(width: 6),
-              Text(
-                p.displayName,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: p.color,
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: Icon(
-                  Icons.chevron_right,
-                  size: 16,
-                  color: p.color.withValues(alpha: 0.6),
-                ),
-              ),
+              // The category, then the severity that follows from it.
               Expanded(
-                child: Text(
-                  widget.selectedCategory!.displayName,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: isDark
-                        ? theme.colorScheme.onSurface
-                        : const Color(0xFF1A1A1A),
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      widget.selectedCategory!.displayName,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: isDark
+                            ? theme.colorScheme.onSurface
+                            : const Color(0xFF1A1A1A),
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Row(
+                      children: [
+                        Icon(p.icon, size: 14, color: p.color),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: Text(
+                            AppStrings.get('rpSeverity')
+                                .replaceAll('{priority}', p.displayName),
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: p.color,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
               // The chip stays small; its tap area is 48 dp tall.
@@ -1877,82 +1820,6 @@ class _CategoryTreeSelectorState extends State<_CategoryTreeSelector> {
           ),
         ),
       ],
-    );
-  }
-}
-
-// ── Priority tile card ────────────────────────────────────────────────────────
-class _PriorityTile extends StatelessWidget {
-  final ReportPriority priority;
-  final String subtitle;
-  final int categoryCount;
-  final VoidCallback onTap;
-
-  const _PriorityTile({
-    required this.priority,
-    required this.subtitle,
-    required this.categoryCount,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: priority.color.withValues(alpha: 0.07),
-      borderRadius: BorderRadius.circular(12),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: priority.color.withValues(alpha: 0.3)),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 32,
-                height: 32,
-                decoration: BoxDecoration(
-                  color: priority.color.withValues(alpha: 0.15),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(priority.icon, size: 16, color: priority.color),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      priority.displayName,
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: priority.color,
-                      ),
-                    ),
-                    Text(
-                      '$categoryCount types',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: priority.color.withValues(alpha: 0.7),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Icon(
-                Icons.chevron_right,
-                size: 16,
-                color: priority.color.withValues(alpha: 0.5),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

@@ -201,6 +201,7 @@ class AppStrings {
       'rpGpsAdded': 'GPS location attached.',
       'rpGpsFailed': 'Couldn\'t get your GPS location. Type a landmark or pick your barangay instead; you can still send the report.',
       'rpGpsAttached': 'GPS attached ✓',
+      'rpSeverity': 'Severity: {priority}',
       // ── end report flow ──
       'broadcastAlert': 'Alert',
       'broadcastAlertUrgent': 'Urgent alert',
@@ -551,6 +552,7 @@ class AppStrings {
       'rpGpsAdded': 'Nailakip na ang lokasyon mula sa GPS.',
       'rpGpsFailed': 'Hindi makuha ang iyong lokasyon sa GPS. Mag-type na lang ng palatandaan o pumili ng barangay; maipapadala mo pa rin ang ulat.',
       'rpGpsAttached': 'Nailakip ang GPS ✓',
+      'rpSeverity': 'Kalubhaan: {priority}',
       // ── end report flow ──
       'broadcastAlert': 'Alerto',
       'broadcastAlertUrgent': 'Apurahang alerto',
@@ -901,6 +903,7 @@ class AppStrings {
       'rpGpsAdded': 'Naikabil ti lokasion manipud iti GPS.',
       'rpGpsFailed': 'Saan a maala ti lokasionmo iti GPS. Mangisurat laengen iti pagilasinan wenno mangpili iti barangaymo; maipatulodmo latta ti report.',
       'rpGpsAttached': 'Naikabil ti GPS ✓',
+      'rpSeverity': 'Kinadagsen: {priority}',
       // ── end report flow ──
       'broadcastAlert': 'Alerto',
       'broadcastAlertUrgent': 'Apuraen nga alerto',

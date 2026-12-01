@@ -7,7 +7,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:one_vizcaya/core/constants/app_constants.dart';
+import 'package:one_vizcaya/data/services/geolocator_service.dart';
 import 'package:one_vizcaya/data/services/report_cooldown.dart';
 import 'package:one_vizcaya/presentation/screens/report_problem_screen.dart';
 import 'package:one_vizcaya/presentation/state/municipality_state.dart';
@@ -20,16 +22,41 @@ void mockToasts() {
           const MethodChannel('PonnamKarthik/fluttertoast'), (_) async => true);
 }
 
-Widget reportScreenHost({double textScale = 1.0, ThemeData? theme}) => MediaQuery(
-      data: MediaQueryData(
-        size: const Size(390, 844),
-        textScaler: TextScaler.linear(textScale),
+class FakeGps extends GeolocatorService {
+  @override
+  Future<Position?> getCurrentLocation() async => Position(
+        latitude: 16.38512,
+        longitude: 121.10944,
+        timestamp: DateTime(2026, 11, 30),
+        accuracy: 5,
+        altitude: 0,
+        altitudeAccuracy: 0,
+        heading: 0,
+        headingAccuracy: 0,
+        speed: 0,
+        speedAccuracy: 0,
+      );
+}
+
+Widget reportScreenHost({double textScale = 1.0, ThemeData? theme, GeolocatorService? gps}) =>
+    MaterialApp(
+      theme: theme,
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(textScale)),
+        child: child!,
       ),
-      child: MaterialApp(
-        theme: theme,
-        home: const ReportProblemScreen(),
-      ),
+      home: ReportProblemScreen(locationService: gps),
     );
+
+/// A phone-width view tall enough to show the whole form without scrolling.
+Future<void> pumpReportScreen(WidgetTester t,
+    {double textScale = 1.0, ThemeData? theme, GeolocatorService? gps, double height = 6000}) async {
+  t.view.physicalSize = Size(390, height);
+  t.view.devicePixelRatio = 1.0;
+  addTearDown(t.view.reset);
+  await t.pumpWidget(reportScreenHost(textScale: textScale, theme: theme, gps: gps));
+  await t.pump(const Duration(seconds: 1)); // connectivity probe -> offline
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -48,16 +75,12 @@ void main() {
     });
 
     testWidgets('offline mode explains that SMS is not available', (t) async {
-      t.view.physicalSize = const Size(390, 2400);
-      t.view.devicePixelRatio = 1.0;
-      addTearDown(t.view.reset);
-      await t.pumpWidget(reportScreenHost());
-      await t.pump(const Duration(seconds: 1));
+      await pumpReportScreen(t);
       // The probe found no internet, so the form starts in "save, send later".
       expect(find.textContaining("Texting (SMS) reports isn't available for Bambang"),
           findsOneWidget);
       expect(find.textContaining('Send via SMS'), findsNothing);
-    }, skip: true); // enabled with the category-first selector (item 34)
+    });
   });
 
   group('one report when offline (items 2, 6)', () {
@@ -185,5 +208,73 @@ void main() {
       expect(find.text('Also text it'), findsOneWidget);
       expect(find.textContaining('same reference number'), findsOneWidget);
     });
+  });
+
+  group('where it is: GPS optional, works offline (items 3, 4, 28)', () {
+    testWidgets('GPS and photo buttons stay enabled when saving offline', (t) async {
+      await pumpReportScreen(t);
+      expect(find.text('Save, send later'), findsOneWidget);
+      final gps = t.widget<OutlinedButton>(find.ancestor(
+          of: find.text('Attach Precise Location (GPS)'), matching: find.byWidgetPredicate((w) => w is OutlinedButton)));
+      expect(gps.onPressed, isNotNull);
+      final photo = t.widget<OutlinedButton>(find.ancestor(
+          of: find.text('Attach Photo Evidence (Optional)'), matching: find.byWidgetPredicate((w) => w is OutlinedButton)));
+      expect(photo.onPressed, isNotNull);
+    });
+
+    testWidgets('Attach GPS keeps the landmark the resident typed', (t) async {
+      await pumpReportScreen(t, gps: FakeGps());
+      final landmark = find.widgetWithText(TextFormField, 'Landmark or address');
+      await t.enterText(landmark, 'Beside the chapel');
+      await t.tap(find.text('Attach Precise Location (GPS)'));
+      await t.pump();
+      expect(find.text('Beside the chapel'), findsOneWidget);
+      expect(find.text('GPS: 16.38512, 121.10944'), findsOneWidget);
+      expect(find.text('GPS attached ✓'), findsOneWidget);
+      await t.pump(const Duration(seconds: 5)); // let the toast's timer finish
+    });
+
+    testWidgets('with no landmark, barangay or GPS the error says what is needed', (t) async {
+      await pumpReportScreen(t);
+      await t.tap(find.text('Vehicular Accident / Road Crash'));
+      await t.pump();
+      await t.ensureVisible(find.text('Submit Report'));
+      await t.tap(find.text('Submit Report'));
+      await t.pump();
+      expect(find.text('Tell us where it is: type a landmark, pick a barangay, or attach GPS.'),
+          findsOneWidget);
+      expect(find.textContaining('attach your GPS location before'), findsNothing);
+    });
+  });
+
+  group('category first (items 34, 35, 24)', () {
+    testWidgets('every severity can be browsed without picking one first', (t) async {
+      await pumpReportScreen(t);
+      expect(find.text('Vehicular Accident / Road Crash'), findsOneWidget); // critical
+      expect(find.text('Online Scam / Cyber Fraud'), findsOneWidget); // high
+      expect(find.text('Infrastructure & Roads'), findsOneWidget); // medium
+      expect(find.text('Lost & Found / Document Request'), findsOneWidget); // low
+    });
+
+    testWidgets('picking a category shows its severity; "for someone else" comes after it',
+        (t) async {
+      await pumpReportScreen(t);
+      final categoryY = t.getTopLeft(find.text('Select Problem Category')).dy;
+      final proxyY = t.getTopLeft(find.text("I'm filing this for someone else")).dy;
+      expect(proxyY, greaterThan(categoryY));
+      await t.tap(find.text('Online Scam / Cyber Fraud'));
+      await t.pump();
+      expect(find.text('Severity: High'), findsOneWidget);
+    });
+
+    for (final scale in [1.0, 2.0]) {
+      testWidgets('no overflow at 390 dp with text x$scale', (t) async {
+        await pumpReportScreen(t, textScale: scale, height: 12000);
+        expect(t.takeException(), isNull);
+        await t.tap(find.text('Lost & Found / Document Request'));
+        await t.pump();
+        expect(t.takeException(), isNull);
+      });
+    }
   });
 }
