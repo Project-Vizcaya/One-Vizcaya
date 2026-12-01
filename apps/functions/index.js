@@ -1614,10 +1614,28 @@ exports.getPagasaForecast = callable("getPagasaForecast", async (request) => {
   return pagasaService().pointForecast(lat, lon);
 });
 
+// The console's on/off switch for official PAGASA data (D3.2): Super Admins
+// only, audited as setting_changed / pagasa_feed. See ./weather/pagasaFeed.js.
+const { setPagasaFeed } = require("./weather/pagasaFeed");
+exports.setPagasaFeed = callable("setPagasaFeed", async (request) => {
+  if (!request.auth) throw new HttpsError("unauthenticated", "Must be signed in.");
+  return setPagasaFeed(admin.firestore(), {
+    uid: request.auth.uid,
+    role: await resolveCallerRole(request),
+    enabled: request.data?.enabled,
+  });
+});
+
 exports.pagasaRegionalWatch = scheduled("pagasaRegionalWatch", 
   { schedule: "every 60 minutes", timeZone: "Asia/Manila", timeoutSeconds: 60 },
   async () => {
     const ref = admin.firestore().collection("pagasa_products").doc("nueva_vizcaya");
+    // The same switch as the PAGASA mobile source (D3.2): off = no request to
+    // PAGASA at all. `enabled` tells the console and app it is off on purpose.
+    if (!(await pagasaService().config()).enabled) {
+      await ref.set({ enabled: false }, { merge: true });
+      return;
+    }
     try {
       const res = await fetch(NLPRSD_URL, {
         headers: {
@@ -1630,6 +1648,7 @@ exports.pagasaRegionalWatch = scheduled("pagasaRegionalWatch",
       const product = parseNlprsd(await res.text(), new Date().toISOString());
       await ref.set({
         ...product,
+        enabled: true,
         lastSuccessAt: admin.firestore.FieldValue.serverTimestamp(),
         lastError: null,
       });
@@ -1641,6 +1660,7 @@ exports.pagasaRegionalWatch = scheduled("pagasaRegionalWatch",
       // merge: keep the last good product; record the failure next to it.
       await ref.set(
         {
+          enabled: true,
           lastErrorAt: admin.firestore.FieldValue.serverTimestamp(),
           lastError: String(e && e.message ? e.message : e).slice(0, 500),
         },
