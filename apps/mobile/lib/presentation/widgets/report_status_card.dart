@@ -16,6 +16,7 @@ import 'dart:io';
 import '../../domain/models/problem_report.dart';
 import '../../domain/enums/report_status.dart';
 import '../../core/utils/toast_utils.dart';
+import '../../core/theme/app_colors.dart';
 import '../../core/utils/color_utils.dart';
 import '../../features/reports/presentation/widgets/hub_progress_view.dart';
 
@@ -81,10 +82,13 @@ class _ReportStatusCardState extends State<ReportStatusCard>
   }
 
   Future<void> _checkFeedbackStatus() async {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null) return;
     setState(() => _checkingFeedback = true);
     try {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) {
+        if (mounted) setState(() => _checkingFeedback = false);
+        return;
+      }
       final doc = await FirebaseFirestore.instance
           .collection('users')
           .doc(widget.report.userId ?? user.uid)
@@ -374,18 +378,24 @@ class _ReportStatusCardState extends State<ReportStatusCard>
       builder: (ctx) {
         return StatefulBuilder(
           builder: (ctx, setSheetState) {
+            // The theme's surface, so the sheet is dark in dark mode (it was
+            // always white, with light text on it in dark mode).
+            final sheetTheme = Theme.of(ctx);
+            final muted = sheetTheme.colorScheme.onSurfaceVariant;
             if (showThanks) {
               return Container(
-                decoration: const BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+                decoration: BoxDecoration(
+                  color: sheetTheme.colorScheme.surface,
+                  borderRadius:
+                      const BorderRadius.vertical(top: Radius.circular(24)),
                 ),
                 padding: EdgeInsets.fromLTRB(24, 32, 24, MediaQuery.of(ctx).padding.bottom + 48),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.check_circle,
-                        color: Color(0xFF4CAF50), size: 64),
+                    Icon(Icons.check_circle,
+                        color: ColorUtils.readableAccentOf(ctx, AppColors.success),
+                        size: 64),
                     const SizedBox(height: 16),
                     const Text(
                       'Thank you!',
@@ -395,8 +405,7 @@ class _ReportStatusCardState extends State<ReportStatusCard>
                     const SizedBox(height: 8),
                     Text(
                       'Your feedback has been submitted.',
-                      style: TextStyle(
-                          fontSize: 14, color: Colors.grey.shade600),
+                      style: TextStyle(fontSize: 14, color: muted),
                     ),
                   ],
                 ),
@@ -404,9 +413,10 @@ class _ReportStatusCardState extends State<ReportStatusCard>
             }
 
             return Container(
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+              decoration: BoxDecoration(
+                color: sheetTheme.colorScheme.surface,
+                borderRadius:
+                    const BorderRadius.vertical(top: Radius.circular(24)),
               ),
               padding: EdgeInsets.only(
                 bottom: MediaQuery.of(ctx).viewInsets.bottom +
@@ -425,7 +435,7 @@ class _ReportStatusCardState extends State<ReportStatusCard>
                       width: 40,
                       height: 4,
                       decoration: BoxDecoration(
-                        color: Colors.grey.shade300,
+                        color: sheetTheme.dividerColor,
                         borderRadius: BorderRadius.circular(2),
                       ),
                     ),
@@ -467,7 +477,7 @@ class _ReportStatusCardState extends State<ReportStatusCard>
                             duration: const Duration(milliseconds: 150),
                             child: Icon(
                               isFilled ? Icons.star : Icons.star_border,
-                              color: isFilled ? color : Colors.grey.shade400,
+                              color: isFilled ? color : muted,
                               size: 36,
                             ),
                           ),
@@ -502,7 +512,8 @@ class _ReportStatusCardState extends State<ReportStatusCard>
                     decoration: InputDecoration(
                       hintText: 'Additional comments (optional)',
                       filled: true,
-                      fillColor: const Color(0xFFF7F7F7),
+                      fillColor:
+                          sheetTheme.colorScheme.surfaceContainerHighest,
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(14),
                         borderSide: BorderSide.none,
@@ -518,7 +529,7 @@ class _ReportStatusCardState extends State<ReportStatusCard>
                       decoration: BoxDecoration(
                         color: selectedRating > 0
                             ? const Color(0xFF4CAF50)
-                            : Colors.grey.shade300,
+                            : sheetTheme.colorScheme.surfaceContainerHighest,
                         borderRadius: BorderRadius.circular(14),
                       ),
                       child: ElevatedButton(
@@ -577,7 +588,7 @@ class _ReportStatusCardState extends State<ReportStatusCard>
                           shadowColor: Colors.transparent,
                           foregroundColor: Colors.white,
                           disabledBackgroundColor: Colors.transparent,
-                          disabledForegroundColor: Colors.grey.shade600,
+                          disabledForegroundColor: muted,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(14),
                           ),

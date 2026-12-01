@@ -988,9 +988,12 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
             maxWidth: AppConstants.kContentMaxWidth,
           ),
           child: Container(
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+            // The theme's surface: dark in dark mode (was always white, with
+            // the dark theme's light text on it).
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.surface,
+              borderRadius:
+                  const BorderRadius.vertical(top: Radius.circular(20)),
             ),
             padding: EdgeInsets.fromLTRB(
               20,
@@ -1005,7 +1008,7 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
                   width: 40,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: Colors.grey.shade300,
+                    color: Theme.of(context).dividerColor,
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
@@ -1079,17 +1082,20 @@ class _ReportProblemScreenState extends State<ReportProblemScreen> {
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: const Color(0xFFE8F5E9),
+              color: AppColors.success.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(16),
             ),
-            child: Icon(icon, size: 32, color: const Color(0xFF4CAF50)),
+            child: Icon(icon,
+                size: 32,
+                color: ColorUtils.readableAccentOf(context, AppColors.success)),
           ),
           const SizedBox(height: 8),
           Text(label, style: const TextStyle(fontWeight: FontWeight.w500)),
           Text(
             sublabel,
-            // grey.shade700: grey.shade500 on white was ~2.6:1, below 4.5:1.
-            style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+            style: TextStyle(
+                fontSize: 12,
+                color: Theme.of(context).colorScheme.onSurfaceVariant),
           ),
         ],
       ),
