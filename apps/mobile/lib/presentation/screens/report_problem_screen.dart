@@ -1243,7 +1243,6 @@ class _SubmissionOptionsCard extends StatelessWidget {
                   selected: !isOffline,
                   selectedColor: primaryColor,
                   onTap: () => onOfflineChanged(false),
-                  semanticHint: AppStrings.get('rpModeOnlineSub'),
                 ),
               ),
               const SizedBox(width: 10),
@@ -1255,7 +1254,6 @@ class _SubmissionOptionsCard extends StatelessWidget {
                   selected: isOffline,
                   selectedColor: const Color(0xFF5C6BC0),
                   onTap: () => onOfflineChanged(true),
-                  semanticHint: AppStrings.get('rpModeOfflineSub'),
                 ),
               ),
             ],
@@ -1393,7 +1391,6 @@ class _ModeOption extends StatelessWidget {
   final bool selected;
   final Color selectedColor;
   final VoidCallback onTap;
-  final String semanticHint;
 
   const _ModeOption({
     required this.icon,
@@ -1402,7 +1399,6 @@ class _ModeOption extends StatelessWidget {
     required this.selected,
     required this.selectedColor,
     required this.onTap,
-    required this.semanticHint,
   });
 
   @override
@@ -1414,10 +1410,14 @@ class _ModeOption extends StatelessWidget {
     // The chosen option's text and icons, at 4.5:1 on its tinted fill.
     final fg = ColorUtils.onOwnTint(selectedColor, base, isDark ? 0.22 : 0.1);
     final muted = theme.colorScheme.onSurfaceVariant;
+    // One labelled, selectable choice for screen readers ("Send now. Wi-Fi
+    // or mobile data", selected), not two loose text fragments.
     return Semantics(
       button: true,
+      inMutuallyExclusiveGroup: true,
       selected: selected,
-      hint: semanticHint,
+      label: '$label. $subtitle',
+      excludeSemantics: true,
       child: GestureDetector(
         onTap: onTap,
         child: AnimatedContainer(
@@ -1708,7 +1708,10 @@ class _CategoryTreeSelectorState extends State<_CategoryTreeSelector> {
 
   // ── Search field: filters all categories by name or example text ──────────
   Widget _buildSearchField() {
-    return TextField(
+    // Named for screen readers; the hint alone was only examples.
+    return Semantics(
+      label: AppStrings.get('rpSearchLabel'),
+      child: TextField(
       controller: _searchCtrl,
       onChanged: (v) => setState(() => _query = v),
       textInputAction: TextInputAction.search,
@@ -1732,6 +1735,7 @@ class _CategoryTreeSelectorState extends State<_CategoryTreeSelector> {
           borderRadius: BorderRadius.circular(12),
           borderSide: BorderSide(color: widget.primaryColor, width: 2),
         ),
+      ),
       ),
     );
   }
