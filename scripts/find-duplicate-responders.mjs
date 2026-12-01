@@ -23,9 +23,12 @@
 //    For each group: reports whose assignedResponderId is a removed record are
 //    pointed at the kept record (their assignedResponder name is left as it
 //    was, so they still show the office they were assigned to, and no "newly
-//    assigned" timeline stamp fires); the removed record is deleted; one
-//    responder_deleted audit entry per removed record says what it was merged
-//    into. Existing audit entries are never edited. A group is skipped if a
+//    assigned" timeline stamp fires); a map position, address or email the
+//    kept record lacks is copied from the removed one (only the old imported
+//    records have map positions, so the Incident Map keeps its pins); the
+//    removed record is deleted; one responder_deleted audit entry per removed
+//    record says what it was merged into. Phone numbers are never copied or
+//    changed. Existing audit entries are never edited. A group is skipped if a
 //    record changed since the plan was made.
 //
 // Credentials: Application Default Credentials (gcloud auth
@@ -109,12 +112,19 @@ export async function applyPlan(db, plan) {
       log.push(`SKIPPED ${g.key}: ${changed ? `record ${changed.id} is gone or changed since the plan` : "keep is also listed to remove"}`);
       continue;
     }
-    const kept = snaps[0].data();
+    const kept = { ...snaps[0].data() };
     for (const removeId of g.remove) {
       const removed = snaps[ids.indexOf(removeId)].data();
       const assigned = reports.filter((d) => d.get("assignedResponderId") === removeId);
       const batch = db.batch();
       assigned.forEach((d) => batch.update(d.ref, { assignedResponderId: g.keep }));
+      const empty = (v) => v === undefined || v === null || v === "";
+      const filled = Object.fromEntries(["lat", "lng", "address", "email"]
+        .filter((k) => empty(kept[k]) && !empty(removed[k])).map((k) => [k, removed[k]]));
+      if (Object.keys(filled).length) {
+        batch.update(db.collection("responders").doc(g.keep), filled);
+        Object.assign(kept, filled);
+      }
       batch.delete(db.collection("responders").doc(removeId));
       await writeAudit(db, {
         action: "responder_deleted",
@@ -125,7 +135,7 @@ export async function applyPlan(db, plan) {
         summary: `Duplicate responder "${removed.name}" (${removed.municipality || "province-wide"}) was merged into "${kept.name}" under an approved cleanup plan.`,
         before: { name: removed.name, municipality: removed.municipality ?? null, type: removed.type ?? null, phone: removed.phone ?? null },
         source: "system",
-        extra: { mergedInto: g.keep, reportsRepointed: assigned.length },
+        extra: { mergedInto: g.keep, reportsRepointed: assigned.length, copiedToKept: Object.keys(filled) },
       }, { batch });
       await batch.commit();
       log.push(`MERGED "${removed.name}" (${removeId}) into "${kept.name}" (${g.keep}); ${assigned.length} report(s) re-pointed`);

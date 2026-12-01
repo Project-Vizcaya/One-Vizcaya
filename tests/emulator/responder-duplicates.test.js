@@ -19,7 +19,8 @@ let applyPlan;
 
 const RESPONDERS = {
   bfp_seed: { name: "BFP Bambang", type: "fire", municipality: "Bambang", phone: "09175444946", verified: true },
-  bfp_hand: { name: "BFP Bambang Fire Station", type: "fire", municipality: "Bambang", phone: "09175444946", verified: false },
+  bfp_hand: { name: "BFP Bambang Fire Station", type: "fire", municipality: "Bambang", phone: "09175444946", verified: false,
+    lat: 16.382, lng: 121.1018, address: "Bambang, Nueva Vizcaya" },
   mdrrmo_seed: { name: "MDRRMO Bambang", type: "disaster", municipality: "Bambang", phone: "09560193138", verified: true },
   mdrrmo_hand: { name: "MDRRMO Bambang", type: "mdrrmo", municipality: "Bambang", phone: "09560193138", verified: false },
   pnp: { name: "PNP Bambang", type: "police", municipality: "Bambang", phone: "09065630944", verified: true },
@@ -90,6 +91,13 @@ test("an approved plan merges: re-points reports by id, deletes the duplicate, a
   assert.equal(bfp.reportsRepointed, 1);
   assert.equal(bfp.source, "system");
   assert.match(bfp.summary, /BFP Bambang Fire Station.*merged into "BFP Bambang"/);
+  assert.deepEqual(bfp.copiedToKept, ["lat", "lng", "address"]);
+
+  // The kept record gets the map position and address it lacked; its own
+  // number and name stay.
+  const kept = (await db.doc("responders/bfp_seed").get()).data();
+  assert.deepEqual([kept.lat, kept.lng, kept.address], [16.382, 121.1018, "Bambang, Nueva Vizcaya"]);
+  assert.deepEqual([kept.name, kept.phone, kept.verified], ["BFP Bambang", "09175444946", true]);
 });
 
 test("a group whose records changed after the plan was made is skipped", async () => {
