@@ -106,6 +106,10 @@ class AppStrings {
       'otpResend': 'Resend code',
       'otpResendIn': 'Resend code in {s} s',
       'otpResent': 'A new code was sent.',
+      'signInTryAgain': 'Try again',
+      'gateOfflineTitle': "We couldn't load your profile",
+      'gateOfflineBody': "The signal is weak or you're offline. You're still signed in, so you won't need a new code. Try again when you have signal.",
+      'gateEmergency': 'In an emergency, call 911 or the PDRRMO hotline.',
       // ── end sign-in and setup ──
       'skip': 'Skip',
       'next': 'Next',
@@ -442,6 +446,10 @@ class AppStrings {
       'otpResend': 'Ipadala muli ang code',
       'otpResendIn': 'Ipadala muli sa loob ng {s} s',
       'otpResent': 'Naipadala na ang bagong code.',
+      'signInTryAgain': 'Subukang muli',
+      'gateOfflineTitle': 'Hindi ma-load ang iyong profile',
+      'gateOfflineBody': 'Mahina ang signal o offline ka. Naka-sign in ka pa rin, kaya hindi mo na kailangan ng bagong code. Subukang muli kapag may signal na.',
+      'gateEmergency': 'Kung emergency, tumawag sa 911 o sa PDRRMO hotline.',
       // ── end sign-in and setup ──
       'skip': 'Laktawan',
       'next': 'Susunod',
@@ -778,6 +786,10 @@ class AppStrings {
       'otpResend': 'Ipatulod manen ti code',
       'otpResendIn': 'Ipatulod manen kalpasan ti {s} s',
       'otpResent': 'Naipatuloden ti baro a code.',
+      'signInTryAgain': 'Padasen manen',
+      'gateOfflineTitle': 'Saan a maluganan ti profile-mo',
+      'gateOfflineBody': 'Nakapuy ti signal wenno offline-ka. Naka-sign in-ka latta, isu a saanmo a kasapulan ti baro a code. Padasem manen no adda signal.',
+      'gateEmergency': 'No adda emergency, tawagan ti 911 wenno ti PDRRMO hotline.',
       // ── end sign-in and setup ──
       'skip': 'Lusoten',
       'next': 'Sumaganad',
