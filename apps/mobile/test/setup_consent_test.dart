@@ -5,24 +5,35 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:one_vizcaya/presentation/widgets/setup_consent.dart';
 
+/// The setup page paints a tint between the Scaffold and the tiles.
+Widget tinted(Widget child) => DecoratedBox(
+  decoration: const BoxDecoration(color: Color(0xFFEFF5EE)),
+  child: child,
+);
+
 void main() {
-  const consent = 'I agree to the Privacy Policy (RA 10173).';
+  const consent =
+      'I agree to the Privacy Policy (RA 10173). It explains how my name, '
+      'number, municipality, reports and location are saved and used.';
 
   Future<List<int>> pumpTile(WidgetTester tester, {required bool value}) async {
     final calls = <int>[]; // 1 = ticked, 0 = unticked, 2 = policy opened
     var current = value;
     await tester.pumpWidget(
       MaterialApp(
+        // On a tinted page, as on the setup screen.
         home: Scaffold(
           body: StatefulBuilder(
-            builder: (context, setState) => ConsentTile(
-              value: current,
-              accent: const Color(0xFF207F20),
-              onChanged: (v) => setState(() {
-                current = v;
-                calls.add(v ? 1 : 0);
-              }),
-              onOpenPolicy: () => calls.add(2),
+            builder: (context, setState) => tinted(
+              ConsentTile(
+                value: current,
+                accent: const Color(0xFF207F20),
+                onChanged: (v) => setState(() {
+                  current = v;
+                  calls.add(v ? 1 : 0);
+                }),
+                onOpenPolicy: () => calls.add(2),
+              ),
             ),
           ),
         ),
@@ -95,5 +106,37 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('•  Enter your full name'), findsNothing);
+  });
+
+  testWidgets('setup says the location is saved and why, and can skip it', (
+    tester,
+  ) async {
+    var check = true;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (context, setState) => tinted(
+              LocationChoice(
+                value: check,
+                accent: const Color(0xFF207F20),
+                onChanged: (v) => setState(() => check = v),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(
+      find.textContaining('saved with your profile as proof of residency'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Check my location to verify residency'));
+    await tester.pump();
+    expect(check, isFalse);
+    expect(
+      find.textContaining("Your location won't be checked or saved."),
+      findsOneWidget,
+    );
   });
 }

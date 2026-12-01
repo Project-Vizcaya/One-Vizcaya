@@ -41,6 +41,9 @@ class _MunicipalitySetupScreenState extends State<MunicipalitySetupScreen> {
   final _nameController = TextEditingController();
   String? _selectedTown;
   bool _hasAcceptedPrivacy = false;
+  // "Check my location": on by default, said on screen; off skips the GPS
+  // check, so nothing about the location is saved.
+  bool _checkLocation = true;
   _Step _step = _Step.idle;
   Completer<void>? _skipLocation; // completed by "Skip location"
   String? _saveError; // AppStrings key, shown above the button
@@ -62,7 +65,7 @@ class _MunicipalitySetupScreenState extends State<MunicipalitySetupScreen> {
     }
 
     setState(() {
-      _step = _Step.locating;
+      _step = _checkLocation ? _Step.locating : _Step.saving;
       _saveError = null;
     });
 
@@ -71,10 +74,12 @@ class _MunicipalitySetupScreenState extends State<MunicipalitySetupScreen> {
     // are auto "gps_verified"; otherwise they remain "unverified" and can
     // later be certified by their Barangay/Municipal LGU (document path).
     // A spoofed (mock) location is never auto-verified.
-    final residency = await _checkResidency();
+    final residency = _checkLocation
+        ? await _checkResidency()
+        : {'status': 'unverified', 'lat': null, 'lng': null, 'mocked': false};
     if (!mounted) return;
     final messenger = ScaffoldMessenger.of(context);
-    if (residency['lat'] == null) {
+    if (_checkLocation && residency['lat'] == null) {
       messenger.showSnackBar(
         SnackBar(content: Text(AppStrings.get('setupNoLocation'))),
       );
@@ -343,6 +348,16 @@ class _MunicipalitySetupScreenState extends State<MunicipalitySetupScreen> {
                         v == null ? 'Please select your municipality.' : null,
                   ),
                   const SizedBox(height: 24),
+
+                  // ── Location (residency check) ──
+                  LocationChoice(
+                    value: _checkLocation,
+                    accent: accent,
+                    onChanged: _step == _Step.idle
+                        ? (val) => setState(() => _checkLocation = val)
+                        : null,
+                  ),
+                  const SizedBox(height: 16),
 
                   // ── Privacy Consent ──
                   ConsentTile(
