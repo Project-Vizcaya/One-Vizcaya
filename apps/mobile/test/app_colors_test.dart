@@ -125,4 +125,20 @@ void main() {
       greaterThanOrEqualTo(4.5),
     );
   });
+
+  test('field outlines reach 3:1 on light and dark surfaces', () {
+    for (final bg in [
+      AppColors.background,
+      AppColors.surface,
+      AppColors.darkBackground,
+      AppColors.darkSurface,
+      AppColors.darkSurfaceHigh,
+    ]) {
+      expect(
+        cr(AppColors.fieldBorder, bg),
+        greaterThanOrEqualTo(3),
+        reason: 'fieldBorder on $bg',
+      );
+    }
+  });
 }

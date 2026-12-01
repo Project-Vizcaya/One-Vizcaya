@@ -7,6 +7,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../../core/l10n/app_strings.dart';
+import '../../core/theme/app_colors.dart';
+import '../../core/utils/color_utils.dart';
 import '../../core/utils/auth_error_messages.dart';
 import '../../core/utils/phone_number.dart';
 import '../../core/utils/sms_cooldown_manager.dart';
@@ -191,6 +193,9 @@ class _LoginScreenState extends State<LoginScreen>
 
   @override
   Widget build(BuildContext context) {
+    // Green text that reaches 4.5:1 in light and dark mode (#4CAF50 was 2.6:1).
+    final green = ColorUtils.readableAccentOf(context, AppColors.success);
+    final scheme = Theme.of(context).colorScheme;
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
@@ -263,25 +268,25 @@ class _LoginScreenState extends State<LoginScreen>
                           ),
                         ),
                         const SizedBox(height: 16),
-                        const Center(
+                        Center(
                           child: Text(
                             'One Vizcaya',
                             style: TextStyle(
                               fontSize: 32,
                               fontWeight: FontWeight.w700,
-                              color: Color(0xFF4CAF50),
+                              color: green,
                               letterSpacing: -0.5,
                             ),
                           ),
                         ),
                         const SizedBox(height: 6),
-                        const Center(
+                        Center(
                           child: Text(
                             'Isang Boses. Isang Vizcaya.',
                             style: TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w600,
-                              color: Color(0xFF4CAF50),
+                              color: green,
                               letterSpacing: 0.2,
                             ),
                           ),
@@ -312,9 +317,7 @@ class _LoginScreenState extends State<LoginScreen>
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
-                              color: const Color(
-                                0xFF4CAF50,
-                              ).withValues(alpha: 0.8),
+                              color: green,
                             ),
                           ),
                           const SizedBox(height: 8),
@@ -357,7 +360,7 @@ class _LoginScreenState extends State<LoginScreen>
                                 ),
                                 child: Icon(
                                   Icons.phone_outlined,
-                                  color: Colors.grey.shade400,
+                                  color: scheme.onSurfaceVariant,
                                   size: 20,
                                 ),
                               ),
@@ -369,21 +372,21 @@ class _LoginScreenState extends State<LoginScreen>
                               ),
                               border: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(16),
-                                borderSide: BorderSide(
-                                  color: Colors.grey.shade200,
+                                borderSide: const BorderSide(
+                                  color: AppColors.fieldBorder,
                                 ),
                               ),
                               enabledBorder: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(16),
-                                borderSide: BorderSide(
-                                  color: Colors.grey.shade200,
+                                borderSide: const BorderSide(
+                                  color: AppColors.fieldBorder,
                                 ),
                               ),
                               focusedBorder: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(16),
-                                borderSide: const BorderSide(
-                                  color: Color(0xFF4CAF50),
-                                  width: 1.5,
+                                borderSide: BorderSide(
+                                  color: green,
+                                  width: 2,
                                 ),
                               ),
                               errorBorder: OutlineInputBorder(
@@ -416,10 +419,10 @@ class _LoginScreenState extends State<LoginScreen>
                                   builder: (_) => const PrivacyPolicyScreen(),
                                 ),
                               ),
-                              child: const Text(
+                              child: Text(
                                 'Privacy Policy (RA 10173)',
                                 style: TextStyle(
-                                  color: Color(0xFF4CAF50),
+                                  color: green,
                                   fontSize: 13,
                                   fontWeight: FontWeight.w500,
                                 ),
@@ -432,7 +435,7 @@ class _LoginScreenState extends State<LoginScreen>
                               child: Text(
                                 AppStrings.get('loginNeedHelp'),
                                 style: TextStyle(
-                                  color: Color(0xFF4CAF50),
+                                  color: green,
                                   fontSize: 14,
                                   fontWeight: FontWeight.w500,
                                 ),
@@ -459,9 +462,9 @@ class _LoginScreenState extends State<LoginScreen>
                       boxShadow: _hasValidInput
                           ? [
                               BoxShadow(
-                                color: const Color(
-                                  0xFF388E3C,
-                                ).withValues(alpha: 0.45),
+                                color: AppColors.success.withValues(
+                                  alpha: 0.45,
+                                ),
                                 blurRadius: 18,
                                 offset: const Offset(0, 6),
                                 spreadRadius: 1,
@@ -472,10 +475,15 @@ class _LoginScreenState extends State<LoginScreen>
                     child: ElevatedButton(
                       onPressed: _loginWithPhone,
                       style: ElevatedButton.styleFrom(
+                        // Both states readable: white on green 5:1; before
+                        // a full number, a quiet grey with 7:1 text (the
+                        // light grey with white text was 1.9:1).
                         backgroundColor: _hasValidInput
-                            ? const Color(0xFF388E3C)
-                            : const Color(0xFFBDBDBD),
-                        foregroundColor: Colors.white,
+                            ? AppColors.success
+                            : scheme.surfaceContainerHighest,
+                        foregroundColor: _hasValidInput
+                            ? Colors.white
+                            : scheme.onSurfaceVariant,
                         elevation: 0,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(16),
@@ -654,7 +662,7 @@ class _PhoneVerificationScreenState extends State<PhoneVerificationScreen> {
                 child: const Icon(
                   Icons.sms_outlined,
                   size: 32,
-                  color: Color(0xFF4CAF50),
+                  color: AppColors.success,
                 ),
               ),
               const SizedBox(height: 24),
@@ -682,31 +690,47 @@ class _PhoneVerificationScreenState extends State<PhoneVerificationScreen> {
                 onSubmitted: (_) => _verifyCode(),
               ),
               const SizedBox(height: 16),
-              SmsCooldownButton(
-                onSend: () async {
-                  try {
-                    await FirebaseAuth.instance.verifyPhoneNumber(
-                      phoneNumber: widget.phoneNumber,
-                      forceResendingToken: _resendToken,
-                      verificationCompleted: (credential) async {
-                        if (await _signIn(credential)) _finish();
-                      },
-                      verificationFailed: (e) {
-                        if (mounted) setState(() => _error = e.code);
-                      },
-                      codeSent: (newVerificationId, newResendToken) {
-                        _currentVerificationId = newVerificationId;
-                        _resendToken = newResendToken ?? _resendToken;
-                        ToastUtils.showInfo(AppStrings.get('otpResent'));
-                      },
-                      codeAutoRetrievalTimeout: (_) {},
-                    );
-                  } catch (e) {
-                    if (mounted) {
-                      setState(() => _error = authErrorCodeOf(e) ?? 'unknown');
+              // White on green (5:1); the countdown stays readable while
+              // the button is disabled.
+              ElevatedButtonTheme(
+                data: ElevatedButtonThemeData(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.success,
+                    foregroundColor: Colors.white,
+                    disabledBackgroundColor: Theme.of(
+                      context,
+                    ).colorScheme.surfaceContainerHighest,
+                    disabledForegroundColor: Theme.of(
+                      context,
+                    ).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                child: SmsCooldownButton(
+                  onSend: () async {
+                    try {
+                      await FirebaseAuth.instance.verifyPhoneNumber(
+                        phoneNumber: widget.phoneNumber,
+                        forceResendingToken: _resendToken,
+                        verificationCompleted: (credential) async {
+                          if (await _signIn(credential)) _finish();
+                        },
+                        verificationFailed: (e) {
+                          if (mounted) setState(() => _error = e.code);
+                        },
+                        codeSent: (newVerificationId, newResendToken) {
+                          _currentVerificationId = newVerificationId;
+                          _resendToken = newResendToken ?? _resendToken;
+                          ToastUtils.showInfo(AppStrings.get('otpResent'));
+                        },
+                        codeAutoRetrievalTimeout: (_) {},
+                      );
+                    } catch (e) {
+                      if (mounted) {
+                        setState(() => _error = authErrorCodeOf(e) ?? 'unknown');
+                      }
                     }
-                  }
-                },
+                  },
+                ),
               ),
               if (_error != null) ...[
                 const SizedBox(height: 12),
@@ -725,7 +749,7 @@ class _PhoneVerificationScreenState extends State<PhoneVerificationScreen> {
                   child: ElevatedButton(
                     onPressed: _verifyCode,
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF4CAF50),
+                      backgroundColor: AppColors.success,
                       foregroundColor: Colors.white,
                       elevation: 0,
                       shape: RoundedRectangleBorder(
