@@ -4,7 +4,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { APIProvider, Map, AdvancedMarker } from "@vis.gl/react-google-maps";
-import { Siren, Navigation, Phone, Truck, Check, Loader2, ShieldCheck, BadgeCheck, Flag } from "lucide-react";
+import { Siren, Navigation, Phone, Truck, Check, Loader2, ShieldCheck, BadgeCheck, Flag, History } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -12,9 +12,9 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { useSosAlerts, verifySos, dispatchSos, closeSos, type SosClosureReason } from "@/hooks/useSosAlerts";
 import { toast } from "@/hooks/useToast";
 import { errorMessage } from "@/lib/callableError";
-import { cn, timeAgo } from "@/lib/utils";
+import { cn, timeAgo, formatShortDate } from "@/lib/utils";
 import { MAPS_API_KEY, NV_CENTER, NV_ZOOM } from "@/lib/firebase";
-import type { SosAlert } from "@/types";
+import type { SosAlert, SosPriorClosures } from "@/types";
 
 export const Route = createFileRoute("/dashboard/emergencies")({
   component: EmergenciesPage,
@@ -55,8 +55,9 @@ function EmergenciesPage() {
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-[1fr_minmax(320px,420px)] gap-4">
           <div className="space-y-3 order-2 lg:order-1">
-            {/* Flagged (possible-abuse) alerts sink to the bottom — never hidden. */}
-            {[...alerts].sort((a, b) => Number(a.flagged) - Number(b.flagged)).map((a) => (
+            {/* Newest first, flagged or not: a flag means call back first, never
+                later (project lead: an SOS is never delayed or blocked). */}
+            {alerts.map((a) => (
               <AlertCard key={a.id} alert={a} />
             ))}
           </div>
@@ -84,13 +85,35 @@ function EmergenciesPage() {
   );
 }
 
-// How staff close an SOS (P0). The resident's phone gets the same neutral
-// "closed" notice for a false alarm or misuse; the reason is for the record.
+// How staff close an SOS (P0). The resident's phone gets a notice for each
+// reason (apps/functions/lib/sos.js); a false alarm or misuse also goes on the
+// resident's record, which staff see on their next SOS.
 const CLOSE_REASONS: { value: SosClosureReason; label: string; hint: string }[] = [
   { value: "resolved", label: "Resolved", hint: "A real emergency that has been handled." },
-  { value: "false_alarm", label: "False alarm", hint: "Sent by mistake, or there was no emergency." },
-  { value: "abuse", label: "Misuse", hint: "Sent on purpose without an emergency. Counts toward a “verify first” flag on this resident’s future SOS." },
+  { value: "false_alarm", label: "False alarm", hint: "Sent by mistake, or there was no emergency. The resident gets a calm note on how to cancel an SOS sent by mistake." },
+  { value: "abuse", label: "Misuse", hint: "Sent on purpose without an emergency. The resident gets a respectful warning. Their future SOS still reach you at once; from the second misuse they are flagged for a call-back first." },
 ];
+
+/** "Earlier SOS from this resident: 2 closed as false alarms (last Nov 3, 2026) · …" */
+function PriorClosuresNote({ prior }: { prior: SosPriorClosures }) {
+  const parts = [
+    prior.falseAlarmCount > 0 &&
+      `${prior.falseAlarmCount} closed as false alarm${prior.falseAlarmCount === 1 ? "" : "s"}`
+      + (prior.lastFalseAlarmAt ? ` (last ${formatShortDate(prior.lastFalseAlarmAt)})` : ""),
+    prior.abuseCount > 0 &&
+      `${prior.abuseCount} closed as misuse`
+      + (prior.lastAbuseAt ? ` (last ${formatShortDate(prior.lastAbuseAt)})` : ""),
+  ].filter(Boolean);
+  return (
+    <div className="flex items-start gap-1.5 text-xs text-muted-foreground bg-muted rounded px-2 py-1 mb-1.5">
+      <History aria-hidden="true" className="h-3 w-3 shrink-0 mt-0.5" />
+      <span>
+        Earlier SOS from this resident: {parts.join(" · ")}. Call back first to check; if
+        you can&rsquo;t reach them, treat it as real.
+      </span>
+    </div>
+  );
+}
 
 function AlertCard({ alert }: { alert: SosAlert }) {
   const [busy, setBusy] = useState(false);
@@ -123,7 +146,7 @@ function AlertCard({ alert }: { alert: SosAlert }) {
   };
 
   return (
-    <Card className={alert.flagged ? "border-slate-300 bg-slate-50/60" : dispatched ? "border-orange-300" : "border-red-300"}>
+    <Card className={dispatched ? "border-orange-300" : "border-red-300"}>
       <CardContent className="p-4">
         <div className="flex items-center gap-2 flex-wrap mb-1.5">
           <Badge className={dispatched ? "bg-orange-600" : "bg-red-600"}>
@@ -141,11 +164,15 @@ function AlertCard({ alert }: { alert: SosAlert }) {
           )}
         </div>
         {alert.flagged && (
-          <div className="flex items-center gap-1.5 text-xs text-slate-600 bg-slate-100 rounded px-2 py-1 mb-1.5">
-            <Flag className="h-3 w-3 shrink-0" />
-            Flagged: {alert.flagReason ?? "possible misuse"} — verify before dispatch.
+          <div className="flex items-start gap-1.5 text-xs text-amber-900 bg-amber-50 border border-amber-200 dark:bg-amber-900/40 dark:text-amber-100 dark:border-amber-800 rounded px-2 py-1 mb-1.5">
+            <Flag aria-hidden="true" className="h-3 w-3 shrink-0 mt-0.5" />
+            <span>
+              Flagged: {alert.flagReason ?? "possible misuse"}. Call back first to check; if you
+              can&rsquo;t reach them, treat it as real.
+            </span>
           </div>
         )}
+        {alert.priorClosures && <PriorClosuresNote prior={alert.priorClosures} />}
         <p className="font-bold text-base">{alert.name}</p>
         <p className="text-xs text-muted-foreground">{alert.phone || "no phone"}</p>
         <p className="text-xs mt-1.5 font-mono">
@@ -190,9 +217,10 @@ function AlertCard({ alert }: { alert: SosAlert }) {
           <AlertDialogHeader>
             <AlertDialogTitle>Close this emergency?</AlertDialogTitle>
             <AlertDialogDescription>
-              It leaves Live Emergencies, and {alert.name}&rsquo;s phone gets a notice that it was
-              closed, with a reminder to call 911 or press SOS again if they still need help. Your
-              name, the reason and the time go in the Audit Log.
+              It leaves Live Emergencies, and {alert.name}&rsquo;s phone gets a notice for the reason
+              you pick, always with a reminder to call 911 or press SOS again if they still need
+              help. SOS is never limited or blocked. Your name, the reason and the time go in the
+              Audit Log.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <fieldset className="space-y-2">

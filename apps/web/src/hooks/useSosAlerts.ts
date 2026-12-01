@@ -8,13 +8,23 @@ import {
 } from "firebase/firestore";
 import { db, auth } from "@/lib/firebase";
 import { useAuthStore } from "@/stores/authStore";
-import type { SosAlert, SosStatus } from "@/types";
+import type { SosAlert, SosPriorClosures, SosStatus } from "@/types";
 
 const OPEN: SosStatus[] = ["active", "dispatched"];
 
+const ts = (v: unknown) => (v instanceof Timestamp ? v.toDate() : undefined);
+const num = (v: unknown) => (typeof v === "number" ? v : undefined);
+
+function priorOf(v: unknown): SosPriorClosures | undefined {
+  if (!v || typeof v !== "object") return undefined;
+  const p = v as Record<string, unknown>;
+  const falseAlarmCount = num(p.falseAlarmCount) ?? 0;
+  const abuseCount = num(p.abuseCount) ?? 0;
+  if (falseAlarmCount <= 0 && abuseCount <= 0) return undefined;
+  return { falseAlarmCount, abuseCount, lastFalseAlarmAt: ts(p.lastFalseAlarmAt), lastAbuseAt: ts(p.lastAbuseAt) };
+}
+
 function toAlert(id: string, d: Record<string, unknown>): SosAlert {
-  const ts = (v: unknown) => (v instanceof Timestamp ? v.toDate() : undefined);
-  const num = (v: unknown) => (typeof v === "number" ? v : undefined);
   return {
     id,
     uid: (d.uid as string) ?? "",
@@ -32,6 +42,7 @@ function toAlert(id: string, d: Record<string, unknown>): SosAlert {
     flagged: (d.flagged as boolean) ?? false,
     flagReason: d.flagReason as string | undefined,
     disposition: d.disposition as string | undefined,
+    priorClosures: priorOf(d.priorClosures),
     createdAt: ts(d.createdAt),
     updatedAt: ts(d.updatedAt),
   };
@@ -97,7 +108,8 @@ export type SosClosureReason = "resolved" | "false_alarm" | "abuse";
 // resident's app already knows ("I'm safe now" writes 'cancelled'); the reason
 // goes in closureReason. disposition / resolvedBy / resolvedAt are kept for
 // the mobile admin app. onSosAlertUpdated then tells the resident's phone,
-// audits the closure and counts 'abuse' toward the misuse flag.
+// audits the closure and adds a false alarm or misuse to the resident's record
+// (sos_history), which staff see on that resident's next SOS.
 // firestore.rules require closedBy == you and closedAt == server time.
 export async function closeSos(id: string, reason: SosClosureReason) {
   const uid = auth.currentUser?.uid;

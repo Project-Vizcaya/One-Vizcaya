@@ -184,8 +184,18 @@ export interface SosAlert {
   flagged: boolean;
   flagReason?: string;
   disposition?: string;
+  /** This resident's earlier SOS that staff closed as a false alarm or misuse,
+   *  as of this SOS. Written by the server (onSosAlertCreated) only. */
+  priorClosures?: SosPriorClosures;
   createdAt?: Date;
   updatedAt?: Date;
+}
+
+export interface SosPriorClosures {
+  falseAlarmCount: number;
+  abuseCount: number;
+  lastFalseAlarmAt?: Date;
+  lastAbuseAt?: Date;
 }
 
 // A nomination in the #8 workflow: an admin proposes a role for a user; a
