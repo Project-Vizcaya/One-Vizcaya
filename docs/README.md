@@ -59,6 +59,7 @@ rather than rewritten.
 | [Operator-Guide.md](4-app-and-website/Operator-Guide.md) | Day-to-day manual for console staff: roles, reports, referrals, SLA, alerts, health check | Current for P1–P3; does not yet cover Hazard Watch, Post Maker, Privacy Requests |
 | [command-hub.md](4-app-and-website/command-hub.md) | Incident IDs, "Call first", the Firebase ↔ Command Hub bridge, the Hub prototype, hosting it on Render | Current |
 | [hazards.md](4-app-and-website/hazards.md) | Hazard Watch page and the earthquake feeds (USGS on, PHIVOLCS off until permission) | Current |
+| [map-boundaries.md](4-app-and-website/map-boundaries.md) | Municipal borders on the console maps and the website (PSA/NAMRIA, CC BY-IGO); comparing with the previous borders; hiding Google's business pins | Comparison in progress (Border data switch) |
 | [flood-control.md](4-app-and-website/flood-control.md) | DPWH flood-control data, ZIP codes, official hazard links; switching the resident list on | Current (data snapshot Aug 2025) |
 | [post-maker.md](4-app-and-website/post-maker.md) | Post Maker images and captions; the optional AI helper | Current |
 | [weather.md](4-app-and-website/weather.md) | PAGASA and other weather sources, switches, permission and disclosure | Current |
