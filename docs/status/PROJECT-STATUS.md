@@ -1,6 +1,6 @@
 # One Vizcaya: project status (what's done, being built, queued)
 
-**Last updated:** 1 December 2026, ~11:05 UTC. In `main` or its open PR: Audit Log, SOS + responders, Broadcasts, Users + 6.3, App report flow (PR #139), App sign-in/setup (PR #140), Weather + Post Maker (PR #141). All 37 P1–P7 items built. Being built: Maps, Landing; then reviews and round-2 follow-ups.
+**Last updated:** 1 December 2026, 15:30 UTC. In `main`: Audit Log, SOS + responders, Broadcasts, Users + 6.3, App report flow (PR #139), App sign-in/setup (PR #140), Weather + Post Maker (PR #141). All 37 P1–P7 items built. Being built: Maps, Landing, round-2 follow-ups; then the independent reviews and review Phases 2–5.
 finishes. If it stops being updated, the newest state is whatever is on the branch below.
 
 **Where the work is:** `main`. At the project lead's request (1 Dec), every finished part is merged into
