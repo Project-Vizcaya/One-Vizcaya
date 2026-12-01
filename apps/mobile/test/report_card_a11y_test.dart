@@ -93,11 +93,11 @@ void main() {
       final star3 = find.bySemanticsLabel('Rate 3 of 5 stars');
       expect(star3, findsOneWidget);
       expect(t.getSize(star3).height, greaterThanOrEqualTo(48));
-      expect(t.getSemantics(star3), containsSemantics(isButton: true, isSelected: false));
+      expect(t.getSemantics(star3), isSemantics(isButton: true, isSelected: false));
       await t.tap(star3);
       await t.pump(const Duration(milliseconds: 300));
       expect(t.getSemantics(find.bySemanticsLabel('Rate 3 of 5 stars')),
-          containsSemantics(isSelected: true));
+          isSemantics(isSelected: true));
       handle.dispose();
     });
   });

@@ -42,9 +42,15 @@ Future<ReportFlowNext> showReportOutcomeDialog(
               IncidentReferenceLine(incidentId: incidentId),
               const SizedBox(height: 12),
             ],
-            Text(sent
-                ? AppStrings.get('rpSentBody').replaceAll('{town}', municipality)
-                : AppStrings.get(connectionDropped ? 'rpDroppedBody' : 'rpSavedBody')),
+            Text(
+              sent
+                  ? AppStrings.get(
+                      'rpSentBody',
+                    ).replaceAll('{town}', municipality)
+                  : AppStrings.get(
+                      connectionDropped ? 'rpDroppedBody' : 'rpSavedBody',
+                    ),
+            ),
             if (priorityNote != null) ...[
               const SizedBox(height: 8),
               Text(priorityNote),
@@ -109,8 +115,10 @@ class IncidentReferenceLine extends StatelessWidget {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(AppStrings.get('rpReferenceLabel'),
-                style: const TextStyle(fontSize: 13)),
+            Text(
+              AppStrings.get('rpReferenceLabel'),
+              style: const TextStyle(fontSize: 13),
+            ),
             SelectableText(
               id,
               style: const TextStyle(

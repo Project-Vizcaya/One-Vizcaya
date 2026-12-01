@@ -115,19 +115,23 @@ class _QueuedReportsSheetState extends State<QueuedReportsSheet> {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
-            child: Text(AppStrings.get('rpCallNote'),
-                style: const TextStyle(fontSize: 13)),
+            child: Text(
+              AppStrings.get('rpCallNote'),
+              style: const TextStyle(fontSize: 13),
+            ),
           ),
           for (final (label, n) in numbers)
             SimpleDialogOption(
               onPressed: () => Navigator.of(ctx).pop(n),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 48),
-                child: Row(children: [
-                  const Icon(Icons.call_rounded),
-                  const SizedBox(width: 12),
-                  Expanded(child: Text(label == n ? n : '$label · $n')),
-                ]),
+                child: Row(
+                  children: [
+                    const Icon(Icons.call_rounded),
+                    const SizedBox(width: 12),
+                    Expanded(child: Text(label == n ? n : '$label · $n')),
+                  ],
+                ),
               ),
             ),
         ],
@@ -140,7 +144,8 @@ class _QueuedReportsSheetState extends State<QueuedReportsSheet> {
       if (await launchUrl(Uri(scheme: 'tel', path: number))) return;
     } catch (_) {}
     ToastUtils.showError(
-        AppStrings.get('rpDialerFailed').replaceAll('{number}', number));
+      AppStrings.get('rpDialerFailed').replaceAll('{number}', number),
+    );
   }
 
   @override
@@ -178,8 +183,9 @@ class _QueuedReportsSheetState extends State<QueuedReportsSheet> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    AppStrings.get('rpQueueTitle')
-                        .replaceAll('{n}', '${_queue.length}'),
+                    AppStrings.get(
+                      'rpQueueTitle',
+                    ).replaceAll('{n}', '${_queue.length}'),
                     style: const TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.bold,
@@ -193,8 +199,10 @@ class _QueuedReportsSheetState extends State<QueuedReportsSheet> {
           if (_queue.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 24),
-              child: Text(AppStrings.get('rpQueueEmpty'),
-                  style: TextStyle(color: muted)),
+              child: Text(
+                AppStrings.get('rpQueueEmpty'),
+                style: TextStyle(color: muted),
+              ),
             )
           else
             Flexible(
@@ -207,7 +215,8 @@ class _QueuedReportsSheetState extends State<QueuedReportsSheet> {
                   final item = _queue[index];
                   final notSent = OfflineQueueService.isNotSent(item);
                   final category = ReportCategory.fromString(
-                      item['category'] as String? ?? '');
+                    item['category'] as String? ?? '',
+                  );
                   final description = item['description'] as String? ?? '';
                   final status = notSent ? danger : warn;
                   return Column(
@@ -228,16 +237,20 @@ class _QueuedReportsSheetState extends State<QueuedReportsSheet> {
                           const SizedBox(width: 8),
                           Container(
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 8, vertical: 3),
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
                             decoration: BoxDecoration(
                               color: status.withValues(alpha: 0.10),
                               borderRadius: BorderRadius.circular(8),
                               border: Border.all(
-                                  color: status.withValues(alpha: 0.5)),
+                                color: status.withValues(alpha: 0.5),
+                              ),
                             ),
                             child: Text(
                               AppStrings.get(
-                                  notSent ? 'rpQueueNotSent' : 'rpQueueWaiting'),
+                                notSent ? 'rpQueueNotSent' : 'rpQueueWaiting',
+                              ),
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w700,
@@ -258,8 +271,10 @@ class _QueuedReportsSheetState extends State<QueuedReportsSheet> {
                       ],
                       if (notSent) ...[
                         const SizedBox(height: 6),
-                        Text(AppStrings.get('rpQueueNotSentHelp'),
-                            style: const TextStyle(fontSize: 13, height: 1.35)),
+                        Text(
+                          AppStrings.get('rpQueueNotSentHelp'),
+                          style: const TextStyle(fontSize: 13, height: 1.35),
+                        ),
                         const SizedBox(height: 4),
                         Wrap(
                           spacing: 4,
@@ -276,7 +291,8 @@ class _QueuedReportsSheetState extends State<QueuedReportsSheet> {
                             ),
                             TextButton.icon(
                               style: TextButton.styleFrom(
-                                  foregroundColor: danger),
+                                foregroundColor: danger,
+                              ),
                               onPressed: () => _delete(item),
                               icon: const Icon(Icons.delete_outline, size: 18),
                               label: Text(AppStrings.get('rpDelete')),
