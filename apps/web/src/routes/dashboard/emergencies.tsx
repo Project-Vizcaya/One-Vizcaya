@@ -95,7 +95,7 @@ const CLOSE_REASONS: { value: SosClosureReason; label: string; hint: string }[] 
 ];
 
 /** "Earlier SOS from this resident: 2 closed as false alarms (last Nov 3, 2026) · …" */
-function PriorClosuresNote({ prior }: { prior: SosPriorClosures }) {
+function PriorClosuresNote({ prior, advise }: { prior: SosPriorClosures; advise: boolean }) {
   const parts = [
     prior.falseAlarmCount > 0 &&
       `${prior.falseAlarmCount} closed as false alarm${prior.falseAlarmCount === 1 ? "" : "s"}`
@@ -108,8 +108,8 @@ function PriorClosuresNote({ prior }: { prior: SosPriorClosures }) {
     <div className="flex items-start gap-1.5 text-xs text-muted-foreground bg-muted rounded px-2 py-1 mb-1.5">
       <History aria-hidden="true" className="h-3 w-3 shrink-0 mt-0.5" />
       <span>
-        Earlier SOS from this resident: {parts.join(" · ")}. Call back first to check; if
-        you can&rsquo;t reach them, treat it as real.
+        Earlier SOS from this resident: {parts.join(" · ")}.
+        {advise && <> Call back first to check; if you can&rsquo;t reach them, treat it as real.</>}
       </span>
     </div>
   );
@@ -172,7 +172,7 @@ function AlertCard({ alert }: { alert: SosAlert }) {
             </span>
           </div>
         )}
-        {alert.priorClosures && <PriorClosuresNote prior={alert.priorClosures} />}
+        {alert.priorClosures && <PriorClosuresNote prior={alert.priorClosures} advise={!alert.flagged} />}
         <p className="font-bold text-base">{alert.name}</p>
         <p className="text-xs text-muted-foreground">{alert.phone || "no phone"}</p>
         <p className="text-xs mt-1.5 font-mono">
