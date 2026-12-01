@@ -16,6 +16,7 @@ import 'dart:io';
 import '../../domain/models/problem_report.dart';
 import '../../domain/enums/report_status.dart';
 import '../../core/utils/toast_utils.dart';
+import '../../core/l10n/app_strings.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/utils/color_utils.dart';
 import '../../features/reports/presentation/widgets/hub_progress_view.dart';
@@ -459,29 +460,43 @@ class _ReportStatusCardState extends State<ReportStatusCard>
                       final color = selectedRating > 0
                           ? _starColor(selectedRating)
                           : Colors.amber;
-                      return GestureDetector(
-                        onTap: () {
-                          setSheetState(() {
-                            selectedRating = starIndex;
-                            tappedStar = starIndex;
-                          });
-                          // Reset tappedStar after animation
-                          Future.delayed(
-                              const Duration(milliseconds: 150), () {
-                            if (ctx.mounted) {
-                              setSheetState(() => tappedStar = null);
-                            }
-                          });
-                        },
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                          child: AnimatedScale(
-                            scale: tappedStar == starIndex ? 1.3 : 1.0,
-                            duration: const Duration(milliseconds: 150),
-                            child: Icon(
-                              isFilled ? Icons.star : Icons.star_border,
-                              color: isFilled ? color : muted,
-                              size: 36,
+                      // A 48 dp button per star that a screen reader names
+                      // ("Rate 3 of 5 stars") and marks when chosen.
+                      return Semantics(
+                        button: true,
+                        inMutuallyExclusiveGroup: true,
+                        selected: selectedRating == starIndex,
+                        label: AppStrings.get('rpRateStar')
+                            .replaceAll('{n}', '$starIndex'),
+                        excludeSemantics: true,
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () {
+                            setSheetState(() {
+                              selectedRating = starIndex;
+                              tappedStar = starIndex;
+                            });
+                            // Reset tappedStar after animation
+                            Future.delayed(
+                                const Duration(milliseconds: 150), () {
+                              if (ctx.mounted) {
+                                setSheetState(() => tappedStar = null);
+                              }
+                            });
+                          },
+                          child: SizedBox(
+                            width: 48,
+                            height: 48,
+                            child: Center(
+                              child: AnimatedScale(
+                                scale: tappedStar == starIndex ? 1.3 : 1.0,
+                                duration: const Duration(milliseconds: 150),
+                                child: Icon(
+                                  isFilled ? Icons.star : Icons.star_border,
+                                  color: isFilled ? color : muted,
+                                  size: 36,
+                                ),
+                              ),
                             ),
                           ),
                         ),
@@ -955,7 +970,10 @@ class _ReportStatusCardState extends State<ReportStatusCard>
                         ],
                       ),
                     ),
-                  GestureDetector(
+                  Semantics(
+                    button: true,
+                    label: AppStrings.get('rpOpenPhoto'),
+                    child: GestureDetector(
                     onTap: () =>
                         _openImageViewer(context, widget.report.imageUrl!),
                     child: Hero(
@@ -988,6 +1006,7 @@ class _ReportStatusCardState extends State<ReportStatusCard>
                         ),
                       ),
                     ),
+                  ),
                   ),
                   const SizedBox(height: 10),
                 ],
@@ -1049,9 +1068,13 @@ class _ReportStatusCardState extends State<ReportStatusCard>
                   ),
                 ],
                 const SizedBox(height: 12),
-                // Bottom row: Rate Resolution + QR
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                // Bottom row: Rate Resolution + QR. Wraps rather than
+                // overflowing a narrow phone or large text.
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 4,
                   children: [
                     // POLISH 2: Rate Resolution / already-rated display
                     if (widget.report.status == ReportStatus.solved &&
@@ -1084,9 +1107,7 @@ class _ReportStatusCardState extends State<ReportStatusCard>
                                     context, AppColors.warning),
                                 padding: const EdgeInsets.symmetric(
                                     horizontal: 8, vertical: 4),
-                                minimumSize: Size.zero,
-                                tapTargetSize:
-                                    MaterialTapTargetSize.shrinkWrap,
+                                minimumSize: const Size(48, 48),
                               ),
                             )
                     else
@@ -1103,8 +1124,7 @@ class _ReportStatusCardState extends State<ReportStatusCard>
                           side: BorderSide(color: accent),
                           padding: const EdgeInsets.symmetric(
                               horizontal: 12, vertical: 6),
-                          minimumSize: Size.zero,
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          minimumSize: const Size(48, 48),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(8),
                           ),

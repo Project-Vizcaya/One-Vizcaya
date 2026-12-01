@@ -60,6 +60,7 @@ void main() {
       final dark = ThemeData.dark();
       await _pumpCard(t, theme: dark, width: 600);
       await t.tap(find.text('Rate Resolution'));
+      await t.pump();
       await t.pump(const Duration(seconds: 1));
       expect(_sheetColor(t, 'How was this resolved?'), dark.colorScheme.surface);
     });
@@ -73,7 +74,7 @@ void main() {
     });
   });
 
-  group('report card tap targets and stars (item 26)', skip: true, () {
+  group('report card tap targets and stars (item 26)', () {
     testWidgets('Rate Resolution and Show QR are at least 48 dp tall', (t) async {
       await _pumpCard(t);
       for (final label in ['Rate Resolution', 'Show QR']) {
@@ -87,26 +88,27 @@ void main() {
       final handle = t.ensureSemantics();
       await _pumpCard(t);
       await t.tap(find.text('Rate Resolution'));
+      await t.pump();
       await t.pump(const Duration(seconds: 1));
       final star3 = find.bySemanticsLabel('Rate 3 of 5 stars');
       expect(star3, findsOneWidget);
       expect(t.getSize(star3).height, greaterThanOrEqualTo(48));
-      expect(t.getSemantics(star3).flagsCollection.isSelected, isFalse);
+      expect(t.getSemantics(star3), containsSemantics(isButton: true, isSelected: false));
       await t.tap(star3);
       await t.pump(const Duration(milliseconds: 300));
-      expect(t.getSemantics(find.bySemanticsLabel('Rate 3 of 5 stars')).flagsCollection.isSelected,
-          isTrue);
+      expect(t.getSemantics(find.bySemanticsLabel('Rate 3 of 5 stars')),
+          containsSemantics(isSelected: true));
       handle.dispose();
     });
   });
 
-  group('screen-reader labels on the form (item 27)', skip: true, () {
+  group('screen-reader labels on the form (item 27)', () {
     testWidgets('send-mode choices and the category search are labelled', (t) async {
       final handle = t.ensureSemantics();
       await pumpReportScreen(t);
       expect(find.bySemanticsLabel(RegExp(r'^Send now')), findsOneWidget);
       expect(find.bySemanticsLabel(RegExp(r'^Save, send later')), findsOneWidget);
-      expect(find.bySemanticsLabel('Search problem categories'), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp(r'Search problem categories')), findsOneWidget);
       handle.dispose();
     });
   });

@@ -232,6 +232,9 @@ class AppStrings {
       'rpPickCategory': 'Please pick a problem category first.',
       'rpDescEmpty': 'Please describe the problem.',
       'rpDescTooShort': 'Please write at least {min} characters so the LGU knows what to do.',
+      'rpRateStar': 'Rate {n} of 5 stars',
+      'rpOpenPhoto': 'Open the photo',
+      'rpSearchLabel': 'Search problem categories',
       // ── end report flow ──
       'broadcastAlert': 'Alert',
       'broadcastAlertUrgent': 'Urgent alert',
@@ -613,6 +616,9 @@ class AppStrings {
       'rpPickCategory': 'Pumili muna ng kategorya ng problema.',
       'rpDescEmpty': 'Pakilarawan ang problema.',
       'rpDescTooShort': 'Sumulat ng hindi bababa sa {min} karakter para malaman ng LGU ang gagawin.',
+      'rpRateStar': 'I-rate ng {n} sa 5 bituin',
+      'rpOpenPhoto': 'Buksan ang larawan',
+      'rpSearchLabel': 'Maghanap ng kategorya ng problema',
       // ── end report flow ──
       'broadcastAlert': 'Alerto',
       'broadcastAlertUrgent': 'Apurahang alerto',
@@ -994,6 +1000,9 @@ class AppStrings {
       'rpPickCategory': 'Mangpili pay iti kategoria ti problema.',
       'rpDescEmpty': 'Pangngaasim ta iladawam ti problema.',
       'rpDescTooShort': 'Mangisurat iti saan a kurang ngem {min} a karakter tapno ammo ti LGU ti aramidenna.',
+      'rpRateStar': 'Ited ti {n} kadagiti 5 a bituen',
+      'rpOpenPhoto': 'Luktan ti ladawan',
+      'rpSearchLabel': 'Agbiruk iti kategoria ti problema',
       // ── end report flow ──
       'broadcastAlert': 'Alerto',
       'broadcastAlertUrgent': 'Apuraen nga alerto',
