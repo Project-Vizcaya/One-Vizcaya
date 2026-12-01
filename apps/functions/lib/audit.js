@@ -47,7 +47,9 @@ async function actorInfo(db, uid) {
 
 function clean(v) {
   if (v === undefined) return null;
-  if (v && typeof v === "object" && !Array.isArray(v) && !(v instanceof admin.firestore.Timestamp)) {
+  // Plain objects only: a Timestamp or a FieldValue sentinel (the `at`
+  // serverTimestamp) must pass through as is, not become a plain map.
+  if (v && typeof v === "object" && Object.getPrototypeOf(v) === Object.prototype) {
     const out = {};
     for (const [k, x] of Object.entries(v)) if (x !== undefined) out[k] = clean(x);
     return out;
