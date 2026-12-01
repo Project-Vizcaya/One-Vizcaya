@@ -6,6 +6,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { httpsCallable } from "firebase/functions";
 import { CloudRain, Wind, Thermometer, Cloud, MapPin, Loader2, RefreshCw, AlertTriangle, Droplets, Sun } from "lucide-react";
 import { functions } from "@/lib/firebase";
+import { errorMessage } from "@/lib/callableError";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -16,9 +17,10 @@ export const Route = createFileRoute("/dashboard/weather")({
 });
 
 // Municipality centres for Nueva Vizcaya (mirrors NV_MUNICIPALITY_COORDS in
-// functions). "Province-wide" centres on the capital with a wider zoom.
+// functions). "Province-wide" centres on the capital, Bayombong, with a wider
+// zoom, and its point forecast is Bayombong's.
 const NV_COORDS: Record<string, [number, number]> = {
-  "Province-wide": [16.48, 121.15],
+  "Province-wide": [16.4833, 121.15],
   Bambang: [16.3833, 121.0667],
   Bayombong: [16.4833, 121.15],
   Solano: [16.5167, 121.1833],
@@ -57,6 +59,27 @@ interface ForecastResult {
   series: ForecastSlot[];
 }
 
+// When the Windy forecast for a point last loaded, per browser (a convenience:
+// storage may be unavailable, e.g. in a private window).
+const lastOkKey = (point: string) => `ov.windyForecast.lastOk.${point}`;
+function readLastOk(point: string): number | null {
+  try {
+    const v = Number(localStorage.getItem(lastOkKey(point)));
+    return v > 0 ? v : null;
+  } catch {
+    return null;
+  }
+}
+function writeLastOk(point: string, ms: number) {
+  try {
+    localStorage.setItem(lastOkKey(point), String(ms));
+  } catch {
+    /* not remembered; the page works without it */
+  }
+}
+const fmtTime = (ms: number) =>
+  new Date(ms).toLocaleString("en-PH", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+
 interface UvSlot {
   key: string;
   dateLabel: string;
@@ -80,7 +103,7 @@ function WeatherPage() {
   const [overlay, setOverlay] = useState<string>("rain");
   const [forecast, setForecast] = useState<ForecastResult | null>(null);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ point: string; message: string } | null>(null);
   const [noKey, setNoKey] = useState(false);
 
   const [uv, setUv] = useState<UvSlot[]>([]);
@@ -88,6 +111,14 @@ function WeatherPage() {
   const [uvError, setUvError] = useState(false);
 
   const [lat, lon] = NV_COORDS[place] ?? NV_COORDS["Province-wide"];
+  // The Windy point forecast is for one town; province-wide means the capital.
+  const point = place === "Province-wide" ? "Bayombong" : place;
+  const pointLabel = place === "Province-wide" ? "Bayombong (provincial capital)" : place;
+  // Only show a forecast or error that belongs to the selected place.
+  const shownForecast = forecast?.municipality === point ? forecast : null;
+  const shownError = error?.point === point ? error.message : null;
+  const [lastOk, setLastOk] = useState<number | null>(() => readLastOk(point));
+  useEffect(() => setLastOk(readLastOk(point)), [point]);
   // Windy's forecast tiles are coarse; a tighter zoom looks blank/"wrong", so
   // keep municipalities at a moderate zoom that reliably frames the town.
   const zoom = place === "Province-wide" ? 9 : 10;
@@ -167,19 +198,24 @@ function WeatherPage() {
     setError(null);
     setNoKey(false);
     try {
-      const fn = httpsCallable<{ municipality?: string; lat?: number; lon?: number }, ForecastResult>(
+      const fn = httpsCallable<{ municipality: string }, ForecastResult>(
         functions,
         "getWindyForecast",
       );
-      const arg = place === "Province-wide" ? { lat, lon } : { municipality: place };
-      const { data } = await fn(arg);
+      const { data } = await fn({ municipality: point });
       setForecast(data);
+      const now = Date.now();
+      writeLastOk(point, now);
+      setLastOk(now);
     } catch (e) {
-      const err = e as { code?: string; message?: string };
+      const err = e as { code?: string };
       if (err.code === "functions/failed-precondition") {
         setNoKey(true);
       } else {
-        setError(err.message ?? "Could not load the forecast.");
+        setError({
+          point,
+          message: errorMessage(e, "Forecast service is unavailable right now. Try again in a few minutes."),
+        });
       }
     } finally {
       setLoading(false);
@@ -257,11 +293,14 @@ function WeatherPage() {
 
       {/* On-demand point forecast (needs the WINDY_API_KEY secret) */}
       <Card>
-        <CardHeader className="pb-2 flex-row items-center justify-between space-y-0">
-          <CardTitle className="text-sm">Forecast — {place}</CardTitle>
-          <Button size="sm" variant="outline" className="h-7 gap-1 text-xs" onClick={loadForecast} disabled={loading}>
+        <CardHeader className="pb-2 flex-row items-start justify-between gap-3 space-y-0">
+          <div className="min-w-0">
+            <CardTitle className="text-sm">Forecast — {pointLabel}</CardTitle>
+            <p className="mt-0.5 text-xs font-medium text-muted-foreground">Supplementary (Windy), not PAGASA</p>
+          </div>
+          <Button size="sm" variant="outline" className="h-7 gap-1 text-xs shrink-0" onClick={loadForecast} disabled={loading}>
             {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
-            {forecast ? "Refresh" : "Load forecast"}
+            {shownForecast ? "Refresh" : "Load forecast"}
           </Button>
         </CardHeader>
         <CardContent>
@@ -277,16 +316,29 @@ function WeatherPage() {
                 </p>
               </div>
             </div>
-          ) : error ? (
-            <p className="text-sm text-destructive">{error}</p>
-          ) : !forecast ? (
+          ) : shownError ? (
+            <div role="alert" className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3">
+              <AlertTriangle aria-hidden="true" className="h-4 w-4 shrink-0 mt-0.5 text-destructive" />
+              <div className="min-w-0 space-y-2">
+                <p className="text-sm text-destructive">{shownError}</p>
+                <p className="text-xs text-muted-foreground">
+                  {lastOk ? `Last successful update: ${fmtTime(lastOk)}.` : "No forecast has loaded on this computer yet."}
+                </p>
+                <Button size="sm" variant="outline" className="h-7 gap-1 text-xs" onClick={loadForecast} disabled={loading}>
+                  {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+                  Retry
+                </Button>
+              </div>
+            </div>
+          ) : !shownForecast ? (
             <p className="text-sm text-muted-foreground">
-              Click <strong>Load forecast</strong> for the next-24-hour wind, gusts, temperature and rain at {place}.
+              Click <strong>Load forecast</strong> for the next-24-hour wind, gusts, temperature and rain at {pointLabel}.
+              {lastOk && ` Last successful update: ${fmtTime(lastOk)}.`}
             </p>
           ) : (
             <div className="overflow-x-auto">
               <div className="flex gap-2 min-w-max pb-1">
-                {forecast.series.map((s) => (
+                {shownForecast.series.map((s) => (
                   <div key={s.ts} className="w-24 shrink-0 rounded-lg border p-2.5 text-center">
                     <p className="text-xs font-medium text-muted-foreground">
                       {new Date(s.ts).toLocaleTimeString("en-PH", { hour: "numeric", hour12: true })}
@@ -305,7 +357,8 @@ function WeatherPage() {
                 ))}
               </div>
               <p className="mt-2 text-xs text-muted-foreground">
-                Wind (sustained/gust) in km/h · rain in mm per 3h. Red = gusts ≥ 60 km/h; blue = heavy rain. Source: Windy Point Forecast.
+                Wind (sustained/gust) in km/h · rain in mm per 3h. Red = gusts ≥ 60 km/h; blue = heavy rain. Source: Windy Point Forecast
+                (third-party, not PAGASA).{lastOk && ` Updated ${fmtTime(lastOk)}.`}
               </p>
             </div>
           )}
