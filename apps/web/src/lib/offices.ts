@@ -6,8 +6,8 @@ import { REFERRAL_OFFICE_TYPES, type ReferralOfficeType, type Responder } from "
 // Responder directory office types (D2): the same fixed list as "Refer to
 // office". Older records carry a free-text `type` tag (fire, disaster, mdrrmo,
 // medical, general…); officeTypeOf() maps it, and an abbreviation in the name
-// wins over the tag. Keep officeTypeOf / tierOf / isHotline in step with
-// apps/functions/lib/offices.js (unit-tested there).
+// wins over the tag. Keep officeTypeOf / tierOf / isHotline / duplicateKey /
+// keepOrder in step with apps/functions/lib/offices.js (unit-tested there).
 
 export const OFFICE_LABEL: Record<ReferralOfficeType, string> = {
   MDRRMO: "MDRRMO — Municipal DRRM Office",
@@ -52,6 +52,7 @@ export const LEGACY_TYPE: Record<ReferralOfficeType, string> = {
 };
 
 type OfficeLike = Pick<Responder, "name"> & Partial<Pick<Responder, "type" | "officeType" | "municipality" | "phone">>;
+type RecordLike = OfficeLike & Partial<Pick<Responder, "id" | "verified">>;
 
 export function officeTypeOf(r: OfficeLike): ReferralOfficeType {
   if (r.officeType && (REFERRAL_OFFICE_TYPES as readonly string[]).includes(r.officeType)) return r.officeType;
@@ -78,6 +79,12 @@ export function tierOf(r: OfficeLike): OfficeTier {
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+// A name that is only "ABBREV Town" gets the office's full name, as in Refer to
+// office: "BFP Bambang" → "BFP — Bambang Fire Station".
+const TOWN_OFFICE: Partial<Record<ReferralOfficeType, string>> = {
+  BFP: "Fire Station", PNP: "Municipal Police Station", MDRRMO: "Municipal DRRM Office",
+};
+
 /** "BFP — Bambang Fire Station", the format of Refer to office. */
 export function officeLabel(r: OfficeLike): string {
   const name = (r.name ?? "").trim();
@@ -88,7 +95,77 @@ export function officeLabel(r: OfficeLike): string {
   if (!abbrev) return name;
   // "BFP Bambang" → "BFP — Bambang"; keep the full name when nothing readable is left.
   const rest = name.replace(new RegExp(`^${escapeRe(abbrev)}\\b[\\s:–—-]*`, "i"), "");
+  const town = (r.municipality ?? "").trim();
+  if (TOWN_OFFICE[type] && town && rest.toLowerCase() === town.toLowerCase()) {
+    return `${abbrev} — ${rest} ${TOWN_OFFICE[type]}`;
+  }
   return `${abbrev} — ${/^[\p{L}\p{N}]/u.test(rest) ? rest : name}`;
+}
+
+const plain = (s?: string) => (s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+// Words that don't tell two offices of the same type and place apart.
+const GENERIC = new Set(["station", "office", "hotline", "operations", "operation", "center", "centre",
+  "fire", "police", "municipal", "unit", "the", "of", "and", "rhu", "mswd"]);
+
+function coreName(r: OfficeLike): string {
+  const drop = new Set([...GENERIC, ...REFERRAL_OFFICE_TYPES.map((t) => t.toLowerCase()),
+    ...plain(r.municipality).split(/[^a-z0-9]+/)]);
+  return plain(r.name)
+    .replace(/\bprov\./g, "provincial")
+    .replace(/\bnv\b/g, "nueva vizcaya")
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w && !drop.has(w))
+    .join(" ");
+}
+
+/** Records with the same key are probably the same office (same place, type and distinctive name). */
+export function duplicateKey(r: OfficeLike): string {
+  const tier = tierOf(r);
+  const place = tier === "municipal" ? plain(r.municipality).trim() : tier;
+  return [place, officeTypeOf(r), coreName(r)].join("|");
+}
+
+/** The record id "Sync Responder Directory" (seedResponders) gives an entry. */
+function seedId(r: OfficeLike): string {
+  return `${r.municipality}_${r.type}_${r.name}`.toLowerCase().replace(/[^a-z0-9]+/g, "_").slice(0, 100);
+}
+
+/**
+ * Which record of a duplicate group stays (sorts it first): verified, then the
+ * seeded record, then a confirmed number, then the fuller name. Same order as
+ * the cleanup script's proposal (docs/4-app-and-website/responder-duplicates.md).
+ */
+export function keepOrder(a: RecordLike, b: RecordLike): number {
+  const confirmed = (r: RecordLike) => !String(r.phone ?? "").includes("#");
+  const seeded = (r: RecordLike) => r.id === seedId(r);
+  return Number(b.verified === true) - Number(a.verified === true)
+    || Number(seeded(b)) - Number(seeded(a))
+    || Number(confirmed(b)) - Number(confirmed(a))
+    || (b.name ?? "").length - (a.name ?? "").length
+    || String(a.id).localeCompare(String(b.id));
+}
+
+/**
+ * One record per office until the duplicates are merged: `kept` drops the
+ * duplicates, and `keptFor` maps each dropped record's id to the record shown
+ * instead, so a report assigned to a dropped record still shows its office.
+ * Display only: no record is changed.
+ */
+export function dedupeOffices(responders: Responder[]): { kept: Responder[]; keptFor: Map<string, Responder> } {
+  const groups = new Map<string, Responder[]>();
+  for (const r of responders) {
+    const k = duplicateKey(r);
+    groups.set(k, [...(groups.get(k) ?? []), r]);
+  }
+  const keptFor = new Map<string, Responder>();
+  const kept: Responder[] = [];
+  for (const rs of groups.values()) {
+    const [keep, ...rest] = [...rs].sort(keepOrder);
+    kept.push(keep);
+    for (const r of rest) keptFor.set(r.id, keep);
+  }
+  return { kept, keptFor };
 }
 
 /** Same office already in the directory: same town, office type and name (any case). */
@@ -119,7 +196,7 @@ export function assignGroups(responders: Responder[], municipality: string): Ass
     { label: "Regional / national", hotlines: false, items: [] },
     { label: "Hotlines (call only)", hotlines: true, items: [] },
   ];
-  for (const r of responders) {
+  for (const r of dedupeOffices(responders).kept) {
     const tier = tierOf(r);
     if (tier === "municipal" && (r.municipality ?? "").trim().toLowerCase() !== town) continue;
     const g = isHotline(r) ? 3 : tier === "municipal" ? 0 : tier === "provincial" ? 1 : 2;

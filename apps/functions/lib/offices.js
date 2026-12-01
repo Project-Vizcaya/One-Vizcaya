@@ -77,8 +77,8 @@ function coreName(r) {
 /**
  * Records with the same key are probably the same office: same place (the
  * town, or the provincial / regional tier), same office type, same
- * distinctive name. Used to list duplicates for review, never to merge
- * automatically.
+ * distinctive name. Used to list duplicates for review and to show one entry
+ * in Assign responder, never to merge automatically.
  */
 function duplicateKey(r) {
   const tier = tierOf(r);
@@ -86,4 +86,27 @@ function duplicateKey(r) {
   return [place, officeTypeOf(r), coreName(r)].join("|");
 }
 
-module.exports = { OFFICE_TYPES, officeTypeOf, isHotline, tierOf, coreName, duplicateKey };
+/** The record id seedResponders ("Sync Responder Directory") gives an entry. */
+function seedId(r) {
+  return `${r.municipality}_${r.type}_${r.name}`.toLowerCase().replace(/[^a-z0-9]+/g, "_").slice(0, 100);
+}
+
+/**
+ * Which record of a duplicate group stays (sorts it first): verified, then the
+ * record the directory sync keeps up to date (its id is the seeded one), then
+ * a confirmed number (no trailing "#"), then the fuller name. Records imported
+ * from the old web_admin list carry unconfirmed numbers without the "#", so
+ * the number alone can't decide. The cleanup script proposes this record and
+ * Assign responder shows it (docs/4-app-and-website/responder-duplicates.md).
+ */
+function keepOrder(a, b) {
+  const confirmed = (r) => !String(r.phone || "").includes("#");
+  const seeded = (r) => r.id === seedId(r);
+  return Number(b.verified === true) - Number(a.verified === true)
+    || Number(seeded(b)) - Number(seeded(a))
+    || Number(confirmed(b)) - Number(confirmed(a))
+    || String(b.name || "").length - String(a.name || "").length
+    || String(a.id).localeCompare(String(b.id));
+}
+
+module.exports = { OFFICE_TYPES, officeTypeOf, isHotline, tierOf, coreName, duplicateKey, seedId, keepOrder };

@@ -38,10 +38,8 @@ import { pathToFileURL } from "node:url";
 
 const fnRequire = createRequire(new URL("../apps/functions/package.json", import.meta.url));
 const admin = fnRequire("firebase-admin");
-const { officeTypeOf, isHotline, tierOf, duplicateKey } = fnRequire("./lib/offices.js");
+const { officeTypeOf, isHotline, tierOf, duplicateKey, keepOrder } = fnRequire("./lib/offices.js");
 const { writeAudit } = fnRequire("./lib/audit.js");
-
-const confirmedNumber = (r) => !String(r.phone || "").includes("#");
 
 /** Deep search: does `v` contain the string `id`, or `name` under a key about responders? */
 function mentions(v, id, name, key = "") {
@@ -80,19 +78,15 @@ export async function findDuplicates(db) {
 
   return {
     groups: dupes.map(([key, rs]) => {
-      const records = rs.map((r) => ({
+      // Proposal: the same record Assign responder shows (offices.js
+      // keepOrder: verified, then the seeded record, then a confirmed number,
+      // then the fuller name). The lead decides.
+      const ranked = [...rs].sort(keepOrder);
+      const records = ranked.map((r) => ({
         id: r.id, name: r.name, municipality: r.municipality ?? null, type: r.type ?? null,
         officeType: officeTypeOf(r), tier: tierOf(r), hotline: isHotline(r),
         phone: r.phone ?? null, verified: r.verified === true, references: refsOf(r),
       }));
-      // Proposal: a confirmed number, then verified, then the most-used record,
-      // then the longer (more descriptive) name. The lead decides.
-      const ranked = [...records].sort((a, b) =>
-        Number(confirmedNumber(b)) - Number(confirmedNumber(a))
-        || Number(b.verified) - Number(a.verified)
-        || b.references.reports.length - a.references.reports.length
-        || b.name.length - a.name.length
-        || a.id.localeCompare(b.id));
       return { key, keep: ranked[0].id, remove: ranked.slice(1).map((r) => r.id), records };
     }),
   };
@@ -153,7 +147,8 @@ function printPlan(plan) {
       console.log(`         audit entries: ${refs.audit.length ? refs.audit.join(", ") : "none"}`);
     }
   });
-  console.log(`\n${plan.groups.length} group(s). Proposed: keep a confirmed number, then verified, then the most-used record.`);
+  console.log(`\n${plan.groups.length} group(s). Proposed: keep the verified record, then the seeded one, then a confirmed number, then the fuller name`
+    + " (the record Assign responder already shows).");
 }
 
 async function main() {

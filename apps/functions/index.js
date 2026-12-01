@@ -2242,10 +2242,7 @@ exports.seedResponders = callable("seedResponders", async (request) => {
 
   for (const responder of allResponders) {
     // Use a deterministic ID so re-seeding is idempotent
-    const id = `${responder.municipality}_${responder.type}_${responder.name}`
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "_")
-      .slice(0, 100);
+    const id = responderOffices.seedId(responder);
 
     if (!existingIds.has(id) && existingOffices.has(responderOffices.duplicateKey(responder))) {
       skipped.push(`${responder.name} (${responder.municipality})`);

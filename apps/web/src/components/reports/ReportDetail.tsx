@@ -19,7 +19,7 @@ import { DuplicatesSection } from "@/components/reports/DuplicatesSection";
 import { useAuthStore } from "@/stores/authStore";
 import { toast } from "@/hooks/useToast";
 import { cn, timeAgo, authorColor, DISPOSITION_OPTIONS, dispositionLabel } from "@/lib/utils";
-import { assignGroups, officeLabel } from "@/lib/offices";
+import { assignGroups, dedupeOffices, officeLabel } from "@/lib/offices";
 import { errorMessage } from "@/lib/callableError";
 import type { Report, ReportStatus, HandlingLevel, ReportDisposition } from "@/types";
 
@@ -109,9 +109,14 @@ export function ReportDetail({ report, open, onClose, allReports = [] }: ReportD
     () => (report ? assignGroups(responders, report.municipality) : []),
     [responders, report]);
   const assignable = groups.filter((g) => !g.hotlines).flatMap((g) => g.items.map((i) => i.responder));
-  // Older assignments stored only the name.
-  const assignedRec = assignable.find((r) => r.id === assignedId)
-    ?? assignable.find((r) => r.name === assigned);
+  const keptFor = useMemo(() => dedupeOffices(responders).keptFor, [responders]);
+  // A record hidden as a duplicate shows as the record kept for it; older
+  // assignments stored only the name.
+  const listed = (id: string) => assignable.find((r) => r.id === id)
+    ?? assignable.find((r) => r.id === keptFor.get(id)?.id);
+  const assignedRec = listed(assignedId)
+    ?? assignable.find((r) => r.name === assigned)
+    ?? responders.filter((r) => r.name === assigned).map((r) => listed(r.id)).find(Boolean);
 
   const handleAssign = async (id: string) => {
     if (!report) return;
