@@ -47,7 +47,10 @@ async function actorInfo(db, uid) {
 
 function clean(v) {
   if (v === undefined) return null;
-  if (v && typeof v === "object" && !Array.isArray(v) && !(v instanceof admin.firestore.Timestamp)) {
+  // Timestamps and FieldValue sentinels (serverTimestamp) are kept as they
+  // are: copying their fields would store an empty map instead of the time.
+  if (v && typeof v === "object" && !Array.isArray(v) && !(v instanceof admin.firestore.Timestamp) &&
+      !(v instanceof admin.firestore.FieldValue)) {
     const out = {};
     for (const [k, x] of Object.entries(v)) if (x !== undefined) out[k] = clean(x);
     return out;
