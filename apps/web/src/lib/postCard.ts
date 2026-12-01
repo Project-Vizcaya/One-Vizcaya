@@ -240,9 +240,14 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
   ctx.fill();
 }
 
-/** File name for the exported PNG, e.g. one-vizcaya_bambang_2026-11-23_feed-post.png */
+/**
+ * File name for the exported PNG, e.g. one-vizcaya_bambang_story_2026-11-30.png
+ * (Philippine date; "Province of Nueva Vizcaya" gives "nueva-vizcaya").
+ */
 export function postFileName(issuer: string, format: PostFormat, date = new Date()): string {
-  const slug = issuer.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")
+  const slug = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")
     .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-  return `one-vizcaya_${slug}_${date.toISOString().slice(0, 10)}_${FORMATS[format].label.toLowerCase().replace(/\s+/g, "-")}.png`;
+  const who = slug(issuer.replace(/^(Municipality|Province) of /, ""));
+  const day = date.toLocaleDateString("sv-SE", { timeZone: "Asia/Manila" }); // yyyy-mm-dd
+  return `one-vizcaya_${who}_${slug(FORMATS[format].label)}_${day}.png`;
 }

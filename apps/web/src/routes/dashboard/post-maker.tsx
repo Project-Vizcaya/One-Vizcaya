@@ -29,10 +29,25 @@ export const Route = createFileRoute("/dashboard/post-maker")({ component: PostM
 // downloads the image and copies the caption into the LGU's own page.
 
 const PROVINCE = "Province of Nueva Vizcaya";
+// Seals are bundled with the site (apps/web/public/img/seals), i.e. the same
+// origin as the console: an image from another origin without CORS would
+// "taint" the canvas and the browser would refuse to export it.
 const sealFor = (issuer: string) => issuer === PROVINCE
   ? "/img/seals/nueva-vizcaya.png"
   : `/img/seals/${issuer.replace(/^Municipality of /, "").toLowerCase().normalize("NFD")
     .replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-")}.png`;
+
+/** A readable reason for a failed export or copy (D5.1). */
+function exportError(e: unknown): string {
+  const err = (e ?? {}) as { name?: string; message?: string };
+  if (err.name === "NotAllowedError") {
+    return "The browser didn't allow copying. Click the page, then Copy image again, or use Download.";
+  }
+  if (err.name === "SecurityError") {
+    return "The browser blocked exporting this picture because part of it came from another website. Remove the photo and try again.";
+  }
+  return err.message || "Try again, or use Download.";
+}
 
 interface Source { id: string; label: string; template: PostTemplate; headline: string; body: string; source?: string; urgent?: boolean }
 
@@ -103,26 +118,31 @@ function PostMakerPage() {
     setCaptionEdited(false);
   };
 
-  // Assets: the issuer's seal, and the fonts the card uses.
+  // Assets: the issuer's seal and the fonts the card uses, fully loaded and
+  // decoded before they are drawn, so an export never lacks text or the seal.
   useEffect(() => {
+    let live = true;
     const img = new Image();
-    img.onload = () => setSeal(img);
-    img.onerror = () => setSeal(null);
     img.src = sealFor(issuer);
+    img.decode().then(() => live && setSeal(img), () => live && setSeal(null));
+    return () => { live = false; };
   }, [issuer]);
   useEffect(() => {
-    Promise.all(["800 40px \"Atkinson Hyperlegible Next\"", "400 40px \"Atkinson Hyperlegible Next\"", "600 40px \"Atkinson Hyperlegible Next\""]
-      .map((f) => document.fonts.load(f))).finally(() => setFontsReady(true));
+    // The open zero (fix 2.1) is its own font face for "0" only, so the sample
+    // text must contain a 0 for the browser to load it.
+    Promise.all(["800", "600", "400"].map((w) => document.fonts.load(`${w} 40px "Atkinson Hyperlegible Next"`, "Aa 0123456789…")))
+      .then(() => document.fonts.ready).finally(() => setFontsReady(true));
   }, []);
 
   // Draw the card on every change.
-  useEffect(() => {
-    const c = canvasRef.current;
-    if (!c) return;
+  const draw = (c: HTMLCanvasElement) => {
     c.width = FORMATS[format].w; c.height = FORMATS[format].h;
     const ctx = c.getContext("2d");
     if (ctx) drawPostCard(ctx, { format, template, kicker, headline, body, footer, issuerName: issuer, issuerColor: color }, { seal, photo });
-  }, [format, template, kicker, headline, body, footer, issuer, color, seal, photo, fontsReady]);
+  };
+  useEffect(() => {
+    if (canvasRef.current) draw(canvasRef.current);
+  }, [format, template, kicker, headline, body, footer, issuer, color, seal, photo, fontsReady]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Caption follows the fields until the admin edits it by hand.
   const generated = buildCaption({ lang, headline, body, issuerName: issuer, municipality: town, contact, hotline, source, urgent });
@@ -135,33 +155,59 @@ function PostMakerPage() {
       toast({ title: "Use a JPEG, PNG or WebP image under 15 MB.", variant: "destructive" });
       return;
     }
+    // A blob: URL from this page is same-origin, so the canvas stays exportable.
     const url = URL.createObjectURL(file);
     const img = new Image();
-    img.onload = () => {
-      setPhoto((old) => { if (old?.src.startsWith("blob:")) URL.revokeObjectURL(old.src); return img; });
-    };
     img.src = url;
+    img.decode().then(
+      () => setPhoto((old) => { if (old?.src.startsWith("blob:")) URL.revokeObjectURL(old.src); return img; }),
+      () => { URL.revokeObjectURL(url); toast({ title: "Couldn't read that image. Try another file.", variant: "destructive" }); },
+    );
   };
 
-  const blob = () => new Promise<Blob | null>((r) => canvasRef.current?.toBlob(r, "image/png") ?? r(null));
-  const download = async () => {
-    const b = await blob();
-    if (!b) return;
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(b);
-    a.download = postFileName(issuer, format);
-    a.click();
-    URL.revokeObjectURL(a.href);
+  // The PNG of the current card. (D5.1: this used to resolve with null before
+  // toBlob() finished, so Download did nothing and Copy reported "cannot copy".)
+  const renderPng = async (): Promise<Blob> => {
+    await document.fonts.ready;
+    const c = canvasRef.current;
+    if (!c) throw new Error("The preview isn't ready yet. Try again.");
+    draw(c);
+    return new Promise<Blob>((resolve, reject) => {
+      try {
+        c.toBlob((b) => (b ? resolve(b) : reject(new Error("The browser couldn't create the image. Try again."))), "image/png");
+      } catch (e) {
+        reject(e); // SecurityError if the canvas were tainted
+      }
+    });
   };
-  const copyImage = async () => {
+  const download = async () => {
+    const name = postFileName(issuer, format);
     try {
-      const b = await blob();
-      if (!b || !("ClipboardItem" in window)) throw new Error("unsupported");
-      await navigator.clipboard.write([new ClipboardItem({ "image/png": b })]);
-      flash("image");
-    } catch {
-      toast({ title: "This browser cannot copy images. Use Download instead.", variant: "destructive" });
+      const url = URL.createObjectURL(await renderPng());
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = name;
+      a.style.display = "none";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      toast({ title: "Downloaded", description: name });
+    } catch (e) {
+      toast({ title: "Couldn't create the image", description: exportError(e), variant: "destructive" });
     }
+  };
+  const copyImage = () => {
+    if (typeof ClipboardItem === "undefined" || !navigator.clipboard?.write) {
+      toast({ title: "This browser cannot copy images. Use Download instead.", variant: "destructive" });
+      return;
+    }
+    // Chrome needs write() called straight from the click, given the PNG as a
+    // promise (awaiting it first would no longer count as the user's action).
+    navigator.clipboard.write([new ClipboardItem({ "image/png": renderPng() })]).then(
+      () => { flash("image"); toast({ title: "Image copied" }); },
+      (e) => toast({ title: "Couldn't copy the image", description: exportError(e), variant: "destructive" }),
+    );
   };
   const copyText = async (text: string, what: string) => {
     try { await navigator.clipboard.writeText(text); flash(what); } catch { toast({ title: "Could not copy", variant: "destructive" }); }
