@@ -1,5 +1,8 @@
 # One Vizcaya documents — start here
 
+> **Work in progress (Dec 2026):** what's done, being built and queued is in
+> [`status/PROJECT-STATUS.md`](status/PROJECT-STATUS.md).
+
 ## For the Friday and Sunday test builds
 
 1. [`1-build-and-test/Test-Build-Guide.md`](1-build-and-test/Test-Build-Guide.md) — the step-by-step guide for both days.
