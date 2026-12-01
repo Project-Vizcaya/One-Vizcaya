@@ -37,37 +37,39 @@ function AppBar({ title }: { title: string }) {
   );
 }
 
+// Sized to fit the 480px screen with "Submit report" in view (fix 2.2): the
+// two-line fields keep a two-line height, so nothing below them moves.
 export function ReportScreen() {
   return (
     <>
       <AppBar title="Report a problem" />
-      <div className="space-y-2.5 p-3.5 text-[12px] text-slate-800">
+      <div className="space-y-2 p-3 text-[12px] leading-4 text-slate-800">
         <div>
-          <p className="mb-1 font-semibold">Category</p>
-          <div className="flex items-center justify-between rounded-xl border px-3 py-2">
+          <p className="mb-0.5 text-[11px] font-semibold">Category</p>
+          <div className="flex min-h-[46px] items-center justify-between gap-2 rounded-xl border px-3 py-1.5">
             <span>Flooding / Severe Drainage Issue</span>
-            <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
+            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-400" />
           </div>
         </div>
         <div>
-          <p className="mb-1 font-semibold">Photo</p>
+          <p className="mb-0.5 text-[11px] font-semibold">Photo</p>
           <div className="flex h-14 items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 bg-slate-50 text-slate-500">
             <Camera className="h-4 w-4" /> Live camera capture
           </div>
         </div>
         <div>
-          <p className="mb-1 font-semibold">Location</p>
-          <div className="flex items-center gap-2 rounded-xl border px-3 py-2">
-            <MapPin className="h-3.5 w-3.5 text-[var(--site-green)]" />
+          <p className="mb-0.5 text-[11px] font-semibold">Location</p>
+          <div className="flex min-h-[46px] items-center gap-2 rounded-xl border px-3 py-1.5">
+            <MapPin className="h-3.5 w-3.5 shrink-0 text-[var(--site-green)]" />
             <span>Brgy. Don Domingo Maddela, Bayombong</span>
           </div>
-          <p className="mt-1 text-[10px] text-slate-500">GPS 16.4823, 121.1489 · ±8 m</p>
+          <p className="mt-0.5 text-[10px] text-slate-500">GPS 16.4823, 121.1489 · ±8 m</p>
         </div>
         <div>
-          <p className="mb-1 font-semibold">Description</p>
-          <div className="rounded-xl border px-3 py-2 text-slate-500">Canal overflowing onto the road…</div>
+          <p className="mb-0.5 text-[11px] font-semibold">Description</p>
+          <div className="min-h-[46px] rounded-xl border px-3 py-1.5 text-slate-500">Canal overflowing onto the road…</div>
         </div>
-        <div className="rounded-xl bg-[var(--site-green)] py-2.5 text-center font-semibold text-white">Submit report</div>
+        <div className="rounded-xl bg-[var(--site-green)] py-2 text-center font-semibold text-white">Submit report</div>
       </div>
     </>
   );
