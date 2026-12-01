@@ -483,17 +483,20 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
       ToastUtils.showError(AppStrings.get('invalidQr'));
       return;
     }
-    await _openReportByPath(parsed['owner'], parsed['reportId']!);
+    await _openReportByPath(parsed['owner'], parsed['reportId']!,
+        incidentId: parsed['incidentId']);
   }
 
   // Opens one report's detail sheet: from a scanned QR, or from an
   // overdue-report alert when the admin chose "open the report" in Settings.
-  Future<void> _openReportByPath(String? owner, String reportId) async {
+  Future<void> _openReportByPath(String? owner, String reportId,
+      {String? incidentId}) async {
     ToastUtils.showInfo('Looking up report…');
     try {
       DocumentSnapshot<Map<String, dynamic>>? doc;
 
-      // Preferred: exact path when the QR carries the owner uid.
+      // Exact path when the owner uid is known (alerts, and QR codes printed
+      // before Dec 2026).
       if (owner != null && owner.isNotEmpty) {
         final d = await FirebaseFirestore.instance
             .collection('users')
@@ -502,6 +505,24 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
             .doc(reportId)
             .get();
         if (d.exists) doc = d;
+      }
+
+      // Current QR codes carry no account ID, only the IDs: look the report
+      // up by its incident ID, within this admin's own jurisdiction (the
+      // same filters the rules require; indexes in firestore.indexes.json).
+      if (doc == null && incidentId != null && incidentId.isNotEmpty) {
+        Query<Map<String, dynamic>> q = FirebaseFirestore.instance
+            .collectionGroup('reports')
+            .where('incidentId', isEqualTo: incidentId);
+        if (_currentUserRole == UserRole.municipalAdmin ||
+            _currentUserRole == UserRole.barangayAdmin) {
+          q = q.where('municipality', isEqualTo: _currentUserMunicipality);
+        }
+        if (_currentUserRole == UserRole.barangayAdmin) {
+          q = q.where('barangay', isEqualTo: _currentUserBarangay);
+        }
+        final found = await q.limit(1).get();
+        if (found.docs.isNotEmpty) doc = found.docs.first;
       }
 
       if (!mounted) return;

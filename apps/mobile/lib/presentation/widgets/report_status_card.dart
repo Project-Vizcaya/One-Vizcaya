@@ -1089,34 +1089,12 @@ class _ReportStatusCardState extends State<ReportStatusCard>
     );
   }
 
-  // Build a QR payload that is BOTH an app deep link and human-readable.
-  // The deep link lets the in-app scanner jump straight to this report, while
-  // the extra query params mean a generic phone QR scanner still shows useful
-  // text (ID, category, status, municipality, GPS).
-  String _buildQrPayload() {
-    final r = widget.report;
-    final params = <String, String>{
-      'reportId': r.id,
-      'category': r.category.displayName,
-      'status': r.status.toShortString(),
-      'municipality': r.municipality,
-    };
-    // Owner uid lets an admin scanner resolve the exact Firestore path
-    // (users/{owner}/reports/{reportId}). Resolved from the doc path even for
-    // anonymous reports; omitted only if truly unknown.
-    if (r.userId != null && r.userId!.isNotEmpty) {
-      params['owner'] = r.userId!;
-    }
-    if (r.latitude != null && r.longitude != null) {
-      params['gps'] =
-          '${r.latitude!.toStringAsFixed(5)},${r.longitude!.toStringAsFixed(5)}';
-    }
-    final query = params.entries
-        .map((e) =>
-            '${e.key}=${Uri.encodeQueryComponent(e.value)}')
-        .join('&');
-    return 'onevizcaya://status?$query';
-  }
+  // The QR holds the report's IDs and nothing else: no account ID, no
+  // location, no description (anyone who scans or is sent the picture sees
+  // what it holds). The incident ID is what LGU staff look reports up by;
+  // the report ID lets the resident's own app find it.
+  String _buildQrPayload() =>
+      reportQrPayload(widget.report.id, widget.report.incidentId);
 
   void _showReportQr(BuildContext context) {
     final qrValue = _buildQrPayload();
@@ -1159,6 +1137,13 @@ class _ReportStatusCardState extends State<ReportStatusCard>
               ),
             ),
             const SizedBox(height: 12),
+            if (widget.report.incidentId != null)
+              SelectableText(
+                widget.report.incidentId!,
+                style: const TextStyle(
+                    fontWeight: FontWeight.w700, fontSize: 15),
+                textAlign: TextAlign.center,
+              ),
             Text(
               '${widget.report.category.displayName} • ${_getStatusText(widget.report.status)}',
               style: const TextStyle(
@@ -1272,3 +1257,13 @@ class _ReportStatusCardState extends State<ReportStatusCard>
     ToastUtils.showInfo('Use "Save to Files" or "Save Image" to keep the QR.');
   }
 }
+
+/// `onevizcaya://status?reportId=…[&incidentId=…]`: only the IDs.
+String reportQrPayload(String reportId, String? incidentId) => Uri(
+      scheme: 'onevizcaya',
+      host: 'status',
+      queryParameters: {
+        'reportId': reportId,
+        if (incidentId != null && incidentId.isNotEmpty) 'incidentId': incidentId,
+      },
+    ).toString();
