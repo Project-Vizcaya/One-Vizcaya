@@ -26,6 +26,8 @@ export interface PagasaThunderstorm {
 }
 export interface PagasaProduct {
   sourceUrl: string; office: string;
+  /** The official PAGASA switch as last mirrored by the server (D3.2); null = not recorded yet. */
+  enabled: boolean | null;
   retrievedAt: Date | null; lastSuccessAt: Date | null; lastErrorAt: Date | null;
   forecast: { coverage: PagasaCoverage | null; issuedAt: Date | null; validUntil: Date | null;
     day: PagasaPeriod | null; night: PagasaPeriod | null } | null;
@@ -60,6 +62,7 @@ export function parsePagasaProduct(raw: Raw): PagasaProduct {
   const r = obj(raw.rainfallWarning), t = obj(raw.thunderstorms);
   return {
     sourceUrl: str(raw.sourceUrl) ?? "https://www.pagasa.dost.gov.ph/regional-forecast/nlprsd",
+    enabled: typeof raw.enabled === "boolean" ? raw.enabled : null,
     office: str(raw.office) ?? "PAGASA",
     retrievedAt: time(raw.retrievedAt), lastSuccessAt: time(raw.lastSuccessAt), lastErrorAt: time(raw.lastErrorAt),
     forecast: f && { coverage: coverage(f.coverage), issuedAt: time(f.issuedAt), validUntil: time(f.validUntil),
@@ -81,6 +84,13 @@ export function parsePagasaProduct(raw: Raw): PagasaProduct {
       }) },
   };
 }
+
+/**
+ * Who may turn official PAGASA data on or off (D3.2): Super Admins, until the
+ * project lead says otherwise (open question 7). The same list is enforced by
+ * the setPagasaFeed function and firestore.rules (match /config).
+ */
+export const PAGASA_FEED_ROLES = ["super_admin"];
 
 export const hasForecast = (p: PagasaProduct | null) => !!(p?.forecast?.day || p?.forecast?.night);
 

@@ -397,12 +397,17 @@ Switch the municipality (tap the town name at the top) through **Bambang** (maro
 - [ ] Switch to Tagalog and Ilocano: the new labels follow.
 
 ### 6.7 PAGASA forecast (optional)
-Off by default (`config/weather.pagasaMobileEnabled` missing or `false`); the app shows the
-international forecast as before.
-- [ ] Optional, since you have PAGASA's permission: set `pagasaMobileEnabled: true`, wait 5
-      minutes, open Weather. PAGASA data with the "not an official PAGASA app" notice → good.
-      Errors on the console Weather page → set it back to `false` and send me the error (this
-      is the first run against the real PAGASA service).
+Off by default; the app shows the international forecast as before. The switch is on the
+console: Weather → "Official PAGASA Weather" card → **Official PAGASA data** (it is
+`config/weather.pagasaMobileEnabled`).
+- [ ] Off: the card says "Official PAGASA data is turned off by the administrator", in the
+      console and in the app.
+- [ ] As a Provincial Admin the switch is read-only ("Only a Super Admin can change this").
+- [ ] Optional, since you have PAGASA's permission: as Super Admin turn it on, wait 5 minutes,
+      open Weather in the app. PAGASA data with the "not an official PAGASA app" notice → good.
+      The console card fills within the hour. Audit Log shows who turned it on. Errors on the
+      console Weather page → turn it off and send me the error (this is the first run against
+      the real PAGASA service).
 
 ### 6.8 Incident IDs and "Call first"
 - [ ] Resident C files a "TEST –" report. Within a few seconds the report card shows
@@ -606,9 +611,25 @@ Tell me directly or post on tracker #134 (Friday: what you tested; Sunday: the r
 | Preview link: phone sign-in fails | The preview domain is missing from Authorized domains (§3.4) |
 | Residents get no inbox entry on status change | Functions deployed (§3.2)? Functions → Logs → `notifyOnStatusChange` |
 | Hazard Watch: "USGS: not updating" | Functions → Logs → `hazardWatch`. It retries every 10 minutes |
-| PAGASA errors | `config/weather.pagasaMobileEnabled` → `false` |
+| PAGASA errors | Console → Weather → "Official PAGASA data" → Off (Super Admin) |
 | Render link shows an error page | Render → the service → Logs; wait a minute if it was asleep |
 | Undo PR #137's backend only | `git checkout main && git pull`, then `firebase deploy --only firestore:rules,storage` and `firebase deploy --only functions` (answer **Yes** to deleting the PR #137 functions only in this case) |
+
+### If a console button says internal
+
+A bare **internal** (or "Couldn't reach the server function"), with **no reference code**, means the
+request never ran the function: Cloud Run refused the call, or the function isn't deployed. Errors
+from the function's own code come with a sentence and a reference instead.
+
+1. Google Cloud console → **Cloud Run** → the function's service (its name in lowercase, e.g.
+   `getwindyforecast`, region `us-central1`) → **Security** → **Allow unauthenticated invocations** →
+   Save. Or:
+   ```
+   gcloud run services add-iam-policy-binding getwindyforecast --region=us-central1 --member=allUsers --role=roles/run.invoker --project one-vizcaya-app
+   ```
+   This is safe: callable functions still check sign-in and roles themselves.
+2. The service isn't in the list: deploy functions (§3.2).
+3. Still failing: `firebase functions:log --only getWindyForecast` (use the function's name).
 
 > **Safety:** for anything life-threatening during the test, residents still use 911, the
 > PDRRMO hotline, radio and barangay officials, as the app itself says.

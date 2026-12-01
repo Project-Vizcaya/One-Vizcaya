@@ -1,6 +1,6 @@
 # One Vizcaya: project status (what's done, being built, queued)
 
-**Last updated:** 1 December 2026, ~11:00 UTC. In `main` (or its PR): Audit Log, SOS + responders, Broadcasts, Users + 6.3, App report flow (PR #139), App sign-in/setup (PR #140). **All 37 P1–P7 items are now built.** Still being built: Weather + Post Maker, Maps; then Landing, reviews.
+**Last updated:** 1 December 2026, ~11:05 UTC. In `main` or its open PR: Audit Log, SOS + responders, Broadcasts, Users + 6.3, App report flow (PR #139), App sign-in/setup (PR #140), Weather + Post Maker (PR #141). All 37 P1–P7 items built. Being built: Maps, Landing; then reviews and round-2 follow-ups.
 finishes. If it stops being updated, the newest state is whatever is on the branch below.
 
 **Where the work is:** `main`. At the project lead's request (1 Dec), every finished part is merged into
@@ -15,7 +15,7 @@ your answers to the open questions are in [`plan/decisions-round-1.md`](plan/dec
 [`plan/website-bug-hunt-2026-11-30.md`](plan/website-bug-hunt-2026-11-30.md) (residents' names replaced) and the
 app review list to [`plan/mobile-review-P1-P7.md`](plan/mobile-review-P1-P7.md).
 
-Legend: ✅ done · 🔀 built and merged into `main` (PR #139), independent review still running · 🔨 built, waiting for review/merge · 🔄 being built now · ⏳ queued · ⏸ waiting for a decision ·
+Legend: ✅ done · 🔀 built and merged into `main` (PRs #139, #140, #141), independent review still running · 🔨 built, waiting for review/merge · 🔄 being built now · ⏳ queued · ⏸ waiting for a decision ·
 ❌ not started
 
 ---
@@ -29,7 +29,7 @@ Legend: ✅ done · 🔀 built and merged into `main` (PR #139), independent rev
 | 6.1 Privacy, 6.2 Admin alert tap | No result recorded | Retest in the next build |
 | 6.3 Account deletion | **MUST FIX**: the deleted number can sign up again | 🔀 Fixed on `fix/users` (merged): deletion disables the sign-in and blocks the number for 24 months; a Super Admin can unblock; test accounts don't block their number |
 | 6.4 Hazard Watch | Works | ✅ (borders and map fixes come with D1 below) |
-| 6.5 Post Maker | Works in the guide, but Download/Copy fail per the bug hunt | ⏳ Part "weather" (D5) |
+| 6.5 Post Maker | Works in the guide, but Download/Copy fail per the bug hunt | 🔀 Fixed (D5, PR #141) |
 | 6.6–6.8 | No result recorded | Retest in the next build |
 | 6.9 Privacy Requests | Works | ✅ |
 | 6.10 Console stays signed in | No result recorded | Retest |
@@ -50,8 +50,8 @@ Legend: ✅ done · 🔀 built and merged into `main` (PR #139), independent rev
 | D6 | "in less than a minute" on new entries | 🔀 | `fix/audit` |
 | D8 | Users page: delete (test accounts only for citizens), deactivate, remove role, test flag, confirmed role changes, missing roles/barangays | 🔀 | `fix/users` |
 | D2 | Responder duplicates: each office once ("ABBREV — Name"), hotlines call-only, duplicates blocked, list-only cleanup script, choices documented | 🔀 | `fix/sos` |
-| D3 | Weather: forecast error, PAGASA on/off (Super Admins), UV rounding, map centred on Nueva Vizcaya | ⏳ | `fix/weather` |
-| D5 | Post Maker: Download/Copy, text fitting, Image summary option | ⏳ | `fix/weather` |
+| D3 | Weather: forecast error, PAGASA on/off (Super Admins), UV rounding, map centred on Nueva Vizcaya | 🔀 (PR #141) | `fix/weather` |
+| D5 | Post Maker: Download/Copy (real cause: toBlob misuse, now fixed), text fitting, Image summary option | 🔀 (PR #141) | `fix/weather` |
 | D1 | Hazard Watch borders, PSA/NAMRIA border data with an old/new switch, clustering, no business pins, sources status, Incident Map labels | ⏳ | `fix/maps` |
 | P1 1.1–1.2 | Landing motion; endorsement removed everywhere (incl. "Reviewed by the Province") | ⏳ | `fix/landing` |
 | P2 2.2–2.6 | Landing bugs (clipped button, header overlap, URL hash, tab width, empty phone) | ⏳ | `fix/landing` |
@@ -137,7 +137,8 @@ re-reporting what's already fixed.
    still check sign-in and roles themselves.
 3. Build a new APK and run the next test round (the guide's new steps come with the merge).
 4. Legal/DPO review: the new privacy wording on registration location (PRIVACY.md, in-app policy, setup), and whether the setup location switch should be opt-in.
-5. Decisions waiting for you: P3 copy changes; SOS app-side behaviour (with your mobile notes); confirming the
+5. The PAGASA switch (Weather page, Super Admins) starts OFF after deploy: the card says "turned off by the administrator" until it's switched on. One switch controls both the regional page and the PAGASA mobile API.
+6. Decisions waiting for you: P3 copy changes; SOS app-side behaviour (with your mobile notes); confirming the
    24-month SOS-history period and the 5-year audit retention with legal.
 
 ## 6. If this isn't finished when you're back: continue from the backups

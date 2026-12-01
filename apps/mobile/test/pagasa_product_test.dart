@@ -97,4 +97,13 @@ void main() {
           PagasaFreshness.stale);
     });
   });
+
+  group('the console switch mirror (enabled)', () {
+    test('false = switched off on purpose; missing or odd values = unknown', () {
+      expect(PagasaProduct.fromMap({'enabled': false}).enabled, isFalse);
+      expect(PagasaProduct.fromMap({'enabled': true}).enabled, isTrue);
+      expect(PagasaProduct.fromMap({'enabled': 'no'}).enabled, isNull);
+      expect(PagasaProduct.fromMap(_doc()).enabled, isNull);
+    });
+  });
 }

@@ -114,9 +114,15 @@ class PagasaProduct {
   final PagasaCoverage? thunderstormCoverage;
   final List<PagasaThunderstorm> thunderstorms;
 
+  /// The console's official PAGASA switch, as mirrored by the server: false
+  /// = a Super Admin turned PAGASA data off (not an outage); null = not
+  /// recorded yet.
+  final bool? enabled;
+
   const PagasaProduct({
     required this.sourceUrl,
     required this.office,
+    this.enabled,
     this.retrievedAt,
     this.lastSuccessAt,
     this.lastErrorAt,
@@ -177,6 +183,7 @@ class PagasaProduct {
       sourceUrl: m['sourceUrl'] as String? ??
           'https://www.pagasa.dost.gov.ph/regional-forecast/nlprsd',
       office: m['office'] as String? ?? 'PAGASA',
+      enabled: m['enabled'] is bool ? m['enabled'] as bool : null,
       retrievedAt: _time(m['retrievedAt']),
       lastSuccessAt: _time(m['lastSuccessAt']),
       lastErrorAt: _time(m['lastErrorAt']),

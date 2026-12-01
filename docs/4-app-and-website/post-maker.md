@@ -19,8 +19,21 @@ admin downloads the image and copies the caption into the LGU's own page.
   It can be edited freely. Only the fixed phrases are translated; they are
   in `docs/2-fill-in/translation-review.md` section C for a native speaker to check.
 - **Alt text** for screen-reader users, ready to copy.
-- Text never overflows the image: long headlines shrink, and long details are
-  shortened with "…" rather than printed too small to read.
+- **Image summary (optional)** and **"The image shows: Summary / Details"**:
+  the picture shows either a short summary (one or two sentences) or the
+  Details; the caption always has the full Details. With a summary filled in,
+  the image shows it unless Details is chosen. A live count under the field
+  says about how many characters fit in the chosen size (a guide, not a limit).
+- **Text that doesn't fit:** text sizes scale with the image width, so a post
+  looks the same in every size (landscape uses 4/3 of the 1080-wide sizes).
+  Long text first shrinks the photo (or the seal header) to a strip, then the
+  details font down to a readable minimum (30 px on a 1080 px image); only then
+  is it shortened with "…". A ⚠ on a size button and a line under the preview
+  ("Square: about 30% of Details won't fit…") say so before you download. The
+  footer line (date · LGU · hotline · source) is always shown.
+- **Download PNG** saves e.g. `one-vizcaya_bambang_story_2026-11-30.png`;
+  **Copy image** puts the PNG on the clipboard (desktop Chrome and Edge; other
+  browsers that can't copy images say so).
 
 ## Optional AI helper
 A **"Draft headline and caption with AI"** button appears only when the AI
