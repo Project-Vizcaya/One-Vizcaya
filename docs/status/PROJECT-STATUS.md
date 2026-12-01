@@ -131,10 +131,34 @@ re-reporting what's already fixed.
 4. Decisions waiting for you: P3 copy changes; SOS app-side behaviour (with your mobile notes); confirming the
    24-month SOS-history period and the 5-year audit retention with legal.
 
-## 6. If this isn't finished when you're back
+## 6. If this isn't finished when you're back: continue from the backups
 
-- Merged and pushed parts are safe on the branch above. Parts still on a local `fix/<part>` branch exist only in
-  this cloud session and are lost when it ends, unless they've been merged or pushed. Check this file's tables
-  for which parts were merged.
-- To continue: start a session on this branch, point it at this file and the task files in [`plan/tasks/`](plan/tasks/),
-  and ask it to finish the parts marked ⏳ or 🔄, then run Phases 2–5 with [`plan/review-brief.md`](plan/review-brief.md).
+Every part's branch is pushed to GitHub as a backup and re-pushed every 10 minutes while the session runs
+(committed work only):
+
+| Part | Backup branch | Task file |
+|---|---|---|
+| Audit Log (D7, D6, Auditor role) | `claude/backup-fix-audit` | [`plan/tasks/audit.md`](plan/tasks/audit.md) |
+| SOS closure + responders (P0, D2) | `claude/backup-fix-sos` | [`plan/tasks/sos.md`](plan/tasks/sos.md) |
+| Broadcasts (D4) | `claude/backup-fix-broadcast` | [`plan/tasks/broadcast.md`](plan/tasks/broadcast.md) |
+| Users + 6.3 (D8) | `claude/backup-fix-users` | [`plan/tasks/users.md`](plan/tasks/users.md) |
+| App report flow (P1–P7 report side) | `claude/backup-fix-mobile-report` | [`plan/tasks/mobile-report.md`](plan/tasks/mobile-report.md) |
+| App sign-in/setup (P1–P7 sign-in side) | `claude/backup-fix-mobile-signin` | [`plan/tasks/mobile-signin.md`](plan/tasks/mobile-signin.md) |
+| Weather + Post Maker (D3, D5) | `claude/backup-fix-weather` | [`plan/tasks/weather.md`](plan/tasks/weather.md) |
+| Maps + Coverage map (D1, 2.7) | `claude/backup-fix-maps` | [`plan/tasks/maps.md`](plan/tasks/maps.md) |
+| Landing page (P1, P2) | `claude/backup-fix-landing` | [`plan/tasks/landing.md`](plan/tasks/landing.md) |
+
+All backups start from commit `d474b14`. A part already merged into `claude/one-vizcaya-general-updates-QhJAr`
+(see the tables above) may still get review corrections on its backup branch; merge those too.
+
+**What to tell a new Claude Code session** (copy and adapt):
+
+> Continue the One Vizcaya fixes. Read `docs/status/PROJECT-STATUS.md`, `docs/status/plan/agent-brief.md`
+> (shared rules; ignore its scratchpad paths, the plan files are in `docs/status/plan/`) and both decision files.
+> For each part not yet merged, check out its backup branch `claude/backup-fix-<part>`, compare it with its task
+> file in `docs/status/plan/tasks/`, finish what's missing (don't redo committed items), run the checks, then merge
+> it into `claude/one-vizcaya-general-updates-QhJAr`. Then do the round-2 follow-ups in
+> `docs/status/plan/decisions-round-2.md`, and run review Phases 2–5 with `docs/status/plan/review-brief.md`.
+
+Uncommitted work in progress at the moment a session ends is not in the backups; at most the last item of a part
+may need redoing.
