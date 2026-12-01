@@ -103,6 +103,9 @@ class AppStrings {
       'authErrUnknown': 'Something went wrong while signing in. Please try again. If it keeps happening, contact your MDRRMO.',
       'authErrorSupportCode': 'Code for support: {code}',
       'otpLabel': '6-digit code',
+      'otpResend': 'Resend code',
+      'otpResendIn': 'Resend code in {s} s',
+      'otpResent': 'A new code was sent.',
       // ── end sign-in and setup ──
       'skip': 'Skip',
       'next': 'Next',
@@ -436,6 +439,9 @@ class AppStrings {
       'authErrUnknown': 'Nagkaproblema sa pag-sign in. Pakisubukang muli. Kung paulit-ulit itong nangyayari, makipag-ugnayan sa inyong MDRRMO.',
       'authErrorSupportCode': 'Code para sa suporta: {code}',
       'otpLabel': '6 na numerong code',
+      'otpResend': 'Ipadala muli ang code',
+      'otpResendIn': 'Ipadala muli sa loob ng {s} s',
+      'otpResent': 'Naipadala na ang bagong code.',
       // ── end sign-in and setup ──
       'skip': 'Laktawan',
       'next': 'Susunod',
@@ -769,6 +775,9 @@ class AppStrings {
       'authErrUnknown': 'Adda problema iti panag-sign in. Pangngaasim ta padasem manen. No agtultuloy daytoy, kontakem ti MDRRMO-yo.',
       'authErrorSupportCode': 'Code para iti suporta: {code}',
       'otpLabel': '6 a numero a code',
+      'otpResend': 'Ipatulod manen ti code',
+      'otpResendIn': 'Ipatulod manen kalpasan ti {s} s',
+      'otpResent': 'Naipatuloden ti baro a code.',
       // ── end sign-in and setup ──
       'skip': 'Lusoten',
       'next': 'Sumaganad',

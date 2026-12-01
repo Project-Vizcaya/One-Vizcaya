@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/utils/auth_error_messages.dart';
 import '../../core/utils/phone_number.dart';
+import '../../core/utils/sms_cooldown_manager.dart';
 import '../../core/utils/toast_utils.dart';
 import '../../features/auth/presentation/screens/privacy_policy_screen.dart';
 import '../../core/widgets/sms_cooldown_button.dart';
@@ -37,6 +38,11 @@ class _LoginScreenState extends State<LoginScreen>
   // Firebase error code of the last failed attempt; shown until the number
   // changes or the next attempt starts.
   String? _error;
+  // Firebase's resend token for the last number a code went to: passing it
+  // back on a repeat send keeps the same verification session instead of
+  // starting (and rate-limiting) a new one.
+  String? _lastPhone;
+  int? _resendToken;
   bool _showBiometric = false;
   bool _isBiometricLoading = false;
   int _biometricFailCount = 0;
@@ -107,6 +113,7 @@ class _LoginScreenState extends State<LoginScreen>
     try {
       await FirebaseAuth.instance.verifyPhoneNumber(
         phoneNumber: phoneNumber,
+        forceResendingToken: phoneNumber == _lastPhone ? _resendToken : null,
         verificationCompleted: (PhoneAuthCredential credential) async {
           await FirebaseAuth.instance.signInWithCredential(credential);
           final prefs = await SharedPreferences.getInstance();
@@ -126,7 +133,11 @@ class _LoginScreenState extends State<LoginScreen>
             });
           }
         },
-        codeSent: (String verificationId, int? resendToken) {
+        codeSent: (String verificationId, int? resendToken) async {
+          _lastPhone = phoneNumber;
+          _resendToken = resendToken;
+          // Starts the resend countdown on the code screen.
+          await SmsCooldownManager.recordSmsSent();
           if (mounted) {
             setState(() => _isLoading = false);
             navigator.push(
@@ -134,6 +145,7 @@ class _LoginScreenState extends State<LoginScreen>
                 builder: (context) => PhoneVerificationScreen(
                   verificationId: verificationId,
                   phoneNumber: phoneNumber,
+                  resendToken: resendToken,
                 ),
               ),
             );
@@ -616,10 +628,12 @@ class _LoginScreenState extends State<LoginScreen>
 class PhoneVerificationScreen extends StatefulWidget {
   final String verificationId;
   final String phoneNumber;
+  final int? resendToken;
   const PhoneVerificationScreen({
     super.key,
     required this.verificationId,
     required this.phoneNumber,
+    this.resendToken,
   });
 
   @override
@@ -632,11 +646,13 @@ class _PhoneVerificationScreenState extends State<PhoneVerificationScreen> {
   bool _isLoading = false;
   String? _error; // Firebase error code, shown under the code field
   late String _currentVerificationId;
+  int? _resendToken;
 
   @override
   void initState() {
     super.initState();
     _currentVerificationId = widget.verificationId;
+    _resendToken = widget.resendToken;
   }
 
   @override
@@ -766,13 +782,15 @@ class _PhoneVerificationScreenState extends State<PhoneVerificationScreen> {
                   try {
                     await FirebaseAuth.instance.verifyPhoneNumber(
                       phoneNumber: widget.phoneNumber,
+                      forceResendingToken: _resendToken,
                       verificationCompleted: (_) {},
                       verificationFailed: (e) {
                         if (mounted) setState(() => _error = e.code);
                       },
-                      codeSent: (newVerificationId, _) {
+                      codeSent: (newVerificationId, newResendToken) {
                         _currentVerificationId = newVerificationId;
-                        ToastUtils.showInfo('A new code has been sent.');
+                        _resendToken = newResendToken ?? _resendToken;
+                        ToastUtils.showInfo(AppStrings.get('otpResent'));
                       },
                       codeAutoRetrievalTimeout: (_) {},
                     );
