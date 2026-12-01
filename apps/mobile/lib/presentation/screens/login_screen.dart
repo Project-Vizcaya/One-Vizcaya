@@ -7,6 +7,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/utils/toast_utils.dart';
+import '../../core/utils/disabled_account_message.dart';
 import '../../features/auth/presentation/screens/privacy_policy_screen.dart';
 import '../../core/widgets/sms_cooldown_button.dart';
 import '../state/municipality_state.dart';
@@ -107,7 +108,8 @@ class _LoginScreenState extends State<LoginScreen>
             // Surface the error CODE too (e.g. quota-exceeded,
             // too-many-requests, missing-app-credential) so the cause can be
             // diagnosed on-device, without a USB cable / adb logcat.
-            ToastUtils.showError('Verification failed [${e.code}]: ${e.message}');
+            ToastUtils.showError(disabledAccountMessage(e) ??
+                'Verification failed [${e.code}]: ${e.message}');
           }
         },
         codeSent: (String verificationId, int? resendToken) {
@@ -656,7 +658,8 @@ class _PhoneVerificationScreenState extends State<PhoneVerificationScreen> {
     } catch (e) {
       if (mounted) {
         setState(() => _isLoading = false);
-        ToastUtils.showError('Failed to verify code: $e');
+        ToastUtils.showError(
+            disabledAccountMessage(e) ?? 'Failed to verify code: $e');
       }
     }
   }

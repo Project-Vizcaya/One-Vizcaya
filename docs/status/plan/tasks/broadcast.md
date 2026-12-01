@@ -1,0 +1,19 @@
+# Task: Broadcast Alert (D4.1 urgent approval fails, D4.2 duplicate notifications)
+Read FIXES.md section D4 and "Verified working: don't break these".
+
+D4.1 (urgent "Request Approval" fails with bare `internal`): the web calls the `proposeAdminAlert` callable (apps/web/src/components/broadcasts/BroadcastCard.tsx). The function code looks sound and getWindyForecast shows the same bare `internal`, so the likely shared cause is transport (Cloud Run refusing the request: no allUsers invoker on a newly created gen2 callable, or not deployed — the browser SDK reports a CORS-less 403 as bare "internal"). The base commit wraps all callables in callable() so code errors now come back readable with a reference. Your job:
+  1. Re-read proposeAdminAlert, notifyAdminsOfDraft, decideAlertDraft, alerts/approval.js and the alert_drafts rules for any real code-path bug (undefined fields in writes, missing index for the admin lookup, invalid FCM Android/APNs fields such as a channel ID or sound the app doesn't define — check apps/mobile for channel IDs). Fix what you find, with tests.
+  2. Console toasts: failure → "Couldn't request approval" + errorMessage(e); success → "Approval requested — waiting for a second admin." If no eligible second admin exists, the function says "No other admin is available to approve this alert" (check how eligibility is computed). The requester must never approve their own (keep + test). Don't skip two-admin approval. Don't change who counts as second admin beyond existing logic (open question 8).
+  3. Request, approve/reject and send each in the Audit Log (writeAudit; admin_alert_proposed exists; alert_draft_approved, alert_draft_rejected, broadcast_sent with delivery counts). An approved urgent alert goes out high priority with sound.
+D4.2 (each broadcast arrives twice on one phone signed in as both admin and citizen; "Accepted for 2 of 3 phones · 1 failed · 1 stale registration removed"): investigate onNewBroadcast + messaging/delivery.js, how tokens are stored (users/{uid}.fcmToken and/or arrays), whether topics are also used, and the Flutter app's FCM handling (onMessage/background handler showing a local notification for a message that already has a notification payload). Fix server side: de-duplicate target tokens per broadcast; one delivery method (topic OR tokens); Android notification `tag` and APNs `apns-collapse-id` = broadcast ID; "Recently sent" counts unique devices. Token ownership: a server-side Firestore trigger that, when a user doc gets an FCM token, removes that same token from any other user doc (pure logic unit-tested). If the app itself shows a duplicate local notification, describe the exact app change in your report but don't change apps/mobile unless it's a one-line guard that's clearly the cause (then say so).
+Tests: functions unit tests; extend tests/emulator broadcast-delivery.test.js / alert-drafts.test.js where you touch rules or Firestore-backed logic.
+
+## Project lead's decision (DECISIONS.md 8) — now in scope
+Second approver for a MUNICIPAL urgent alert = another municipal admin of the same town. If no other municipal
+admin of that town is available, a PROVINCIAL admin may approve it, but only with a notice from the requesting
+municipal admin: the requester adds a short note (e.g. "No other Bambang admin reachable; typhoon signal 3")
+when asking for provincial approval. Implement: the console offers "Ask a provincial admin instead" (with a
+required note) when no other in-town municipal admin exists or none has acted; the draft records the note and
+`escalatedToProvince: true`; provincial admins are notified and can approve only drafts escalated that way (or
+province-wide drafts, as today). Requester never approves their own. Audit every step. Check alerts/approval.js
+and decideAlertDraft for the current eligibility and change it to match, with unit + emulator tests.

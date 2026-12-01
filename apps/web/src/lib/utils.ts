@@ -13,6 +13,10 @@ export function cn(...inputs: ClassValue[]) {
 export function timeAgo(date: Date | null | undefined): string {
   if (!date) return "Unknown";
   try {
+    // A brand-new server time can be a few seconds ahead of this computer's
+    // clock. Up to a minute either way reads "just now", never "in less than
+    // a minute".
+    if (Math.abs(date.getTime() - Date.now()) < 60 * 1000) return "just now";
     return formatDistanceToNow(date, { addSuffix: true });
   } catch {
     return "Unknown";

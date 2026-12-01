@@ -10,24 +10,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { referReport } from "@/hooks/useReports";
 import { toast } from "@/hooks/useToast";
+import { OFFICE_LABEL } from "@/lib/offices";
 import { REFERRAL_OFFICE_TYPES, type Report, type ReferralOfficeType } from "@/types";
 
 // Referral to a named office (P2, PDRRMO). Routing (above) picks the
 // administrative TIER; this records which OFFICE the report was handed to,
 // e.g. "MDRRMO Bambang" or "BFP Solano", by whom and when.
-
-const OFFICE_LABEL: Record<ReferralOfficeType, string> = {
-  MDRRMO: "MDRRMO — Municipal DRRM Office",
-  BDRRMC: "BDRRMC — Barangay DRRM Committee",
-  PDRRMO: "PDRRMO — Provincial DRRM Office",
-  BFP: "BFP — Bureau of Fire Protection",
-  PNP: "PNP — Philippine National Police",
-  MHO: "MHO / RHU — Municipal Health Office",
-  MSWDO: "MSWDO — Social Welfare & Development",
-  MEO: "MEO — Municipal Engineering Office",
-  DPWH: "DPWH — Public Works & Highways",
-  Other: "Other office",
-};
 
 export function ReferralSection({ report }: { report: Report }) {
   const current = report.referral;

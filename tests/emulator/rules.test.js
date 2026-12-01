@@ -189,31 +189,39 @@ test("the super-admin bypass itself still grants writes (a collection no other r
 // ── broadcast scope (from #133) ────────────────────────────────────────────
 
 test("a municipal admin may broadcast only to their own town", async () => {
-  await assertSucceeds(setDoc(doc(as("muni"), "broadcasts/b1"), { scope: "municipality", municipality: "Bambang" }));
+  await assertSucceeds(setDoc(doc(as("muni"), "broadcasts/b1"), { scope: "municipality", municipality: "Bambang", sentBy: "muni" }));
   // The legacy `scope: <town>` spelling is no longer accepted from clients:
   // `municipality` is required so the target is unambiguous (P2).
-  await assertFails(setDoc(doc(as("muni"), "broadcasts/b2"), { scope: "Bambang" }));
-  await assertFails(setDoc(doc(as("muni"), "broadcasts/b3"), { scope: "all" }));
-  await assertFails(setDoc(doc(as("muni"), "broadcasts/b4"), { scope: "municipality", municipality: "Solano" }));
+  await assertFails(setDoc(doc(as("muni"), "broadcasts/b2"), { scope: "Bambang", sentBy: "muni" }));
+  await assertFails(setDoc(doc(as("muni"), "broadcasts/b3"), { scope: "all", sentBy: "muni" }));
+  await assertFails(setDoc(doc(as("muni"), "broadcasts/b4"), { scope: "municipality", municipality: "Solano", sentBy: "muni" }));
+});
+
+test("a broadcast names its writer as sentBy (the Audit Log's actor for broadcast_sent)", async () => {
+  const town = { scope: "municipality", municipality: "Bambang" };
+  await assertFails(setDoc(doc(as("muni"), "broadcasts/s1"), town));
+  await assertFails(setDoc(doc(as("muni"), "broadcasts/s2"), { ...town, sentBy: "prov" }));
+  await assertFails(setDoc(doc(as("prov"), "broadcasts/s3"), { ...town, sentBy: "muni" }));
+  await assertSucceeds(setDoc(doc(as("prov"), "broadcasts/s4"), { ...town, sentBy: "prov" }));
 });
 
 test("an admin with no municipality on their profile cannot reach everyone", async () => {
-  await assertFails(setDoc(doc(as("muniNoTown"), "broadcasts/b5"), { scope: "all", municipality: "" }));
+  await assertFails(setDoc(doc(as("muniNoTown"), "broadcasts/b5"), { scope: "all", municipality: "", sentBy: "muniNoTown" }));
 });
 
 // ── second approver for urgent / province-wide alerts (P2) ─────────────────
 
 test("province-wide or urgent broadcasts cannot be written directly — not even by a super admin", async () => {
   // These go through proposeAdminAlert -> a second admin's approval.
-  await assertFails(setDoc(doc(as("prov"), "broadcasts/b6"), { scope: "all" }));
-  await assertFails(setDoc(doc(as("super"), "broadcasts/b7"), { scope: "all" }));
+  await assertFails(setDoc(doc(as("prov"), "broadcasts/b6"), { scope: "all", sentBy: "prov" }));
+  await assertFails(setDoc(doc(as("super"), "broadcasts/b7"), { scope: "all", sentBy: "super" }));
   const town = { scope: "municipality", municipality: "Bambang" };
-  await assertFails(setDoc(doc(as("muni"), "broadcasts/b8"), { ...town, urgent: true }));
-  await assertFails(setDoc(doc(as("prov"), "broadcasts/b9"), { ...town, urgent: true }));
-  await assertFails(setDoc(doc(as("super"), "broadcasts/b10"), { ...town, urgent: true }));
+  await assertFails(setDoc(doc(as("muni"), "broadcasts/b8"), { ...town, urgent: true, sentBy: "muni" }));
+  await assertFails(setDoc(doc(as("prov"), "broadcasts/b9"), { ...town, urgent: true, sentBy: "prov" }));
+  await assertFails(setDoc(doc(as("super"), "broadcasts/b10"), { ...town, urgent: true, sentBy: "super" }));
   // Routine single-town alerts still go out directly.
-  await assertSucceeds(setDoc(doc(as("prov"), "broadcasts/b11"), { ...town, urgent: false }));
-  await assertSucceeds(setDoc(doc(as("super"), "broadcasts/b12"), town));
+  await assertSucceeds(setDoc(doc(as("prov"), "broadcasts/b11"), { ...town, urgent: false, sentBy: "prov" }));
+  await assertSucceeds(setDoc(doc(as("super"), "broadcasts/b12"), { ...town, sentBy: "super" }));
 });
 
 test("super admins can still read and delete broadcasts", async () => {
@@ -306,9 +314,9 @@ test("the console's uncapped report queries are allowed exactly as written", asy
 
 test("admins cannot write an alert's delivery counts themselves", async () => {
   const b = { title: "t", body: "b", scope: "municipality", municipality: "Bambang" };
-  await assertSucceeds(setDoc(doc(as("muni"), "broadcasts/x1"), b));
-  await assertFails(setDoc(doc(as("muni"), "broadcasts/x2"), { ...b, delivery: { delivered: 9999 } }));
-  await assertFails(setDoc(doc(as("prov"), "broadcasts/x3"), { ...b, delivery: { delivered: 9999 } }));
+  await assertSucceeds(setDoc(doc(as("muni"), "broadcasts/x1"), { ...b, sentBy: "muni" }));
+  await assertFails(setDoc(doc(as("muni"), "broadcasts/x2"), { ...b, sentBy: "muni", delivery: { delivered: 9999 } }));
+  await assertFails(setDoc(doc(as("prov"), "broadcasts/x3"), { ...b, sentBy: "prov", delivery: { delivered: 9999 } }));
 
   const a = { title: "t", body: "b", municipality: "Bambang" };
   await assertSucceeds(setDoc(doc(as("muni"), "announcements/y1"), a));
@@ -547,14 +555,44 @@ test("the reporter cannot edit a filed report: not priority, town, escalation or
   await assertFails(updateDoc(r, { description: "edited" }));
 });
 
-test("account deletion can still archive the reporter's own reports", async () => {
-  // Exactly what app_settings_screen.dart writes before deleting the profile.
+test("account deletion happens only on the server: no client archive or profile delete (6.3)", async () => {
+  // What older app versions wrote before deleting the profile and sign-in
+  // themselves; deleteMyAccount does it now and also blocks the number.
   const archive = { archived: true, archivedReason: "account_deleted", archivedAt: serverTimestamp(),
     status: "archived", reporterName: "Juan Dela Cruz" };
-  await assertFails(updateDoc(doc(as("citizen"), REPORT), { ...archive, archivedReason: "other" }));
-  await assertFails(updateDoc(doc(as("citizen"), REPORT), { ...archive, priority: "critical" }));
+  await assertFails(updateDoc(doc(as("citizen"), REPORT), archive));
   await assertFails(updateDoc(doc(as("muniOther"), REPORT), archive));
-  await assertSucceeds(updateDoc(doc(as("citizen"), REPORT), archive));
+  await assertFails(deleteDoc(doc(as("citizen"), "users/citizen")));
+  await assertFails(deleteDoc(doc(as("prov"), "users/citizen")));
+  await assertFails(deleteDoc(doc(as("muni"), "users/citizen")));
+  // A Super Admin keeps the general bypass (as for every collection); the
+  // console deletes through deleteUsers.
+  await assertSucceeds(deleteDoc(doc(as("super"), "users/citizen")));
+});
+
+test("nobody marks their own profile as a test account or reactivates it (D8)", async () => {
+  await assertFails(updateDoc(doc(as("citizen"), "users/citizen"), { testAccount: true }));
+  await assertFails(updateDoc(doc(as("prov"), "users/citizen"), { testAccount: true }));
+  await assertFails(updateDoc(doc(as("prov"), "users/citizen"), { deactivated: true }));
+  await assertFails(setDoc(doc(as("fresh"), "users/fresh"), { role: "citizen", testAccount: true }));
+  await assertFails(setDoc(doc(as("prov"), "users/fresh"), { role: "citizen", testAccount: true }));
+  await env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), "users/citizen"), { deactivated: true }));
+  await assertFails(updateDoc(doc(as("citizen"), "users/citizen"), { deactivated: deleteField() }));
+  // Other profile edits still work.
+  await assertSucceeds(updateDoc(doc(as("citizen"), "users/citizen"), { name: "Juan D. Cruz" }));
+  await assertSucceeds(setDoc(doc(as("fresh"), "users/fresh"), { role: "citizen", municipality: "Bambang" }));
+});
+
+test("deleted_accounts: read by a Super Admin only, written by nobody (6.3)", async () => {
+  await env.withSecurityRulesDisabled((ctx) =>
+    setDoc(doc(ctx.firestore(), "deleted_accounts/gone"), { blockNumber: true, deletedBy: "self" }));
+  await assertSucceeds(getDoc(doc(as("super"), "deleted_accounts/gone")));
+  await assertSucceeds(getDocs(collection(as("super"), "deleted_accounts")));
+  await assertFails(getDoc(doc(as("prov"), "deleted_accounts/gone")));
+  await assertFails(getDoc(doc(as("gone"), "deleted_accounts/gone")));
+  await assertFails(setDoc(doc(as("super"), "deleted_accounts/x"), { blockNumber: true }));
+  await assertFails(deleteDoc(doc(as("super"), "deleted_accounts/gone")));
+  await assertFails(setDoc(doc(as("prov"), "deleted_accounts/x"), { blockNumber: true }));
 });
 
 test("an admin cannot move themselves to another town or barangay", async () => {
@@ -577,7 +615,111 @@ test("no admin can forge an audit log entry", async () => {
   const entry = { action: "role_assigned_direct", targetUid: "someone", at: serverTimestamp() };
   await assertFails(setDoc(doc(as("muni"), "audit_logs/f1"), entry));
   await assertFails(setDoc(doc(as("prov"), "audit_logs/f2"), entry));
-  await assertSucceeds(getDocs(collection(as("muni"), "audit_logs")));
+  await assertSucceeds(getDocs(collection(as("prov"), "audit_logs")));
+});
+
+test("a municipal admin reads only their own town's audit entries, with the page's queries (D7.3)", async () => {
+  const { orderBy, limit, getCountFromServer } = require("firebase/firestore");
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, "users/brgy"), { role: "barangay_admin", municipality: "Bambang", barangay: "Poblacion" });
+    await setDoc(doc(db, "audit_logs/bam"), { action: "report_status_changed", municipality: "Bambang", at: Timestamp.now() });
+    await setDoc(doc(db, "audit_logs/sol"), { action: "report_status_changed", municipality: "Solano", at: Timestamp.now() });
+    await setDoc(doc(db, "audit_logs/prov"), { action: "setting_changed", municipality: null, at: Timestamp.now() });
+  });
+  const town = (who, m) => query(collection(as(who), "audit_logs"), where("municipality", "==", m), orderBy("at", "desc"), limit(50));
+  const snap = await assertSucceeds(getDocs(town("muni", "Bambang")));
+  assert.deepEqual(snap.docs.map((d) => d.id), ["bam"]);
+  await assertSucceeds(getCountFromServer(query(collection(as("muni"), "audit_logs"), where("municipality", "==", "Bambang"))));
+  await assertSucceeds(getDoc(doc(as("muni"), "audit_logs/bam")));
+  // Another town, province-wide entries, or an unfiltered listing: refused.
+  await assertFails(getDocs(town("muni", "Solano")));
+  await assertFails(getDoc(doc(as("muni"), "audit_logs/sol")));
+  await assertFails(getDoc(doc(as("muni"), "audit_logs/prov")));
+  await assertFails(getDocs(collection(as("muni"), "audit_logs")));
+  // Provincial roles read everything; barangay admins and residents nothing.
+  const all = await assertSucceeds(getDocs(query(collection(as("prov"), "audit_logs"), orderBy("at", "desc"), limit(50))));
+  assert.equal(all.size, 3);
+  await assertSucceeds(getDocs(town("prov", null)));
+  await assertFails(getDocs(town("brgy", "Bambang")));
+  await assertFails(getDocs(town("citizen", "Bambang")));
+});
+
+test("no client can edit or delete an audit log entry, not even a super admin (D7.2)", async () => {
+  await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), "audit_logs/e1"),
+    { action: "report_status_changed", municipality: "Bambang", summary: "Changed report r1", at: Timestamp.now() }));
+  for (const who of ["super", "prov", "muni"]) {
+    await assertFails(updateDoc(doc(as(who), "audit_logs/e1"), { summary: "Nothing happened" }));
+    await assertFails(deleteDoc(doc(as(who), "audit_logs/e1")));
+    await assertFails(setDoc(doc(as(who), `audit_logs/forged_${who}`), { action: "report_deleted", at: serverTimestamp() }));
+  }
+  await assertSucceeds(getDoc(doc(as("super"), "audit_logs/e1")));
+});
+
+test("the read-only Auditor reads the audit log and Analytics data province-wide, and writes nothing", async () => {
+  const { orderBy, limit, collectionGroup } = require("firebase/firestore");
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, "users/aud"), { role: "auditor", name: "Pia PPDO" });
+    await setDoc(doc(db, "audit_logs/a1"), { action: "report_status_changed", municipality: "Bambang", at: Timestamp.now() });
+    await setDoc(doc(db, "audit_logs/a2"), { action: "setting_changed", municipality: null, at: Timestamp.now() });
+    await setDoc(doc(db, "config/sla"), { hoursByPriority: { critical: 4 } });
+    await setDoc(doc(db, "config/hub"), { enabled: false });
+    await setDoc(doc(db, "announcements/n1"), { title: "Road closed", municipality: "Bambang" });
+    await setDoc(doc(db, "responders/x1"), { name: "BFP Bambang", municipality: "Bambang" });
+    await setDoc(doc(db, "sos_alerts/s1"), { uid: "citizen", status: "active", municipality: "Bambang" });
+    await setDoc(doc(db, "users/citizen/dataRequests/d1"), { status: "new", type: "access" });
+    await setDoc(doc(db, "verificationRequests/v1"),
+      { uid: "citizen", status: "pending", municipality: "Bambang", barangay: "Poblacion" });
+  });
+  const a = as("aud");
+  // Reads: the whole audit log, any town's reports (Analytics), the SLA targets.
+  const log = await assertSucceeds(getDocs(query(collection(a, "audit_logs"), orderBy("at", "desc"), limit(50))));
+  assert.equal(log.size, 2);
+  await assertSucceeds(getDocs(query(collectionGroup(a, "reports"), where("municipality", "==", "Bambang"))));
+  await assertSucceeds(getDocs(query(collectionGroup(a, "reports"), where("escalatedToProvince", "==", true))));
+  await assertSucceeds(getDoc(doc(a, REPORT)));
+  await assertSucceeds(getDoc(doc(a, "config/sla")));
+  // Nothing else that only admins read: other config, other users' profiles,
+  // emergencies (live location), privacy requests, residency requests.
+  await assertFails(getDoc(doc(a, "config/hub")));
+  await assertFails(getDoc(doc(a, "users/citizen")));
+  await assertFails(getDoc(doc(a, "sos_alerts/s1")));
+  await assertFails(getDoc(doc(a, "users/citizen/dataRequests/d1")));
+  await assertFails(getDoc(doc(a, "verificationRequests/v1")));
+  // Writes: none, anywhere an admin could write.
+  const stamp = { updatedBy: "aud", updatedAt: serverTimestamp() };
+  await assertFails(setDoc(doc(a, "audit_logs/f1"), { action: "audit_exported", at: serverTimestamp() }));
+  await assertFails(updateDoc(doc(a, "audit_logs/a1"), { summary: "Nothing happened" }));
+  await assertFails(deleteDoc(doc(a, "audit_logs/a1")));
+  await assertFails(updateDoc(doc(a, REPORT), { status: "acknowledged", ...stamp }));
+  await assertFails(updateDoc(doc(a, REPORT), closeBy("aud")));
+  await assertFails(setDoc(doc(a, "announcements/n2"), { title: "Test", municipality: "Bambang", ...stamp }));
+  await assertFails(updateDoc(doc(a, "announcements/n1"), { title: "Edited", ...stamp }));
+  await assertFails(deleteDoc(doc(a, "announcements/n1")));
+  await assertFails(setDoc(doc(a, "responders/x2"), { name: "New", municipality: "Bambang", ...stamp }));
+  await assertFails(updateDoc(doc(a, "responders/x1"), { name: "Edited", ...stamp }));
+  await assertFails(deleteDoc(doc(a, "responders/x1")));
+  await assertFails(setDoc(doc(a, "broadcasts/b1"), { title: "Alert", body: "x", municipality: "Bambang", urgent: false }));
+  await assertFails(setDoc(doc(a, "public_settings/transparency"), { floodControlPublic: true, ...stamp }));
+  await assertFails(setDoc(doc(a, "config/sla"), { hoursByPriority: { critical: 1 } }));
+  await assertFails(updateDoc(doc(a, "users/citizen"), { name: "Renamed" }));
+  await assertFails(updateDoc(doc(a, "users/aud"), { role: "super_admin" }));
+  await assertFails(setDoc(doc(a, "roleRequests/q1"), {
+    status: "pending", nominatedBy: "aud", targetUid: "citizen", requestedRole: "auditor" }));
+  await assertFails(updateDoc(doc(a, "verificationRequests/v1"),
+    { status: "approved", decidedBy: "aud", decidedAt: serverTimestamp() }));
+  await assertFails(updateDoc(doc(a, "users/citizen/dataRequests/d1"),
+    { status: "done", handledBy: "aud", handledAt: serverTimestamp() }));
+  await assertFails(updateDoc(doc(a, "sos_alerts/s1"), { status: "resolved" }));
+  await assertFails(setDoc(doc(a, "demo_meta/m1"), { x: 1 }));
+});
+
+test("only a super admin's approval can grant the Auditor role: admins may nominate for it", async () => {
+  await assertSucceeds(setDoc(doc(as("prov"), "roleRequests/q2"), {
+    status: "pending", nominatedBy: "prov", targetUid: "citizen", requestedRole: "auditor" }));
+  await assertFails(updateDoc(doc(as("prov"), "roleRequests/q2"), { status: "approved" }));
+  await assertSucceeds(updateDoc(doc(as("super"), "roleRequests/q2"), { status: "approved", decidedBy: "super" }));
 });
 
 // ── privacy and inbox tightening (Nov 2026) ────────────────────────────────
@@ -672,4 +814,72 @@ test("privacy requests: provincial admin lists every request and records a decis
 test("privacy requests: a citizen cannot list other residents' requests", async () => {
   const { collectionGroup } = require("firebase/firestore");
   await assertFails(getDocs(collectionGroup(as("citizen"), "dataRequests")));
+});
+
+// ─── Actor stamps for the audit log (D7.1) ────────────────────────────────────
+// The console stamps updatedBy/updatedAt (handledBy/handledAt, decidedBy/
+// decidedAt) and the audit triggers name that admin. Writes without a stamp
+// still work; a stamp naming someone else, or a client-chosen time, is refused.
+
+const stamp = (uid) => ({ updatedBy: uid, updatedAt: serverTimestamp() });
+
+test("report updates: an own stamp is accepted, a forged or back-dated one is refused", async () => {
+  await assertSucceeds(updateDoc(doc(as("muni"), REPORT), { status: "acknowledged", ...stamp("muni") }));
+  await assertSucceeds(updateDoc(doc(as("muni"), REPORT), { assignedResponder: "BFP Bambang", ...stamp("muni") }));
+  await assertSucceeds(updateDoc(doc(as("prov"), REPORT), { status: "under_review", ...stamp("prov"), bulkId: "b1", bulkCount: 3 }));
+  await assertFails(updateDoc(doc(as("muni"), REPORT), { status: "ongoing", ...stamp("prov") }));
+  await assertFails(updateDoc(doc(as("muni"), REPORT), { status: "ongoing", updatedBy: "muni", updatedAt: Timestamp.now() }));
+  // A new time on someone else's stamp (here prov's, from the line above) is refused too.
+  await assertFails(updateDoc(doc(as("muni"), REPORT), { status: "ongoing", updatedAt: serverTimestamp() }));
+  // Report updates are not covered by the super-admin bypass.
+  await assertFails(updateDoc(doc(as("super"), REPORT), { status: "ongoing", ...stamp("muni") }));
+  // Unstamped updates (older app versions) still work.
+  await assertSucceeds(updateDoc(doc(as("muni"), REPORT), { status: "ongoing" }));
+});
+
+test("announcements: post, edit and stamp-then-delete with an own stamp; forged stamps refused", async () => {
+  const A = "announcements/a1";
+  const post = { title: "Road closed", body: "Bridge repair", municipality: "Bambang", urgent: false };
+  await assertSucceeds(setDoc(doc(as("muni"), A), { ...post, ...stamp("muni") }));
+  await assertFails(setDoc(doc(as("muni"), "announcements/a2"), { ...post, ...stamp("prov") }));
+  await assertFails(updateDoc(doc(as("muni"), A), { body: "Open again", ...stamp("prov") }));
+  await assertSucceeds(updateDoc(doc(as("prov"), A), stamp("prov")));
+  await assertSucceeds(deleteDoc(doc(as("prov"), A)));
+  // Unstamped posts (the app) still work.
+  await assertSucceeds(setDoc(doc(as("muni"), "announcements/a3"), post));
+});
+
+test("responders: add and edit with an own stamp; forged stamps refused", async () => {
+  const R = "responders/r1";
+  const r = { name: "BFP Bambang", type: "fire", municipality: "Bambang", phone: "0917" };
+  await assertSucceeds(setDoc(doc(as("muni"), R), { ...r, ...stamp("muni") }));
+  await assertFails(updateDoc(doc(as("muni"), R), { phone: "0918", ...stamp("prov") }));
+  await assertSucceeds(updateDoc(doc(as("muni"), R), { phone: "0918", ...stamp("muni") }));
+  await assertSucceeds(updateDoc(doc(as("prov"), R), stamp("prov")));
+  await assertSucceeds(deleteDoc(doc(as("prov"), R)));
+});
+
+test("public settings: the DPWH switch with an own stamp; a forged stamp is refused", async () => {
+  const P = "public_settings/transparency";
+  await assertSucceeds(setDoc(doc(as("prov"), P), { floodControlPublic: true, ...stamp("prov") }, { merge: true }));
+  await assertFails(setDoc(doc(as("prov"), P), { floodControlPublic: false, ...stamp("muni") }, { merge: true }));
+  await assertFails(setDoc(doc(as("muni"), P), { floodControlPublic: false, ...stamp("muni") }, { merge: true }));
+});
+
+test("privacy requests: the decision must be stamped with the acting admin and the server time", async () => {
+  await env.withSecurityRulesDisabled((ctx) =>
+    setDoc(doc(ctx.firestore(), "users/citizen/dataRequests/q2"), { type: "reqAccess", status: "pending", userId: "citizen" }));
+  const Q = "users/citizen/dataRequests/q2";
+  await assertFails(updateDoc(doc(as("prov"), Q), { status: "in_review", handledBy: "muni", handledAt: serverTimestamp() }));
+  await assertFails(updateDoc(doc(as("prov"), Q), { status: "in_review", handledBy: "prov", handledAt: Timestamp.now() }));
+  await assertSucceeds(updateDoc(doc(as("prov"), Q), { status: "in_review", handledBy: "prov", handledByName: "DPO", handledAt: serverTimestamp() }));
+});
+
+test("residency decisions must be stamped with the deciding admin", async () => {
+  const V = "verificationRequests/v1";
+  await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), V),
+    { uid: "citizen", status: "pending", municipality: "Bambang", barangay: "Poblacion" }));
+  await assertFails(updateDoc(doc(as("muni"), V), { status: "approved", decidedBy: "prov", decidedAt: serverTimestamp() }));
+  await assertFails(updateDoc(doc(as("muniOther"), V), { status: "approved", decidedBy: "muniOther", decidedAt: serverTimestamp() }));
+  await assertSucceeds(updateDoc(doc(as("muni"), V), { status: "approved", decidedBy: "muni", decidedByName: "Ben", decidedAt: serverTimestamp() }));
 });

@@ -14,6 +14,7 @@ import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../../core/utils/connectivity_probe.dart';
+import '../../core/l10n/app_strings.dart';
 import '../../core/utils/toast_utils.dart';
 import '../../domain/enums/report_category.dart';
 import '../../domain/enums/report_priority.dart';
@@ -157,6 +158,13 @@ class ReportSubmitter {
     return (priority: p.priority, duplicateCount: p.duplicateCount);
   }
 
+  /// Refusals a retry can't fix (the rules rejected the report): the queued
+  /// report is shown as "Not sent" straight away.
+  static bool isPermanentError(Object e) =>
+      e is FirebaseException &&
+      const ['permission-denied', 'invalid-argument', 'failed-precondition']
+          .contains(e.code);
+
   /// Connectivity-type failures worth retrying later (vs. a permanent refusal).
   static bool isNetworkError(Object e) =>
       e is TimeoutException ||
@@ -241,7 +249,9 @@ class QueueFlusher with WidgetsBindingObserver {
           return (delivered: delivered, interrupted: true); // retry later
         }
         // A permanent refusal (e.g. permission): count it, keep the report.
-        await OfflineQueueService().recordFailedAttempt(item['queueId'] as String, '$e');
+        await OfflineQueueService().recordFailedAttempt(
+            item['queueId'] as String, '$e',
+            permanent: ReportSubmitter.isPermanentError(e));
         debugPrint('QueueFlusher: item ${item['queueId']} failed: $e');
       }
     }
@@ -255,9 +265,9 @@ class QueueFlusher with WidgetsBindingObserver {
     try {
       final delivered = (await deliverQueued()).delivered;
       if (delivered > 0) {
-        ToastUtils.showSuccess(delivered == 1
-            ? 'Your saved report was sent.'
-            : '$delivered saved reports were sent.');
+        ToastUtils.showSuccess(AppStrings.get(
+                delivered == 1 ? 'rpQueuedSentOne' : 'rpQueuedSentMany')
+            .replaceAll('{n}', '$delivered'));
       }
     } catch (e) {
       debugPrint('QueueFlusher.flush error: $e');

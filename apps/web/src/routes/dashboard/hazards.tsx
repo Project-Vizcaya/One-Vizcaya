@@ -4,7 +4,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { APIProvider, Map, AdvancedMarker, useMap } from "@vis.gl/react-google-maps";
-import { formatDistanceToNowStrict } from "date-fns";
 import { doc, setDoc } from "firebase/firestore";
 import {
   Activity, CloudLightning, Waves, Mountain, Siren, Wind, FileText, ExternalLink, Phone, Info, Construction,
@@ -15,6 +14,7 @@ import { useReports } from "@/hooks/useReports";
 import { useSosAlerts } from "@/hooks/useSosAlerts";
 import { usePagasaProduct } from "@/hooks/usePagasaProduct";
 import { useResponders } from "@/hooks/useResponders";
+import { dedupeOffices, officeTypeOf } from "@/lib/offices";
 import { useQuakeSignals, useHazardFeedStatus, usePagasaMobileAlerts, useTransparencySettings } from "@/hooks/useHazards";
 import { FLOOD_CONTROL_META, FLOOD_CONTROL_PROJECTS } from "@/data/floodControl";
 import { OFFICIAL_HAZARD_LINKS } from "@/data/officialHazardLinks";
@@ -23,7 +23,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "@/hooks/useToast";
-import { cn } from "@/lib/utils";
+import { cn, timeAgo } from "@/lib/utils";
+import { actorStamp } from "@/lib/actorStamp";
 
 export const Route = createFileRoute("/dashboard/hazards")({ component: HazardWatchPage });
 
@@ -56,7 +57,7 @@ function Pan({ to }: { to: { lat: number; lng: number } | null }) {
   return null;
 }
 
-const ago = (d: Date | null) => (d ? `${formatDistanceToNowStrict(d)} ago` : "");
+const ago = (d: Date | null) => (d ? timeAgo(d) : "");
 
 function HazardWatchPage() {
   const { getEffectiveMunicipality, user } = useAuthStore();
@@ -83,7 +84,7 @@ function HazardWatchPage() {
   const setResidentList = async (on: boolean) => {
     setSavingSwitch(true);
     try {
-      await setDoc(doc(db, "public_settings/transparency"), { floodControlPublic: on }, { merge: true });
+      await setDoc(doc(db, "public_settings/transparency"), { floodControlPublic: on, ...actorStamp() }, { merge: true });
       toast({ title: on ? "Residents can now see the flood-control list" : "Flood-control list hidden from residents" });
     } catch {
       toast({ title: "Could not change the setting", variant: "destructive" });
@@ -97,8 +98,10 @@ function HazardWatchPage() {
     [reports, sos, pagasa, pagasaAlerts, quakes]);
   const counts = hazardCounts(items);
   const shown = items.filter(FILTERS.find((f) => f.key === filter)!.match);
-  const hotlines = responders.filter((r) => (r.municipality === "All" || r.municipality === municipality) &&
-    r.type === "mdrrmo" && !r.phone.includes("#")).slice(0, 6);
+  // DRRM offices by office type, one record per office (D2): the seeded,
+  // verified numbers, not the old imported ones tagged "mdrrmo".
+  const hotlines = dedupeOffices(responders).kept.filter((r) => (r.municipality === "All" || r.municipality === municipality) &&
+    ["MDRRMO", "BDRRMC", "PDRRMO"].includes(officeTypeOf(r)) && !r.phone.includes("#")).slice(0, 6);
 
   const feedLine = (key: "usgs" | "phivolcs", name: string) => {
     const f = feeds[key];

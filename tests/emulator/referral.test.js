@@ -32,12 +32,15 @@ test("a first referral and a re-referral are both audited", async () => {
   await run({ data: change(base, { ...base, referral: ref("MDRRMO", "MDRRMO Bambang") }), params: { userId: "citizen", reportId: "r1" } });
   await run({ data: change({ ...base, referral: ref("MDRRMO", "MDRRMO Bambang") },
     { ...base, referral: ref("BFP", "BFP Bambang") }), params: { userId: "citizen", reportId: "r1" } });
-  const a = (await audits()).sort((x, y) => x.action.localeCompare(y.action));
-  assert.deepEqual(a.map((x) => x.action), ["report_referred", "report_rereferred"]);
-  const re = a[1];
+  const a = (await audits()).sort((x, y) => x.summary.localeCompare(y.summary));
+  assert.deepEqual(a.map((x) => x.action), ["report_referred", "report_referred"]);
+  const re = a[0];
+  assert.match(re.summary, /^Re-referred report r1 from MDRRMO — MDRRMO Bambang to BFP — BFP Bambang/);
   assert.equal(re.officeName, "BFP Bambang");
   assert.equal(re.previousOffice, "MDRRMO MDRRMO Bambang");
-  assert.equal(re.referredBy, "muni");
+  assert.equal(re.actorUid, "muni");
+  assert.equal(re.targetId, "citizen/r1");
+  assert.ok(re.at, "server time");
 });
 
 test("an unrelated edit to a referred report writes nothing", async () => {

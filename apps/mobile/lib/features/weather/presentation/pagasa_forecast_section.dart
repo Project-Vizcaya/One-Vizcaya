@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../domain/weather_models.dart';
+import '../../../core/utils/app_dates.dart';
 
 /// Disclosure required by DOST-PAGASA's permission to use its data.
 const kPagasaDisclosure =
@@ -143,10 +144,7 @@ class PagasaAlertsBanner extends StatelessWidget {
     );
   }
 
-  static String _stamp(DateTime t) {
-    final h = t.hour % 12 == 0 ? 12 : t.hour % 12;
-    return '${t.month}/${t.day} $h:${t.minute.toString().padLeft(2, '0')} ${t.hour < 12 ? 'AM' : 'PM'}';
-  }
+  static String _stamp(DateTime t) => AppDates.dateTime(t);
 }
 
 /// The official PAGASA forecast for the user's barangay (or town): current

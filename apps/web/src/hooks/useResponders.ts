@@ -7,6 +7,7 @@ import {
   addDoc, updateDoc, deleteDoc, doc,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
+import { actorStamp } from "@/lib/actorStamp";
 import type { Responder } from "@/types";
 
 export function useResponders() {
@@ -34,13 +35,16 @@ export function useResponders() {
 
 export async function saveResponder(data: Omit<Responder, "id">, existingId?: string) {
   if (existingId) {
-    await updateDoc(doc(db, "responders", existingId), { ...data });
+    await updateDoc(doc(db, "responders", existingId), { ...data, ...actorStamp() });
   } else {
-    await addDoc(collection(db, "responders"), { ...data, verified: false });
+    await addDoc(collection(db, "responders"), { ...data, verified: false, ...actorStamp() });
   }
 }
 
+// Stamped first, so the audit log can name who removed it (a delete itself
+// carries no author).
 export async function deleteResponder(id: string) {
+  await updateDoc(doc(db, "responders", id), actorStamp());
   await deleteDoc(doc(db, "responders", id));
 }
 

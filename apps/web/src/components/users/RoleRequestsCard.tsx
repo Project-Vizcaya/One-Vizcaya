@@ -16,6 +16,7 @@ const ROLE_LABEL: Record<string, string> = {
   provincial_admin: "Provincial Admin",
   municipal_admin: "Municipal Admin",
   barangay_admin: "Barangay Admin",
+  auditor: "Auditor / Oversight",
   citizen: "Citizen",
 };
 

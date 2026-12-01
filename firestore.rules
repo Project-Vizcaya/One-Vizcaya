@@ -20,8 +20,8 @@ rules_version = '2';
 //                                         write (approvingEscalation())
 //  Escalation control (no auto-jump)  →  Municipal admin of the OWNING town only,
 //                                         must stamp escalatedBy
-//  Append-only audit trail            →  audit_logs (create by admins, mutate by
-//                                         super_admin only); Cloud Functions write it
+//  Append-only audit trail            →  audit_logs (no client writes at all;
+//                                         only Cloud Functions write it)
 //  Tenant data isolation              →  municipality/barangay equality checks on
 //                                         reads of reports & verificationRequests
 //  Verified-resident reporting        →  residencyStatus gate on report create;
@@ -56,6 +56,8 @@ service cloud.firestore {
     //   municipal_admin    → read/update reports; manage announcements & responders;
     //                        approve Municipal→Provincial escalations & residents
     //   barangay_admin     → certify residents of their barangay (lowest tier)
+    //   auditor            → read-only oversight: audit log + Analytics data,
+    //                        province-wide; no writes (isAuditor())
     //   citizen            → own data only
 
     function isSuperAdmin() {
@@ -80,6 +82,14 @@ service cloud.firestore {
     // intentionally excluded here — it is not a broad-read role.
     function isAdmin() {
       return isAuth() && role() in ['municipal_admin', 'provincial_admin', 'admin', 'super_admin'];
+    }
+
+    // Read-only Auditor / Oversight (PPDO, PDRRMO, the Provincial
+    // Administrator's Office). It is in none of the admin role lists above, so
+    // no rule grants it a write; it gets reads one rule at a time: the audit
+    // log, and the reports and SLA targets behind Analytics, province-wide.
+    function isAuditor() {
+      return isAuth() && role() == 'auditor';
     }
 
     function isOwner(uid) {
@@ -225,6 +235,24 @@ service cloud.firestore {
                        .data.get('residencyStatus', '') == 'certified'));
     }
 
+    // Who made a change (D7.1, audit log). The console and the app stamp the
+    // acting admin on a write (e.g. updatedBy + updatedAt) and the audit
+    // triggers name that admin. Not required: older apps don't send it, and
+    // the entry then says the actor is unknown. But when a write sets either
+    // field, it must name the caller at the server's time, so nobody can put
+    // a change on someone else.
+    function stampedBy(byField, atField) {
+      let d = request.resource.data;
+      let changed = resource == null ? d.keys() : d.diff(resource.data).affectedKeys();
+      return !changed.hasAny([byField, atField])
+          || (d.get(byField, '') == request.auth.uid
+              && d.get(atField, null) == request.time);
+    }
+
+    function validActorStamp() {
+      return stampedBy('updatedBy', 'updatedAt');
+    }
+
     // ─── Super admin bypass ─────────────────────────────────────────────────
     // super_admin can read everything and write almost everything — EXCEPT the
     // collections only the server may write. Rules are OR-ed, so an
@@ -255,9 +283,18 @@ service cloud.firestore {
     }
 
     function serverOnlyCollections() {
-      return ['pagasa_products', 'alert_drafts', 'system_health',
+      return ['audit_logs', 'pagasa_products', 'alert_drafts', 'system_health',
               'weather_pagasa', 'weather_pagasa_points',
-              'hazard_signals', 'hazard_feed_status', 'ai_usage'];
+              'hazard_signals', 'hazard_feed_status', 'ai_usage',
+              // A resident's record of SOS closed as false alarm / misuse.
+              'sos_history', 'deleted_accounts'];
+    }
+
+    // Profile fields only Cloud Functions write (users/account.js, D8): a
+    // test-account mark lets a Super Admin delete the account without
+    // blocking its number, so nobody may set it on their own profile.
+    function serverUserFields() {
+      return ['testAccount', 'deactivated', 'deactivatedAt', 'deactivatedBy'];
     }
 
     // ─── User profiles ──────────────────────────────────────────────────────
@@ -271,10 +308,12 @@ service cloud.firestore {
                         && request.resource.data.get('role', 'citizen') == 'citizen'
                         // Never self-certified: only an LGU approval sets it.
                         && request.resource.data.get('residencyStatus', 'unverified')
-                             in ['unverified', 'gps_verified'])
+                             in ['unverified', 'gps_verified']
+                        && !request.resource.data.keys().hasAny(serverUserFields()))
                     || isSuperAdmin()
                     || (isProvincialAdmin()
-                        && request.resource.data.get('role', 'citizen') == 'citizen');
+                        && request.resource.data.get('role', 'citizen') == 'citizen'
+                        && !request.resource.data.keys().hasAny(serverUserFields()));
       // A user may update their OWN profile but must NOT change their 'role'
       // (privilege guard) nor self-grant a 'certified' residency status — that
       // is only set server-side after an LGU admin approves a residency request.
@@ -293,6 +332,8 @@ service cloud.firestore {
                         // the report rule and skip the residency gate.
                         && (!('residencyStatus' in resource.data)
                             || 'residencyStatus' in request.resource.data)
+                        && !request.resource.data.diff(resource.data).affectedKeys()
+                              .hasAny(serverUserFields())
                         // An admin's town and barangay ARE their jurisdiction
                         // (actorMunicipality / actorBarangay), so an admin may
                         // not move themselves; only a role grant sets them.
@@ -303,11 +344,14 @@ service cloud.firestore {
                                   == resource.data.get('barangay', ''))))
                     || (isProvincialAdmin()
                         && request.resource.data.get('role', 'citizen')
-                           == resource.data.get('role', 'citizen'));
-      // A user may erase their OWN profile (RA 10173 right to erasure). Their
-      // reports are NOT deletable here (see reports rule) — they are archived
-      // and retained as official LGU records on account deletion.
-      allow delete: if isOwner(userId) || isProvincialAdmin();
+                           == resource.data.get('role', 'citizen')
+                        && !request.resource.data.diff(resource.data).affectedKeys()
+                              .hasAny(serverUserFields()));
+      // Accounts are deleted only through the deleteMyAccount / deleteUsers
+      // callables (users/account.js): they archive the reports, disable the
+      // sign-in so the number can't sign up again straight away, and log it.
+      // A client-side delete would skip all of that. (Test finding 6.3, D8.)
+      allow delete: if false;
 
       // Per-user reports sub-collection.
       // Anonymous reporting is NOT allowed: every report must carry the
@@ -363,17 +407,12 @@ service cloud.firestore {
                          && validDisposition()
                          && validReferral()
                          && validLifecycle()
+                         && validActorStamp()
                          && !request.resource.data.diff(resource.data).affectedKeys()
-                              .hasAny(serverReportFields())
+                              .hasAny(serverReportFields());
                       // The reporter never edits a filed report (ratings go
-                      // to the feedback subcollection). The ONE owner write is
-                      // account deletion, which archives their reports so the
-                      // LGU keeps the record (app_settings_screen.dart).
-                      || (isOwner(userId)
-                          && request.resource.data.diff(resource.data).affectedKeys()
-                               .hasOnly(['status', 'archived', 'archivedReason', 'archivedAt', 'reporterName'])
-                          && request.resource.data.status == 'archived'
-                          && request.resource.data.archivedReason == 'account_deleted');
+                      // to the feedback subcollection). Account deletion
+                      // archives their reports on the server (deleteMyAccount).
         // Deletion goes ONLY through the deleteReportWithReason callable,
         // which checks the caller, requires a reason and records who did it.
         // (A client delete could not be attributed.)
@@ -398,7 +437,9 @@ service cloud.firestore {
       // Citizens file and read their own; admins (the DPO) read and update status.
       match /dataRequests/{requestId} {
         allow read, create: if isOwner(userId);
-        allow read, update: if isAdmin();
+        allow read:         if isAdmin();
+        // handledBy/handledAt name the admin in the audit log (D7.1).
+        allow update:       if isAdmin() && stampedBy('handledBy', 'handledAt');
         allow delete:       if isProvincialAdmin();
       }
     }
@@ -406,7 +447,9 @@ service cloud.firestore {
     // ─── Data-subject requests (collectionGroup) ─────────────────────────────
     // Lets the DPO / admins list every privacy request across all users.
     match /{path=**}/dataRequests/{requestId} {
-      allow read, update: if isAdmin();
+      allow read:   if isAdmin();
+      // Also matches users/{uid}/dataRequests, so the same check as there.
+      allow update: if isAdmin() && stampedBy('handledBy', 'handledAt');
     }
 
     // ─── Citizen feedback (collectionGroup) ──────────────────────────────────
@@ -422,6 +465,7 @@ service cloud.firestore {
     // reporter's phone and GPS. The feed now shows only the user's own.)
     match /{path=**}/reports/{reportId} {
       allow read:   if isProvincialAdmin()
+                    || isAuditor()
                     || municipalScoped(resource.data)
                     || barangayScoped(resource.data);
       // NOTE: this collection-group match ALSO matches users/{uid}/reports/{id},
@@ -437,6 +481,7 @@ service cloud.firestore {
                        && validDisposition()
                        && validReferral()
                        && validLifecycle()
+                       && validActorStamp()
                        && !request.resource.data.diff(resource.data).affectedKeys()
                             .hasAny(serverReportFields());
       allow delete: if false; // see the nested reports rule
@@ -457,14 +502,15 @@ service cloud.firestore {
                                 && request.resource.data.get('municipality', '')
                                    == actorMunicipality()))
                             && request.resource.data.get('delivery', null)
-                               == (resource == null ? null : resource.data.get('delivery', null));
+                               == (resource == null ? null : resource.data.get('delivery', null))
+                            && validActorStamp();
       allow delete:        if isProvincialAdmin();
     }
 
     // ─── Emergency responders ────────────────────────────────────────────────
     match /responders/{responderId} {
       allow read:          if isAuth();
-      allow create, update: if isMunicipalAdmin();
+      allow create, update: if isMunicipalAdmin() && validActorStamp();
       allow delete:        if isProvincialAdmin();
     }
 
@@ -492,6 +538,8 @@ service cloud.firestore {
       // set, which onNewBroadcast uses as the target. Urgent or province-wide
       // alerts go through proposeAdminAlert and need a second admin's approval
       // in decideAlertDraft, which writes the broadcast server-side.
+      // `sentBy` must be the writer: onNewBroadcast names them in the Audit
+      // Log (broadcast_sent, D4.1), so it cannot be someone else's uid.
       allow create: if (isProvincialAdmin()
                     || (role() == 'municipal_admin'
                         && actorMunicipality() != ''
@@ -500,17 +548,21 @@ service cloud.firestore {
                     && !('delivery' in request.resource.data)
                     && request.resource.data.get('urgent', false) == false
                     && request.resource.data.get('municipality', '') is string
-                    && request.resource.data.get('municipality', '') != '';
+                    && request.resource.data.get('municipality', '') != ''
+                    && request.resource.data.get('sentBy', '') == request.auth.uid;
       allow delete: if isProvincialAdmin();
     }
 
-    // ─── Audit logs (written by Cloud Functions; only super_admin can delete) ─
+    // ─── Audit logs (written only by Cloud Functions; never changed) ─────────
     match /audit_logs/{logId} {
-      allow read:   if isAdmin();
+      // Provincial roles read every entry; a Municipal admin only their own
+      // town's (D7.3), so their queries must filter on municipality.
+      allow read:   if isProvincialAdmin() || isAuditor() || municipalScoped(resource.data);
       // No client writes entries: every audited action is logged server-side.
-      // Letting admins create them meant any admin could forge one.
-      allow create: if false;
-      allow update, delete: if isSuperAdmin();
+      // Letting admins create them meant any admin could forge one. Nobody
+      // edits or deletes an entry from a client, not even a super admin:
+      // audit_logs is in serverOnlyCollections(), so the bypass skips it too.
+      allow create, update, delete: if false;
     }
 
     // ─── Automated alert drafts (PDRRMO §2: a human approves every alert) ─────
@@ -556,7 +608,7 @@ service cloud.firestore {
 
     // ─── App config ──────────────────────────────────────────────────────────
     match /config/{docId} {
-      allow read:  if isAdmin();
+      allow read:  if isAdmin() || (isAuditor() && docId == 'sla');
       // config/hub says where citizen reports are sent (the Command Hub
       // bridge): only a super admin may change it.
       allow write: if isProvincialAdmin() && docId != 'hub';
@@ -567,7 +619,8 @@ service cloud.firestore {
     // nothing private: any signed-in user may read; provincial admins set.
     match /public_settings/{docId} {
       allow read:  if isAuth();
-      allow write: if isProvincialAdmin();
+      allow create, update: if isProvincialAdmin() && validActorStamp();
+      allow delete: if isProvincialAdmin();
     }
 
     // ─── Rate limit counters ─────────────────────────────────────────────────
@@ -603,14 +656,23 @@ service cloud.firestore {
                         && actorBarangay() == resource.data.barangay);
       // Same scoping for deciding (approve/reject): provincial+ anywhere, a
       // Municipal admin within their town, a Barangay admin ONLY within their
-      // own barangay. Every decision is stamped + audited server-side.
-      allow update: if isProvincialAdmin()
+      // own barangay. Every decision is stamped + audited server-side; the
+      // stamp (decidedBy/decidedAt) must be the deciding admin (D7.1).
+      allow update: if (isProvincialAdmin()
                     || (isMunicipalAdmin()
                         && actorMunicipality() == resource.data.municipality)
                     || (role() == 'barangay_admin'
                         && actorMunicipality() == resource.data.municipality
-                        && actorBarangay() == resource.data.barangay);
+                        && actorBarangay() == resource.data.barangay))
+                    && stampedBy('decidedBy', 'decidedAt');
       allow delete: if isProvincialAdmin();
+    }
+
+    // ─── Deleted accounts whose number is blocked (test finding 6.3) ─────────
+    // Written only by users/account.js. A Super Admin reads the list on the
+    // console Users page to lift a block early (unblockDeletedNumber).
+    match /deleted_accounts/{uid} {
+      allow read: if isSuperAdmin();
     }
 
     // ─── Role requests (#8: nominate → super-admin approval) ─────────────────
@@ -630,7 +692,7 @@ service cloud.firestore {
                     && request.resource.data.targetUid is string
                     && request.resource.data.requestedRole in
                          ['citizen', 'barangay_admin', 'municipal_admin',
-                          'provincial_admin', 'super_admin'];
+                          'provincial_admin', 'super_admin', 'auditor'];
       // Only a super_admin decides. (The super_admin bypass above already grants
       // this; stated explicitly for clarity and in case the bypass is tightened.)
       allow update, delete: if isSuperAdmin();
@@ -643,30 +705,54 @@ service cloud.firestore {
     // responders can be dispatched to the exact spot — even if the caller can't
     // speak. Location is sensitive PII: only the owner and in-scope admins read
     // it, and it is only written by the owner (server bypass covers functions).
+
+    // Closure of an SOS by staff (P0). The status stays 'resolved' (the value
+    // the app already knows); closureReason says how it ended. Checked only
+    // when a field changes, so the mobile admin's older close (status +
+    // disposition) still works.
+    function sosClosureFields() {
+      return ['closureReason', 'closedBy', 'closedAt', 'disposition',
+              'resolvedBy', 'resolvedAt'];
+    }
+
+    function validSosClosure() {
+      let d = request.resource.data;
+      let changed = d.diff(resource.data).affectedKeys();
+      return (!changed.hasAny(['closureReason'])
+              || d.closureReason in ['resolved', 'false_alarm', 'abuse'])
+          && (!changed.hasAny(['closedBy']) || d.closedBy == request.auth.uid)
+          && (!changed.hasAny(['closedAt']) || d.closedAt == request.time);
+    }
+
     match /sos_alerts/{alertId} {
       // Citizens create their OWN beacon, active + unverified — they cannot
-      // self-verify or pre-clear an abuse flag (those are operator/server only).
+      // self-verify or pre-clear an abuse flag (those are operator/server only),
+      // nor create one already closed, nor write the earlier-closures record
+      // the server copies onto it from sos_history.
       allow create: if isAuth()
                     && request.resource.data.uid == request.auth.uid
                     && request.resource.data.status == 'active'
-                    && request.resource.data.get('verified', false) == false;
+                    && request.resource.data.get('verified', false) == false
+                    && !request.resource.data.keys().hasAny(sosClosureFields())
+                    && !('priorClosures' in request.resource.data);
       allow read:   if isOwner(resource.data.uid)
                     || isProvincialAdmin()
                     || municipalScoped(resource.data)
                     || barangayScoped(resource.data);
-      // The owner keeps their own beacon updated (live location, cancel) but may
-      // NOT change verification, the abuse flag, or the disposition — an
-      // in-scope admin owns those (verify → dispatch → resolve).
+      // The owner keeps their own beacon updated (live location) and may stand
+      // it down ("I'm safe now" → 'cancelled'), but only while it is open: once
+      // staff or the owner closed it, the owner can neither reopen it nor keep
+      // writing location to it. Verification, the abuse flag and every closure
+      // field belong to an in-scope admin (verify → dispatch → close).
       allow update: if (isOwner(resource.data.uid)
-                        && request.resource.data.get('verified', false)
-                           == resource.data.get('verified', false)
-                        && request.resource.data.get('flagged', false)
-                           == resource.data.get('flagged', false)
-                        && request.resource.data.get('disposition', '')
-                           == resource.data.get('disposition', ''))
-                    || isProvincialAdmin()
-                    || municipalScoped(resource.data)
-                    || barangayScoped(resource.data);
+                        && resource.data.status in ['active', 'dispatched']
+                        && request.resource.data.diff(resource.data).affectedKeys()
+                             .hasOnly(['lat', 'lng', 'accuracy', 'tracking', 'updatedAt', 'status'])
+                        && request.resource.data.status in [resource.data.status, 'cancelled'])
+                    || ((isProvincialAdmin()
+                         || municipalScoped(resource.data)
+                         || barangayScoped(resource.data))
+                        && validSosClosure());
       allow delete: if isOwner(resource.data.uid) || isProvincialAdmin();
     }
   }

@@ -5,7 +5,8 @@
 // Run: cd functions && npm install && firebase deploy --only functions
 const { onDocumentCreated, onDocumentUpdated, onDocumentDeleted } = require("firebase-functions/v2/firestore");
 const { onSchedule } = require("firebase-functions/v2/scheduler");
-const { onCall, onRequest, HttpsError } = require("firebase-functions/v2/https");
+const { onRequest, HttpsError } = require("firebase-functions/v2/https");
+const { callable } = require("./lib/callable");
 const admin = require("firebase-admin");
 
 admin.initializeApp();
@@ -33,6 +34,14 @@ function scheduled(name, opts, handler) {
   });
 }
 
+// ── Audit log (D7) ───────────────────────────────────────────────────────────
+// Entries are built in ./lib/auditEvents.js and written with writeAudit().
+// Announcements, responders, privacy requests, public settings, console
+// sign-ins and exports: ./lib/auditTriggers.js.
+const { writeAudit, actorInfo } = require("./lib/audit");
+const auditEvents = require("./lib/auditEvents");
+Object.assign(exports, require("./lib/auditTriggers"));
+
 // ── Audit trail: record account deletions ────────────────────────────────────
 // When a citizen deletes their account the app removes their profile but
 // ARCHIVES (retains) their reports as official LGU records (PPDO requirement).
@@ -40,6 +49,8 @@ function scheduled(name, opts, handler) {
 exports.onUserDeleted = onDocumentDeleted("users/{userId}", async (event) => {
   const uid = event.params.userId;
   const data = (event.data && event.data.data()) || {};
+  // Deleted through users/account.js, which has already written the entry.
+  if (data.deletionLogged === true) return;
   await admin.firestore().collection("audit_logs").add({
     action: "account_deleted",
     targetUid: uid,
@@ -72,14 +83,7 @@ exports.onResidencyDecision = onDocumentUpdated(
         verifiedBarangay: after.barangay || null,
       }, { merge: true });
     }
-    await db.collection("audit_logs").add({
-      action: after.status === "approved" ? "residency_certified" : "residency_rejected",
-      targetUid: after.uid || null,
-      municipality: after.municipality || null,
-      barangay: after.barangay || null,
-      decidedBy: after.decidedBy || null,
-      at: admin.firestore.FieldValue.serverTimestamp(),
-    });
+    await writeAudit(db, auditEvents.residencyAuditEntry(after, event.params.reqId));
   }
 );
 
@@ -108,11 +112,14 @@ exports.auditEscalationApproval = onDocumentUpdated(
   }
 );
 
-// ── Audit trail: record report dispositions (PDRRMO §8) ──────────────────────
-// A report closed without action (false / duplicate / incomplete /
-// unverifiable) — or re-opened — gets an immutable audit entry. Unlike a
-// Firestore delete, this CAN name the actor: firestore.rules requires
-// dispositionBy to equal the acting admin's own uid.
+// ── Audit trail: report status, disposition and responder changes ────────────
+// Every status change (single or bulk), close without action (false /
+// duplicate / incomplete / unverifiable, PDRRMO §8), re-open and responder
+// assignment gets an immutable audit entry (D7.1). The actor is the
+// rule-checked stamp on the write (see ./lib/auditEvents.js): dispositionBy
+// and reopenedBy, or updatedBy/updatedAt from the console and the app.
+// (Kept under its original name, so the deployed function is updated in
+// place rather than replaced.)
 const DISPOSITION_LABELS = {
   false_report: "false report",
   duplicate: "duplicate",
@@ -125,25 +132,10 @@ exports.auditReportDisposition = onDocumentUpdated(
   async (event) => {
     const before = event.data.before.data();
     const after = event.data.after.data();
-    if (!before || !after) return;
-    const was = before.disposition || null;
-    const now = after.disposition || null;
-    if (was === now && before.dispositionReason === after.dispositionReason) return;
-
-    await admin.firestore().collection("audit_logs").add({
-      action: now ? "report_disposed" : "report_reopened",
-      reportId: event.params.reportId,
-      reportOwnerUid: event.params.userId,
-      municipality: after.municipality || null,
-      category: after.category || null,
-      disposition: now,
-      previousDisposition: was,
-      reason: now ? after.dispositionReason || null : null,
-      duplicateOf: now === "duplicate" ? after.duplicateOf || null : null,
-      // Both are rule-enforced to be the acting admin's own uid.
-      decidedBy: now ? after.dispositionBy || null : after.reopenedBy || null,
-      at: admin.firestore.FieldValue.serverTimestamp(),
-    });
+    const db = admin.firestore();
+    for (const e of auditEvents.reportAuditEntries(before, after, event.params)) {
+      await writeAudit(db, e);
+    }
   }
 );
 
@@ -155,27 +147,8 @@ exports.auditReportDisposition = onDocumentUpdated(
 exports.auditReportReferral = onDocumentUpdated(
   "users/{userId}/reports/{reportId}",
   async (event) => {
-    const before = event.data.before.data();
-    const after = event.data.after.data();
-    if (!before || !after || !after.referral) return;
-    if (JSON.stringify(before.referral || null) === JSON.stringify(after.referral)) return;
-    const r = after.referral;
-    await admin.firestore().collection("audit_logs").add({
-      action: before.referral ? "report_rereferred" : "report_referred",
-      reportId: event.params.reportId,
-      reportOwnerUid: event.params.userId,
-      municipality: after.municipality || null,
-      category: after.category || null,
-      officeType: r.officeType || null,
-      officeName: r.officeName || null,
-      contact: r.contact || null,
-      note: r.note || null,
-      previousOffice: before.referral
-        ? `${before.referral.officeType || ""} ${before.referral.officeName || ""}`.trim()
-        : null,
-      referredBy: r.by || null,
-      at: admin.firestore.FieldValue.serverTimestamp(),
-    });
+    const e = auditEvents.referralAuditEntry(event.data.before.data(), event.data.after.data(), event.params);
+    if (e) await writeAudit(admin.firestore(), e);
   }
 );
 
@@ -428,12 +401,17 @@ exports.onReportCreated = onDocumentCreated(
     // incidentStatusUpdate only writes `hub` once the IDs match, so a `hub`
     // present while they don't can only have come from a client.
     const ids = idsForReport(snap.ref.path, data);
+    // A report filed for a resident (onBehalfOf) is audited (D7.1), in the
+    // same transaction as the first ID stamp, so a retry does not repeat it.
+    const proxy = auditEvents.proxyFilingEntry({ ...data, incidentId: ids.incidentId }, event.params);
+    const proxyActor = proxy ? await actorInfo(admin.firestore(), proxy.actorUid) : null;
     const exists = await admin.firestore().runTransaction(async (tx) => {
       const cur = await tx.get(snap.ref);
       if (!cur.exists) return false; // deleted meanwhile: nothing to stamp or forward
       const c = cur.data();
       if (c.incidentUuid !== ids.incidentUuid || c.incidentId !== ids.incidentId) {
         tx.update(snap.ref, { ...ids, hub: admin.firestore.FieldValue.delete() });
+        if (proxy) await writeAudit(admin.firestore(), { ...proxy, actor: proxyActor }, { tx });
       }
       return true;
     });
@@ -509,6 +487,11 @@ const VALID_ROLES = [
   "municipal_admin",
   "provincial_admin",
   "super_admin",
+  // Read-only Auditor / Oversight (PPDO, PDRRMO, Provincial Administrator's
+  // Office): views and exports the audit log and views Analytics. Granted
+  // only by a super admin (here, or by approving a nomination); no rule or
+  // function gives it any write.
+  "auditor",
 ];
 
 // Apply a role to a user everywhere it must live: the Auth custom claim (drives
@@ -547,7 +530,7 @@ async function resolveCallerRole(request) {
 // super admin must go through the nominate → approve workflow (roleRequests +
 // onRoleRequestDecision). This keeps a single accountable approver for every
 // elevation and prevents a provincial admin from unilaterally minting admins.
-exports.setAdminRole = onCall(async (request) => {
+exports.setAdminRole = callable("setAdminRole", async (request) => {
   if (!request.auth) {
     throw new HttpsError("unauthenticated", "Must be authenticated.");
   }
@@ -564,17 +547,30 @@ exports.setAdminRole = onCall(async (request) => {
     throw new HttpsError("invalid-argument", `Invalid role: ${role}`);
   }
 
-  await applyRole(uid, role, municipality, barangay);
-  await admin.firestore().collection("audit_logs").add({
-    action: "role_assigned_direct",
-    targetUid: uid,
-    role,
-    municipality: municipality || null,
-    barangay: barangay || null,
-    decidedBy: request.auth.uid,
-    at: admin.firestore.FieldValue.serverTimestamp(),
+  const db = admin.firestore();
+  const target = { uid, ...(await db.collection("users").doc(uid).get()).data() };
+  const refusal = accountRules.roleChangeRefusal({
+    target, role, municipality, barangay, activeSuperAdmins: await activeSuperAdmins(db),
   });
-  return { message: `User ${uid} role set to ${role}.` };
+  if (refusal) throw new HttpsError("failed-precondition", refusal);
+
+  await applyRole(uid, role, municipality, barangay);
+  const name = accountRules.nameOf(target);
+  const where = [barangay, municipality].filter(Boolean).join(", ");
+  await userAudit.writeAudit(db, {
+    action: "user_role_changed",
+    actorUid: request.auth.uid,
+    municipality: municipality || target.municipality || null,
+    targetType: "user",
+    targetId: uid,
+    summary: (target.role || "citizen") === role
+      ? `Re-applied the ${accountRules.roleName(role)} role of ${name}${where ? ` (${where})` : ""}.`
+      : `Made ${name} a ${accountRules.roleName(role)}${where ? ` (${where})` : ""}; was ${accountRules.roleName(target.role || "citizen")}.`,
+    before: { role: target.role || "citizen", municipality: target.municipality || null, barangay: target.barangay || null },
+    after: { role, municipality: municipality || null, barangay: role === "barangay_admin" ? barangay || null : null },
+    source: "dashboard",
+  });
+  return { message: `${name} is now a ${accountRules.roleName(role)}.` };
 });
 
 // ── Role-request approval (#8: nominate → super-admin approval) ───────────────
@@ -622,7 +618,7 @@ exports.onRoleRequestDecision = onDocumentUpdated(
 // Promotes every remaining role:'admin' account to 'provincial_admin' (same
 // authority the rules always gave it) in both the Auth claim and the profile.
 // Super-admin only; safe to re-run (idempotent).
-exports.migrateLegacyAdmins = onCall(async (request) => {
+exports.migrateLegacyAdmins = callable("migrateLegacyAdmins", async (request) => {
   if (!request.auth || (await resolveCallerRole(request)) !== "super_admin") {
     throw new HttpsError("permission-denied", "Super admin only.");
   }
@@ -640,6 +636,188 @@ exports.migrateLegacyAdmins = onCall(async (request) => {
     at: admin.firestore.FieldValue.serverTimestamp(),
   });
   return { migrated };
+});
+
+// ── Deleting, deactivating and marking accounts (test finding 6.3, D8) ──────
+// Deleting an account goes through users/account.js, from the app
+// (deleteMyAccount) or the console (deleteUsers): reports are archived and
+// kept, the profile is removed, and the sign-in is DISABLED so the same number
+// can't sign up again for 24 months (create, file false reports, delete,
+// repeat). A Super Admin can lift that block early (unblockDeletedNumber).
+// Who may do what is in users/policy.js; every action is audited.
+const accountRules = require("./users/policy");
+const accounts = require("./users/account");
+const userAudit = require("./lib/audit");
+
+/** uids of Super Admins who can still sign in. */
+async function activeSuperAdmins(db) {
+  const snap = await db.collection("users").where("role", "==", "super_admin").get();
+  return snap.docs.filter((d) => d.data().deactivated !== true).map((d) => d.id);
+}
+
+async function requireSuperAdmin(request) {
+  if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first.");
+  if ((await resolveCallerRole(request)) !== "super_admin") {
+    throw new HttpsError("permission-denied", "Only a Super Admin can do this.");
+  }
+}
+
+const cleanReason = (r) => (typeof r === "string" && r.trim() ? r.trim().slice(0, 500) : null);
+
+/** A resident (or staff member) deletes their own account in the app. */
+exports.deleteMyAccount = callable("deleteMyAccount", async (request) => {
+  if (!request.auth) throw new HttpsError("unauthenticated", "Sign in first.");
+  const db = admin.firestore();
+  const uid = request.auth.uid;
+  const refusal = accountRules.selfDeleteRefusal({ uid, activeSuperAdmins: await activeSuperAdmins(db) });
+  if (refusal) throw new HttpsError("failed-precondition", refusal);
+  return accounts.deleteAccount(db, admin.auth(), { uid, self: true, blockNumber: true });
+});
+
+/** A Super Admin deletes one or more accounts from the console Users page. */
+exports.deleteUsers = callable("deleteUsers", { timeoutSeconds: 300 }, async (request) => {
+  await requireSuperAdmin(request);
+  const { uids, reason } = request.data || {};
+  if (!Array.isArray(uids) || uids.length === 0 || uids.length > 50 ||
+      !uids.every((u) => typeof u === "string" && u)) {
+    throw new HttpsError("invalid-argument", "Choose between 1 and 50 accounts to delete.");
+  }
+  const db = admin.firestore();
+  const ids = [...new Set(uids)];
+  const snaps = await Promise.all(ids.map((u) => db.collection("users").doc(u).get()));
+  const missing = snaps.find((s) => !s.exists);
+  if (missing) throw new HttpsError("not-found", "One of these accounts no longer exists. Reload the page.");
+  const targets = snaps.map((s) => ({ uid: s.id, ...s.data() }));
+  const refusal = accountRules.deleteRefusal({
+    callerUid: request.auth.uid, targets, activeSuperAdmins: await activeSuperAdmins(db),
+  });
+  if (refusal) throw new HttpsError("failed-precondition", refusal);
+
+  const actor = await userAudit.actorInfo(db, request.auth.uid);
+  let reportsArchived = 0;
+  for (const t of targets) {
+    const r = await accounts.deleteAccount(db, admin.auth(), {
+      uid: t.uid, actorUid: request.auth.uid, actor, self: false,
+      blockNumber: accountRules.blocksNumber(t, false), reason: cleanReason(reason),
+    });
+    reportsArchived += r.reportsArchived;
+  }
+  return { deleted: targets.length, reportsArchived };
+});
+
+/** Deactivate (sign-in blocked, account kept) or reactivate an account. */
+exports.setUserDeactivated = callable("setUserDeactivated", async (request) => {
+  await requireSuperAdmin(request);
+  const { uid, deactivated, reason } = request.data || {};
+  if (typeof uid !== "string" || !uid || typeof deactivated !== "boolean") {
+    throw new HttpsError("invalid-argument", "uid and deactivated are required.");
+  }
+  const db = admin.firestore();
+  const ref = db.collection("users").doc(uid);
+  const snap = await ref.get();
+  if (!snap.exists) throw new HttpsError("not-found", "This account no longer exists. Reload the page.");
+  const target = { uid, ...snap.data() };
+  const refusal = accountRules.deactivateRefusal({
+    callerUid: request.auth.uid, target, deactivate: deactivated, activeSuperAdmins: await activeSuperAdmins(db),
+  });
+  if (refusal) throw new HttpsError("failed-precondition", refusal);
+
+  await admin.auth().updateUser(uid, { disabled: deactivated });
+  if (deactivated) await admin.auth().revokeRefreshTokens(uid);
+  const FieldValue = admin.firestore.FieldValue;
+  await ref.update(deactivated
+    // No pushes (broadcasts, SOS locations) to a deactivated account's phone.
+    ? { deactivated: true, deactivatedAt: FieldValue.serverTimestamp(), deactivatedBy: request.auth.uid, fcmToken: FieldValue.delete() }
+    : { deactivated: FieldValue.delete(), deactivatedAt: FieldValue.delete(), deactivatedBy: FieldValue.delete() });
+  const name = accountRules.nameOf(target);
+  await userAudit.writeAudit(db, {
+    action: deactivated ? "user_deactivated" : "user_reactivated",
+    actorUid: request.auth.uid,
+    municipality: target.municipality || null,
+    targetType: "user",
+    targetId: uid,
+    summary: deactivated
+      ? `Deactivated the account of ${name} (${accountRules.roleName(target.role || "citizen")}); it can no longer sign in.`
+      : `Reactivated the account of ${name}; it can sign in again.`,
+    before: { deactivated: target.deactivated === true },
+    after: { deactivated },
+    source: "dashboard",
+    extra: { reason: cleanReason(reason) },
+  });
+  return { deactivated };
+});
+
+/** Mark or unmark a test account (only test accounts of residents can be deleted from the console). */
+exports.markTestAccount = callable("markTestAccount", async (request) => {
+  await requireSuperAdmin(request);
+  const { uid, test } = request.data || {};
+  if (typeof uid !== "string" || !uid || typeof test !== "boolean") {
+    throw new HttpsError("invalid-argument", "uid and test are required.");
+  }
+  const db = admin.firestore();
+  const ref = db.collection("users").doc(uid);
+  const snap = await ref.get();
+  if (!snap.exists) throw new HttpsError("not-found", "This account no longer exists. Reload the page.");
+  await ref.update({ testAccount: test ? true : admin.firestore.FieldValue.delete() });
+  const name = accountRules.nameOf(snap.data());
+  await userAudit.writeAudit(db, {
+    action: "user_marked_test",
+    actorUid: request.auth.uid,
+    municipality: snap.data().municipality || null,
+    targetType: "user",
+    targetId: uid,
+    summary: test ? `Marked ${name} as a test account.` : `Removed the test account mark from ${name}.`,
+    before: { testAccount: snap.data().testAccount === true },
+    after: { testAccount: test },
+    source: "dashboard",
+  });
+  return { testAccount: test };
+});
+
+/** Lets the number of a deleted account sign up again before its 24 months are up. */
+exports.unblockDeletedNumber = callable("unblockDeletedNumber", async (request) => {
+  await requireSuperAdmin(request);
+  const { uid } = request.data || {};
+  if (typeof uid !== "string" || !uid) throw new HttpsError("invalid-argument", "uid is required.");
+  const db = admin.firestore();
+  const snap = await db.collection("deleted_accounts").doc(uid).get();
+  if (!snap.exists) throw new HttpsError("not-found", "This number is no longer blocked.");
+  await accounts.liftBlock(db, admin.auth(), uid);
+  const hint = snap.data().phoneHint;
+  await userAudit.writeAudit(db, {
+    action: "deleted_number_unblocked",
+    actorUid: request.auth.uid,
+    targetType: "user",
+    targetId: uid,
+    summary: `Lifted the block on the number of a deleted account${hint ? ` (ending ${hint.replace("…", "")})` : ""}; ` +
+      "it can sign up again as a new account.",
+    before: { blockedUntil: snap.data().blockedUntil || null },
+    after: { blocked: false },
+    source: "dashboard",
+  });
+  return { unblocked: true };
+});
+
+// Daily: a deleted account's number is blocked for as long as its archived
+// reports are kept (24 months); then the disabled sign-in is deleted for good.
+exports.liftExpiredNumberBlocks = scheduled("liftExpiredNumberBlocks",
+  { schedule: "30 3 * * *", timeZone: "Asia/Manila" },
+  async () => {
+    const n = await accounts.liftExpiredBlocks(admin.firestore(), admin.auth(), Date.now());
+    console.log(`liftExpiredNumberBlocks: lifted ${n} block(s)`);
+  }
+);
+
+// Every profile gets a role (D8.2). The app's FCM token save can create the
+// profile document (set with merge) before the sign-in screen writes it, which
+// then sees an existing document and skips role: "citizen". Rules already
+// treat a missing role as citizen; this keeps the data and console consistent.
+exports.defaultUserRole = onDocumentCreated("users/{userId}", async (event) => {
+  const ref = event.data.ref;
+  await admin.firestore().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (snap.exists && !snap.data().role) tx.update(ref, { role: "citizen" });
+  });
 });
 
 // ── Auto-archive reports older than 12 months ───────────────────────────────
@@ -743,11 +921,15 @@ exports.onNewNotification = onDocumentCreated(
 
 // ── Push delivery accounting (P2) ───────────────────────────────────────────
 const { sendWithAccounting, recipientsFrom } = require("./messaging/delivery");
+// Audit Log entries for broadcasts and alert approvals (D4.1). Namespaced so
+// it cannot clash with a top-level writeAudit import elsewhere in this file.
+const auditLib = require("./lib/audit");
 
 // Writes the per-alert delivery counts onto the alert document and removes
 // tokens FCM reported as permanently dead, so future alerts do not keep
 // counting them as failures. A token is removed only if the profile still holds
 // that same token (the app may have registered a new one in the meantime).
+// Counts are per phone (distinct token); see messaging/delivery.js.
 async function finishDelivery(ref, result) {
   const db = admin.firestore();
   await ref.update({
@@ -759,16 +941,43 @@ async function finishDelivery(ref, result) {
       completedAt: admin.firestore.FieldValue.serverTimestamp(),
     },
   });
-  for (const { uid, token } of result.deadTokens) {
-    const userRef = db.collection("users").doc(uid);
-    await db.runTransaction(async (tx) => {
-      const snap = await tx.get(userRef);
-      if (snap.exists && snap.data().fcmToken === token) {
-        tx.update(userRef, { fcmToken: admin.firestore.FieldValue.delete() });
-      }
-    }).catch((e) => console.error(`Could not prune token for ${uid}:`, e));
+  for (const { uids, token } of result.deadTokens) {
+    for (const uid of uids) {
+      const userRef = db.collection("users").doc(uid);
+      await db.runTransaction(async (tx) => {
+        const snap = await tx.get(userRef);
+        if (snap.exists && snap.data().fcmToken === token) {
+          tx.update(userRef, { fcmToken: admin.firestore.FieldValue.delete() });
+        }
+      }).catch((e) => console.error(`Could not prune token for ${uid}:`, e));
+    }
   }
 }
+
+// ── FCM token ownership (D4.2) ──────────────────────────────────────────────
+// A phone's token belongs to the account signed in on it now. When a profile
+// gets a token, remove that same token from any other profile (e.g. the admin
+// account last used on this phone), so the phone stops receiving the other
+// account's pushes. Removal fires this trigger again, as a no-op.
+const { onDocumentWritten } = require("firebase-functions/v2/firestore");
+const { claimedToken } = require("./messaging/tokens");
+
+exports.onFcmTokenClaimed = onDocumentWritten("users/{userId}", async (event) => {
+  const token = claimedToken(event.data?.before?.data(), event.data?.after?.data());
+  if (!token) return;
+  const db = admin.firestore();
+  const holders = await db.collection("users").where("fcmToken", "==", token).get();
+  for (const doc of holders.docs) {
+    if (doc.id === event.params.userId) continue;
+    await db.runTransaction(async (tx) => {
+      const snap = await tx.get(doc.ref);
+      // Only if it still holds this token (it may have re-registered since).
+      if (snap.exists && snap.data().fcmToken === token) {
+        tx.update(doc.ref, { fcmToken: admin.firestore.FieldValue.delete() });
+      }
+    }).catch((e) => console.error(`Could not release token from ${doc.id}:`, e));
+  }
+});
 
 /**
  * Sends a push notification to all users in a municipality
@@ -816,8 +1025,14 @@ exports.onNewBroadcast = onDocumentCreated(
     // The raw title/body are still sent in the data payload so the in-app
     // presenter can render its own urgent takeover without the prefix.
     const pushTitle = urgent ? `🚨 URGENT · ${title}` : title;
+    // Safety net against duplicates (D4.2): every copy of this broadcast carries
+    // the same Android tag and iOS collapse id, so a second copy that still
+    // reaches a phone replaces the first in the tray instead of stacking.
+    const broadcastId = event.data.id;
 
     // Batches of 500 (FCM limit) and per-token accounting: messaging/delivery.js.
+    // One delivery method: direct to tokens, one message per distinct token
+    // (no topics are used anywhere).
     const result = await sendWithAccounting(admin.messaging(), recipients, {
       notification: { title: pushTitle, body },
       // Data payload lets the app recognise a broadcast: in the foreground it
@@ -837,10 +1052,43 @@ exports.onNewBroadcast = onDocumentCreated(
           visibility: "public",
           defaultSound: true,
           color: urgent ? "#8B0000" : "#1B5E20",
+          tag: broadcastId,
         },
+      },
+      // iOS: deliver immediately and play the default sound (without `sound`
+      // an iOS notification is silent), matching Android's defaultSound.
+      apns: {
+        headers: { "apns-priority": "10", "apns-collapse-id": broadcastId },
+        payload: { aps: { sound: "default" } },
       },
     });
     await finishDelivery(event.data.ref, result);
+
+    // The send itself, with its delivery counts (phones), in the Audit Log.
+    // The actor is whoever made it go out: the console sender, the admin who
+    // requested an approved alert, or the approver of an automated one.
+    const where = targetMuni || "the whole province";
+    await auditLib.writeAudit(db, {
+      action: "broadcast_sent",
+      actorUid: data.sentBy || data.approvedBy || null,
+      municipality: targetMuni,
+      targetType: "broadcast",
+      targetId: broadcastId,
+      summary: `Sent ${urgent ? "an urgent" : "a"} broadcast to ${where}: “${title}”. ` +
+        `Accepted for ${result.delivered} of ${result.attempted} phones.`,
+      after: { title, urgent: urgent === true, municipality: targetMuni },
+      extra: {
+        broadcastId,
+        draftId: data.draftId || null,
+        approvedBy: data.approvedBy || null,
+        delivery: {
+          attempted: result.attempted,
+          delivered: result.delivered,
+          failed: result.failed,
+          invalidTokensRemoved: result.deadTokens.length,
+        },
+      },
+    }).catch((e) => console.error("broadcast_sent audit failed:", e));
   }
 );
 
@@ -909,6 +1157,9 @@ exports.onNewAnnouncement = onDocumentCreated(
 // admin of the caller's town, and the barangay admin of the caller's barangay —
 // so dispatch starts immediately instead of waiting for someone to be watching
 // a screen. The push carries the coordinates so it can deep-link to the map.
+const sosLifecycle = require("./lib/sos");
+const sosAudit = require("./lib/audit");
+
 exports.onSosAlertCreated = onDocumentCreated(
   "sos_alerts/{alertId}",
   async (event) => {
@@ -926,6 +1177,7 @@ exports.onSosAlertCreated = onDocumentCreated(
     // history of false/abuse dispositions. Flagged alerts are shown last and
     // marked "verify before dispatch" — a real emergency is never dropped.
     let flagReason = null;
+    let prior = null;
     try {
       // Burst detection: > 3 SOS within a 10-minute rolling window.
       const rateRef = db.collection("sos_rate").doc(uid);
@@ -951,20 +1203,40 @@ exports.onSosAlertCreated = onDocumentCreated(
         if (count > 3) flagReason = "rapid repeated SOS";
       });
 
-      // Prior-abuse history on the citizen's profile.
-      if (!flagReason && uid) {
-        const u = (await db.collection("users").doc(uid).get()).data() || {};
-        if (u.sosFlagged === true || (u.sosAbuseCount || 0) >= 2) {
-          flagReason = "prior false / abuse reports";
-        }
+      // Earlier staff closures of this person's SOS (sos_history, written only
+      // by onSosAlertUpdated; misuse counted on the profile before that).
+      // Copied onto the beacon so staff see them and call back first; repeated
+      // misuse also flags it. Never delays or blocks the SOS.
+      if (uid) {
+        const [h, u] = await Promise.all([
+          db.collection("sos_history").doc(uid).get(),
+          db.collection("users").doc(uid).get(),
+        ]);
+        prior = sosLifecycle.priorClosures(h.data());
+        if (!flagReason) flagReason = sosLifecycle.priorFlagReason(prior, u.data());
       }
     } catch (e) {
       console.error("SOS anti-abuse check failed (fail-open):", e);
     }
-    if (flagReason) {
-      await alertRef.set({ flagged: true, flagReason }, { merge: true })
-        .catch((e) => console.error("SOS flag write failed:", e));
+    if (flagReason || prior) {
+      await alertRef.set({
+        ...(flagReason ? { flagged: true, flagReason } : {}),
+        ...(prior ? { priorClosures: prior } : {}),
+      }, { merge: true }).catch((e) => console.error("SOS flag write failed:", e));
     }
+
+    // Audit Log (D7): every SOS, attributed to the resident who sent it.
+    await sosAudit.writeAudit(db, {
+      action: "sos_opened",
+      actorUid: uid || null,
+      municipality: municipality || null,
+      targetType: "sos",
+      targetId: event.params.alertId,
+      summary: sosLifecycle.openedSummary(data, flagReason),
+      after: { status: data.status || "active" },
+      source: "app",
+      extra: flagReason ? { flagReason } : undefined,
+    }).catch((e) => console.error("SOS audit failed:", e));
 
     // Admin roles are held by very few users, so query by role and filter scope
     // in memory — avoids scanning a whole town's citizens.
@@ -1031,44 +1303,78 @@ exports.onSosAlertCreated = onDocumentCreated(
   }
 );
 
-// ── SOS abuse accounting ─────────────────────────────────────────────────────
-// When an operator closes an SOS as 'abuse', increment that citizen's abuse
-// tally; once it reaches the threshold the profile is flagged so their FUTURE
-// SOS are auto-marked "verify first" (they are never blocked — an operator
-// still checks every one, guarding against false positives). Every decision is
-// audited.
+// ── SOS closure (P0) and abuse accounting ────────────────────────────────────
+// When staff close an SOS (status 'resolved' + closureReason), the resident's
+// phone gets a push: a notice for how it ended (lib/sos.js NOTICES), plus a
+// data part (type "sos_closed") so an app version that handles it can stop
+// location sharing in the background. Every closure, by staff or by the resident ("I'm safe now"),
+// is audited as sos_closed.
+//
+// When staff close an SOS as a false alarm or misuse, the resident's record of
+// staff closures (sos_history/{uid}: counts and last dates, server-only) is
+// updated. Their next SOS shows it to staff, and repeated misuse flags it so
+// staff call back first. An SOS is never limited, delayed or blocked; the
+// resident gets a warning only (project lead, DECISIONS 4).
 exports.onSosAlertUpdated = onDocumentUpdated(
   "sos_alerts/{alertId}",
   async (event) => {
     const before = event.data.before.data();
     const after = event.data.after.data();
     if (!before || !after) return;
-    if (before.disposition === after.disposition) return; // only on decision
     const uid = after.uid;
-    if (!uid) return;
-
+    const alertId = event.params.alertId;
     const db = admin.firestore();
-    if (after.disposition === "abuse") {
-      const userRef = db.collection("users").doc(uid);
-      const newCount = await db.runTransaction(async (tx) => {
-        const snap = await tx.get(userRef);
-        const c = ((snap.data() || {}).sosAbuseCount || 0) + 1;
-        tx.set(userRef, {
-          sosAbuseCount: c,
-          sosFlagged: c >= 2, // auto-flag once a pattern emerges
+
+    let history = null;
+    const change = sosLifecycle.historyChange(before, after);
+    if (uid && change) {
+      const ref = db.collection("sos_history").doc(uid);
+      history = await db.runTransaction(async (tx) => {
+        const snap = await tx.get(ref);
+        const prev = snap.data();
+        if (event.id && prev && prev.lastEventId === event.id) return prev; // retried delivery
+        const next = sosLifecycle.applyHistory(prev, change, alertId,
+          admin.firestore.FieldValue.serverTimestamp());
+        tx.set(ref, {
+          ...next,
+          lastEventId: event.id || null,
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
         }, { merge: true });
-        return c;
-      });
-      await db.collection("audit_logs").add({
-        action: "sos_marked_abuse",
-        targetUid: uid,
-        alertId: event.params.alertId,
-        municipality: after.municipality || null,
-        abuseCount: newCount,
-        decidedBy: after.resolvedBy || null,
-        at: admin.firestore.FieldValue.serverTimestamp(),
+        return next;
       });
     }
+
+    const closure = sosLifecycle.closureOf(before, after);
+    if (!closure) return;
+
+    if (closure.by === "staff" && uid) {
+      try {
+        const token = (await db.collection("users").doc(uid).get()).data()?.fcmToken;
+        if (token) {
+          await admin.messaging().send(
+            sosLifecycle.closureMessage(token, alertId, closure.reason, history ? history.abuseCount : 0));
+        }
+      } catch (e) {
+        console.error("SOS closure push failed:", e);
+      }
+    }
+
+    const actor = await sosAudit.actorInfo(db, closure.actorUid);
+    await sosAudit.writeAudit(db, {
+      action: "sos_closed",
+      actor,
+      municipality: after.municipality || null,
+      targetType: "sos",
+      targetId: alertId,
+      summary: sosLifecycle.closedSummary(after, closure, actor.actorName),
+      before: { status: before.status },
+      after: { status: closure.reason },
+      source: closure.by === "resident" ? "app" : "function",
+      extra: {
+        residentUid: uid || null,
+        ...(history ? { falseAlarmCount: history.falseAlarmCount, abuseCount: history.abuseCount } : {}),
+      },
+    });
   }
 );
 
@@ -1086,7 +1392,7 @@ exports.onSosAlertUpdated = onDocumentUpdated(
  */
 const { previewUrlAllowed } = require("./links/preview");
 
-exports.fetchLinkPreview = onCall(async (request) => {
+exports.fetchLinkPreview = callable("fetchLinkPreview", async (request) => {
   if (!request.auth) {
     throw new HttpsError("unauthenticated", "Sign in required.");
   }
@@ -1236,7 +1542,10 @@ const NV_MUNICIPALITY_COORDS = {
 // through decideAlertDraft. In-scope admins are pushed an "approval needed"
 // notice (admins only, never the public).
 const ALERT_DRAFT_TTL_MS = 6 * 60 * 60 * 1000; // a stale weather alert must not go out late
-const { needsSecondApprover, canPropose, decisionError, PROVINCIAL_ROLES } = require("./alerts/approval");
+const {
+  needsSecondApprover, canPropose, decisionError, awaitsTownAdmin, escalationNote, escalationError,
+  eligibleApprovers, draftLabel, PROVINCIAL_ROLES,
+} = require("./alerts/approval");
 
 async function draftAutomatedAlert(db, { title, body, municipality, urgent, source, evidence }) {
   const ref = await db.collection("alert_drafts").add({
@@ -1275,15 +1584,43 @@ async function adminTokensFor(db, municipality, { includeProvincial = true } = {
   return Array.from(tokens);
 }
 
-async function notifyAdminsOfDraft(db, draftId, municipality, title, urgent, { kind = "automated", excludeToken = null } = {}) {
-  const list = (await adminTokensFor(db, municipality)).filter((t) => t !== excludeToken);
-  const who = kind === "admin" ? "a second admin" : "an admin";
+// Profiles of the admins who might decide a draft for `municipality` (null =
+// province-wide): provincial-tier admins, plus that town's municipal admins.
+// alerts/approval.js decides which of them actually may.
+async function draftDeciderProfiles(db, municipality) {
+  const [provSnap, muniSnap] = await Promise.all([
+    db.collection("users").where("role", "in", PROVINCIAL_ROLES).get(),
+    db.collection("users").where("role", "==", "municipal_admin").get(),
+  ]);
+  const out = [];
+  const add = (doc) => {
+    const u = doc.data();
+    out.push({ uid: doc.id, role: u.role, municipality: u.municipality, fcmToken: u.fcmToken });
+  };
+  provSnap.forEach(add);
+  muniSnap.forEach((doc) => { if (municipality && doc.data().municipality === municipality) add(doc); });
+  return out;
+}
+
+const tokensOf = (profiles) =>
+  [...new Set(profiles.map((u) => u.fcmToken).filter((t) => typeof t === "string" && t))];
+
+// `tokens`: exactly who to notify (the eligible approvers); without it, every
+// admin responsible for the town. kind "escalated": a municipal admin asked
+// the provincial admins (decision 8), with `note`.
+async function notifyAdminsOfDraft(db, draftId, municipality, title, urgent,
+  { kind = "automated", excludeToken = null, tokens = null, note = null } = {}) {
+  const list = (tokens || (await adminTokensFor(db, municipality))).filter((t) => t !== excludeToken);
+  const who = kind === "admin" ? "a second admin" : kind === "escalated" ? "a provincial admin" : "an admin";
+  const heading = kind === "escalated"
+    ? `Provincial approval requested: ${urgent ? "URGENT " : ""}alert for ${municipality}`
+    : `Approval needed: ${kind} ${urgent ? "URGENT " : ""}${municipality ? "" : "province-wide "}alert`;
   for (let i = 0; i < list.length; i += 500) {
     await admin.messaging().sendEachForMulticast({
       tokens: list.slice(i, i + 500),
       notification: {
-        title: `Approval needed: ${kind} ${urgent ? "URGENT " : ""}${municipality ? "" : "province-wide "}alert`,
-        body: `${title} — not sent to the public until ${who} approves it.`,
+        title: heading,
+        body: `${title} — not sent to the public until ${who} approves it.${note ? ` Note: ${note}` : ""}`,
       },
       data: { type: "alert_draft", draftId },
       android: {
@@ -1297,7 +1634,7 @@ async function notifyAdminsOfDraft(db, draftId, municipality, title, urgent, { k
 // Approve or reject a pending automated alert. Approval creates the broadcast
 // (which onNewBroadcast then delivers) with approvedBy set; both outcomes are
 // audited. Runs in a transaction so a draft can be decided exactly once.
-exports.decideAlertDraft = onCall(async (request) => {
+exports.decideAlertDraft = callable("decideAlertDraft", async (request) => {
   if (!request.auth) throw new HttpsError("unauthenticated", "Must be signed in.");
   const { draftId, decision, note } = request.data || {};
   if (typeof draftId !== "string" || !["approve", "reject"].includes(decision)) {
@@ -1308,6 +1645,7 @@ exports.decideAlertDraft = onCall(async (request) => {
   const role = await resolveCallerRole(request);
   const profile = (await db.collection("users").doc(uid).get()).data() || {};
   const cleanNote = typeof note === "string" && note.trim() ? note.trim().slice(0, 500) : null;
+  const actor = await auditLib.actorInfo(db, uid);
 
   return db.runTransaction(async (tx) => {
     const ref = db.collection("alert_drafts").doc(draftId);
@@ -1348,19 +1686,31 @@ exports.decideAlertDraft = onCall(async (request) => {
       note: cleanNote,
       broadcastId,
     });
-    tx.set(db.collection("audit_logs").doc(), {
-      action: `${isAdminAlert ? "admin" : "automated"}_alert_${decision === "approve" ? "approved" : "rejected"}`,
-      requestedBy: d.requestedBy || null,
-      draftId,
-      broadcastId,
+    const approved = decision === "approve";
+    const verb = approved ? "Approved and sent" : d.requestedBy === uid ? "Withdrew" : "Rejected";
+    const by = isAdminAlert && d.requestedBy !== uid ? ` requested by ${d.requestedByName || "another admin"}` : "";
+    await auditLib.writeAudit(db, {
+      action: approved ? "alert_draft_approved" : "alert_draft_rejected",
+      actor,
       municipality: d.municipality || null,
-      urgent: d.urgent === true,
-      source: d.source || null,
-      decidedBy: uid,
-      note: cleanNote,
-      at: now,
-    });
-    return { status: decision === "approve" ? "approved" : "rejected", broadcastId };
+      targetType: "alert_draft",
+      targetId: draftId,
+      summary: `${verb} ${draftLabel(d)}${by}.${cleanNote ? ` Note: “${cleanNote}”` : ""}`,
+      before: { status: "pending" },
+      after: { status: approved ? "approved" : "rejected", broadcastId },
+      extra: {
+        kind: isAdminAlert ? "admin" : "automated",
+        requestedBy: d.requestedBy || null,
+        draftId,
+        broadcastId,
+        urgent: d.urgent === true,
+        alertSource: d.source || null,
+        escalatedToProvince: d.escalatedToProvince === true,
+        decidedBy: uid,
+        note: cleanNote,
+      },
+    }, { tx });
+    return { status: approved ? "approved" : "rejected", broadcastId };
   });
 });
 
@@ -1369,9 +1719,14 @@ exports.decideAlertDraft = onCall(async (request) => {
 // broadcast directly; it becomes a pending draft that decideAlertDraft sends
 // once a DIFFERENT in-scope admin approves it. Routine single-town alerts
 // are still written straight to `broadcasts` by the console.
-exports.proposeAdminAlert = onCall(async (request) => {
+//
+// It refuses up front when nobody could approve the alert ("No other admin is
+// available…"), instead of leaving a draft nobody can send. When a municipal
+// admin has no other admin in their town, the refusal says they may ask a
+// provincial admin instead: they call again with `escalationNote` (decision 8).
+exports.proposeAdminAlert = callable("proposeAdminAlert", async (request) => {
   if (!request.auth) throw new HttpsError("unauthenticated", "Must be signed in.");
-  const { title, body, urgent, municipality } = request.data || {};
+  const { title, body, urgent, municipality, escalationNote: rawNote } = request.data || {};
   const t = typeof title === "string" ? title.trim() : "";
   const b = typeof body === "string" ? body.trim() : "";
   if (t.length < 3 || t.length > 120 || b.length < 3 || b.length > 1000) {
@@ -1393,8 +1748,7 @@ exports.proposeAdminAlert = onCall(async (request) => {
 
   const ref = db.collection("alert_drafts").doc();
   const now = admin.firestore.FieldValue.serverTimestamp();
-  const batch = db.batch();
-  batch.set(ref, {
+  const draft = {
     title: t,
     body: b,
     municipality: town,
@@ -1405,21 +1759,130 @@ exports.proposeAdminAlert = onCall(async (request) => {
     status: "pending",
     requestedBy: uid,
     requestedByName: typeof profile.name === "string" ? profile.name : null,
+    // Who may be the second approver depends on the requester's role
+    // (alerts/approval.js), so it is fixed at the time of the request.
+    requestedByRole: role,
     createdAt: now,
     expiresAt: admin.firestore.Timestamp.fromMillis(Date.now() + ALERT_DRAFT_TTL_MS),
-  });
-  batch.set(db.collection("audit_logs").doc(), {
+  };
+  // Asked the province from the start, with a note (decision 8).
+  const escalating = rawNote !== undefined && rawNote !== null;
+  if (escalating) {
+    const err = escalationError(draft, { uid, note: rawNote, nowMs: Date.now() });
+    if (err) throw new HttpsError(err.code, err.message);
+    Object.assign(draft, {
+      escalatedToProvince: true, escalationNote: escalationNote(rawNote), escalatedAt: now, escalatedBy: uid,
+    });
+  }
+
+  const deciders = await draftDeciderProfiles(db, town);
+  const approvers = eligibleApprovers(draft, deciders, Date.now());
+  if (approvers.length === 0) {
+    const canEscalate = awaitsTownAdmin(draft) &&
+      eligibleApprovers({ ...draft, escalatedToProvince: true }, deciders, Date.now()).length > 0;
+    throw new HttpsError("failed-precondition", canEscalate
+      ? `No other ${town} admin is available to approve this alert. You can ask a provincial admin instead, with a short note saying why.`
+      : "No other admin is available to approve this alert.",
+    { reason: "no_second_admin", canEscalate });
+  }
+
+  const batch = db.batch();
+  batch.set(ref, draft);
+  await auditLib.writeAudit(db, {
     action: "admin_alert_proposed",
-    draftId: ref.id,
+    actorUid: uid,
     municipality: town,
-    urgent: isUrgent,
-    requestedBy: uid,
-    at: now,
-  });
+    targetType: "alert_draft",
+    targetId: ref.id,
+    summary: `Requested approval for ${draftLabel(draft)}.`,
+    after: { title: t, urgent: isUrgent, municipality: town, status: "pending" },
+    source: "dashboard",
+    extra: { draftId: ref.id, urgent: isUrgent, requestedBy: uid },
+  }, { batch });
+  if (escalating) {
+    await auditLib.writeAudit(db, {
+      action: "alert_draft_escalated",
+      actorUid: uid,
+      municipality: town,
+      targetType: "alert_draft",
+      targetId: ref.id,
+      summary: `Asked the provincial admins to approve ${draftLabel(draft)} instead of another ${town} admin. ` +
+        `Note: “${draft.escalationNote}”`,
+      after: { escalatedToProvince: true, escalationNote: draft.escalationNote },
+      source: "dashboard",
+      extra: { draftId: ref.id },
+    }, { batch });
+  }
   await batch.commit();
-  await notifyAdminsOfDraft(db, ref.id, town, t, isUrgent, { kind: "admin", excludeToken: profile.fcmToken || null })
-    .catch((e) => console.error("draft notification failed:", e));
-  return { draftId: ref.id };
+  await notifyAdminsOfDraft(db, ref.id, town, t, isUrgent, {
+    kind: escalating ? "escalated" : "admin",
+    tokens: tokensOf(approvers),
+    excludeToken: profile.fcmToken || null,
+    note: draft.escalationNote || null,
+  }).catch((e) => console.error("draft notification failed:", e));
+  return { draftId: ref.id, approvers: approvers.length, escalatedToProvince: escalating };
+});
+
+// A municipal admin's pending urgent alert that no other admin of their town
+// has acted on: the requester asks the provincial admins to approve it
+// instead, with a short note saying why (decision 8). Only the requester can
+// do this; it is audited, and the provincial admins are notified.
+exports.escalateAlertDraft = callable("escalateAlertDraft", async (request) => {
+  if (!request.auth) throw new HttpsError("unauthenticated", "Must be signed in.");
+  const { draftId, note } = request.data || {};
+  if (typeof draftId !== "string" || !draftId) {
+    throw new HttpsError("invalid-argument", "draftId is required.");
+  }
+  const uid = request.auth.uid;
+  const db = admin.firestore();
+  const ref = db.collection("alert_drafts").doc(draftId);
+  const first = await ref.get();
+  if (!first.exists) throw new HttpsError("not-found", "Draft not found.");
+  const pre = escalationError(first.data(), { uid, note, nowMs: Date.now() });
+  if (pre) throw new HttpsError(pre.code, pre.message);
+  // Nobody at the province to ask: say so rather than escalate into a void.
+  const provincial = eligibleApprovers({ ...first.data(), escalatedToProvince: true },
+    await draftDeciderProfiles(db, first.data().municipality), Date.now())
+    .filter((u) => PROVINCIAL_ROLES.includes(u.role));
+  if (provincial.length === 0) {
+    throw new HttpsError("failed-precondition", "No other admin is available to approve this alert.",
+      { reason: "no_second_admin", canEscalate: false });
+  }
+  const cleanNote = escalationNote(note);
+  const actor = await auditLib.actorInfo(db, uid);
+  const me = (await db.collection("users").doc(uid).get()).data() || {};
+
+  const d = await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) throw new HttpsError("not-found", "Draft not found.");
+    const cur = snap.data();
+    const err = escalationError(cur, { uid, note, nowMs: Date.now() });
+    if (err) throw new HttpsError(err.code, err.message);
+    tx.update(ref, {
+      escalatedToProvince: true,
+      escalationNote: cleanNote,
+      escalatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      escalatedBy: uid,
+    });
+    await auditLib.writeAudit(db, {
+      action: "alert_draft_escalated",
+      actor,
+      municipality: cur.municipality || null,
+      targetType: "alert_draft",
+      targetId: draftId,
+      summary: `Asked the provincial admins to approve ${draftLabel(cur)}, as no other ${cur.municipality} ` +
+        `admin has acted on it. Note: “${cleanNote}”`,
+      before: { escalatedToProvince: false },
+      after: { escalatedToProvince: true, escalationNote: cleanNote },
+      source: "dashboard",
+      extra: { draftId },
+    }, { tx });
+    return cur;
+  });
+  await notifyAdminsOfDraft(db, draftId, d.municipality, d.title, d.urgent === true, {
+    kind: "escalated", tokens: tokensOf(provincial), excludeToken: me.fcmToken || null, note: cleanNote,
+  }).catch((e) => console.error("escalation notification failed:", e));
+  return { escalatedToProvince: true, approvers: provincial.length };
 });
 
 /**
@@ -1599,14 +2062,14 @@ const postAssist = () => new PostAssistService(admin.firestore(), {
     e instanceof AnthropicClient.APIConnectionError,
 });
 
-exports.postAssistStatus = onCall(async (request) => {
+exports.postAssistStatus = callable("postAssistStatus", async (request) => {
   if (!request.auth) throw new HttpsError("unauthenticated", "Must be signed in.");
   const role = await resolveCallerRole(request);
   if (!["municipal_admin", "admin", "provincial_admin", "super_admin"].includes(role)) return { available: false };
   return { available: await postAssist().available() };
 });
 
-exports.draftPostText = onCall({ timeoutSeconds: 120 }, async (request) => {
+exports.draftPostText = callable("draftPostText", { timeoutSeconds: 120 }, async (request) => {
   if (!request.auth) throw new HttpsError("unauthenticated", "Must be signed in.");
   const role = await resolveCallerRole(request);
   try {
@@ -1642,7 +2105,7 @@ exports.pagasaMobileWatch = scheduled("pagasaMobileWatch",
 
 // Barangay-level forecast for the caller's coordinates (inside Nueva Vizcaya
 // only), shared per ~1 km cell for 15 minutes so many users cost one request.
-exports.getPagasaForecast = onCall(async (request) => {
+exports.getPagasaForecast = callable("getPagasaForecast", async (request) => {
   if (!request.auth) throw new HttpsError("unauthenticated", "Must be signed in.");
   const lat = Number(request.data?.lat);
   const lon = Number(request.data?.lon);
@@ -1703,8 +2166,7 @@ exports.pagasaRegionalWatch = scheduled("pagasaRegionalWatch",
 const WEATHER_CACHE_TTL_MS = 10 * 60 * 1000;
 const weatherCache = new Map(); // per-instance; key = rounded "lat,lon"
 
-exports.getWeather = onCall(
-  { secrets: ["OPENWEATHER_API_KEY"] },
+exports.getWeather = callable("getWeather", { secrets: ["OPENWEATHER_API_KEY"] },
   async (request) => {
     // Authenticated users only, so this cannot become an open proxy that
     // spends the Province's OpenWeather quota.
@@ -1772,8 +2234,7 @@ exports.getWeather = onCall(
   }
 );
 
-exports.getWindyForecast = onCall(
-  { secrets: ["WINDY_API_KEY"] },
+exports.getWindyForecast = callable("getWindyForecast", { secrets: ["WINDY_API_KEY"] },
   async (request) => {
     if (!request.auth) {
       throw new HttpsError("unauthenticated", "Must be authenticated.");
@@ -1970,7 +2431,7 @@ exports.onReportDeleted = onDocumentDeleted(
 // a reason is required and the caller is recorded. For a false, duplicate,
 // incomplete or unverifiable report, closing it without action is preferred:
 // that keeps the report on record.
-exports.deleteReportWithReason = onCall(async (request) => {
+exports.deleteReportWithReason = callable("deleteReportWithReason", async (request) => {
   if (!request.auth) throw new HttpsError("unauthenticated", "Must be signed in.");
   const { userId, reportId, reason } = request.data || {};
   if (typeof userId !== "string" || !userId || typeof reportId !== "string" || !reportId) {
@@ -2056,7 +2517,9 @@ exports.deleteOldArchivedReports = scheduled("deleteOldArchivedReports",
 // PNP numbers are verified; BFP numbers marked as UNVERIFIED use a placeholder
 // pattern (09171112222 etc.) from the mobile app and must be confirmed with each
 // Municipal BFP station before use. Call this once from Firebase Console.
-exports.seedResponders = onCall(async (request) => {
+const responderOffices = require("./lib/offices");
+
+exports.seedResponders = callable("seedResponders", async (request) => {
   if (!request.auth) throw new HttpsError("unauthenticated", "Must be authenticated.");
   const callerRole = await resolveCallerRole(request);
   if (!["admin", "provincial_admin", "super_admin"].includes(callerRole)) {
@@ -2169,20 +2632,33 @@ exports.seedResponders = onCall(async (request) => {
 
   const allResponders = [...nationalContacts.map(r => ({ ...r, verified: true })), ...localResponders];
 
+  // D2: an entry whose record is gone is NOT re-created when the directory
+  // already has the same office under another record (added by hand, or kept
+  // when duplicates were merged) — re-syncing used to bring duplicates back.
+  const existing = await db.collection("responders").get();
+  const existingIds = new Set(existing.docs.map((d) => d.id));
+  const existingOffices = new Set(existing.docs.map((d) => responderOffices.duplicateKey(d.data())));
+  const skipped = [];
+
   let batch = db.batch();
   let opCount = 0;
   let written = 0;
 
   for (const responder of allResponders) {
     // Use a deterministic ID so re-seeding is idempotent
-    const id = `${responder.municipality}_${responder.type}_${responder.name}`
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "_")
-      .slice(0, 100);
+    const id = responderOffices.seedId(responder);
+
+    if (!existingIds.has(id) && existingOffices.has(responderOffices.duplicateKey(responder))) {
+      skipped.push(`${responder.name} (${responder.municipality})`);
+      continue;
+    }
 
     const ref = db.collection("responders").doc(id);
     batch.set(ref, {
       ...responder,
+      officeType: responderOffices.officeTypeOf(responder),
+      // Names the caller in the audit log (auditResponderChange).
+      updatedBy: request.auth.uid,
       updatedAt: admin.firestore.FieldValue.serverTimestamp(),
     }, { merge: true });
     opCount++;
@@ -2200,6 +2676,7 @@ exports.seedResponders = onCall(async (request) => {
   return {
     message: "Responders seeded successfully.",
     total: written,
+    skipped,
     note: "BFP numbers marked verified:false are placeholder values — confirm with each municipal BFP station.",
   };
 });

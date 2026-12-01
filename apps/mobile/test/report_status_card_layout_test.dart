@@ -12,8 +12,9 @@ import 'package:one_vizcaya/presentation/widgets/report_status_card.dart';
 // Layout guard for the citizen "My Reports" card after the readability changes
 // (minimum on-screen text raised to 11–12 px). Renders every status at a small
 // phone width with enlarged system text — the worst realistic case for an
-// elderly reader — and fails on any overflow. ("solved" is excluded: it
-// queries Firestore for feedback state.)
+// elderly reader — and fails on any overflow. ("solved" is included: its
+// feedback check fails quietly without Firebase, so it shows "Rate
+// Resolution" next to "Show QR", the widest bottom row.)
 
 ProblemReport _report(ReportStatus status) => ProblemReport(
       id: 'r1',
@@ -51,10 +52,11 @@ void main() {
     ReportStatus.acknowledged,
     ReportStatus.underReview,
     ReportStatus.ongoing,
+    ReportStatus.solved,
     ReportStatus.closed,
   ];
 
-  for (final scale in [1.0, 1.3]) {
+  for (final scale in [1.0, 1.3, 2.0]) {
     for (final s in statuses) {
       testWidgets('no overflow: ${s.name} at 320 dp, text x$scale', (t) async {
         t.view.physicalSize = const Size(320, 640);

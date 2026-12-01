@@ -153,6 +153,13 @@ class FirebaseReportRepository implements ReportRepository {
   }) async {
     try {
       final update = <String, dynamic>{'status': newStatus};
+      // Names this admin in the audit log (D7.1); rules accept only the
+      // caller's own uid with the server time.
+      final uid = FirebaseAuth.instance.currentUser?.uid;
+      if (uid != null) {
+        update['updatedBy'] = uid;
+        update['updatedAt'] = FieldValue.serverTimestamp();
+      }
       if (newStatus == 'solved') {
         update['resolvedAt'] = FieldValue.serverTimestamp();
         update['resolutionNote'] = (resolutionNote ?? '').trim();

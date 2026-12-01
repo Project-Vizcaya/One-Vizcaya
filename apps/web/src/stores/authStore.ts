@@ -37,7 +37,8 @@ export const useAuthStore = create<AuthState>()(
           set({ user: null, viewAs: "provincial", viewMunicipality: null });
           return;
         }
-        const isProvincial = PROVINCIAL_ROLES.includes(user.role as AdminRole);
+        // The read-only Auditor also starts province-wide.
+        const isProvincial = PROVINCIAL_ROLES.includes(user.role as AdminRole) || user.role === "auditor";
         set({
           user,
           viewAs: isProvincial ? "provincial" : "municipal",

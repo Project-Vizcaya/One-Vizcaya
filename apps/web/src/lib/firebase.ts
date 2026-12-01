@@ -26,6 +26,7 @@ export const APP_VERSION = "2.0.0";
 export const NV_CENTER = { lat: 16.45, lng: 121.17 };
 export const NV_ZOOM = 10;
 
-export const ADMIN_ROLES = ["barangay_admin", "admin", "municipal_admin", "provincial_admin", "super_admin"] as const;
+// "auditor": the read-only Auditor / Oversight role (Audit Log and Analytics only).
+export const ADMIN_ROLES = ["barangay_admin", "admin", "municipal_admin", "provincial_admin", "super_admin", "auditor"] as const;
 export type AdminRole = (typeof ADMIN_ROLES)[number];
 

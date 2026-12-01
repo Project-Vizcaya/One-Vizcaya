@@ -1,0 +1,72 @@
+/* Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
+ * One Vizcaya. Use is governed by the LICENSE file at the repository root. */
+
+/* Fix 2.1: Atkinson Hyperlegible's zero is slashed and reads as "Ø" (the
+ * PDRRMO hotline 0917 122 7150, dates, counters). These faces replace only
+ * U+0030 with an open zero, under the same family names, so every page and
+ * the Post Maker canvas pick it up. Declared after the fontsource faces: for
+ * an overlapping unicode-range the browser uses the face declared last.
+ * Built by scripts/build-open-zero-fonts.py (SIL OFL 1.1, see fonts/OFL.txt). */
+
+@font-face {
+  font-family: "Atkinson Hyperlegible Next";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url("./assets/fonts/ov-open-zero-next-400.woff2") format("woff2");
+  unicode-range: U+0030;
+}
+
+@font-face {
+  font-family: "Atkinson Hyperlegible Next";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 500;
+  src: url("./assets/fonts/ov-open-zero-next-500.woff2") format("woff2");
+  unicode-range: U+0030;
+}
+
+@font-face {
+  font-family: "Atkinson Hyperlegible Next";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 600;
+  src: url("./assets/fonts/ov-open-zero-next-600.woff2") format("woff2");
+  unicode-range: U+0030;
+}
+
+@font-face {
+  font-family: "Atkinson Hyperlegible Next";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 700;
+  src: url("./assets/fonts/ov-open-zero-next-700.woff2") format("woff2");
+  unicode-range: U+0030;
+}
+
+@font-face {
+  font-family: "Atkinson Hyperlegible Next";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 800;
+  src: url("./assets/fonts/ov-open-zero-next-800.woff2") format("woff2");
+  unicode-range: U+0030;
+}
+
+@font-face {
+  font-family: "Atkinson Hyperlegible Mono";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 500;
+  src: url("./assets/fonts/ov-open-zero-mono-500.woff2") format("woff2");
+  unicode-range: U+0030;
+}
+
+@font-face {
+  font-family: "Atkinson Hyperlegible Mono";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 700;
+  src: url("./assets/fonts/ov-open-zero-mono-700.woff2") format("woff2");
+  unicode-range: U+0030;
+}

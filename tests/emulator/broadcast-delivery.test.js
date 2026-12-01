@@ -32,7 +32,7 @@ Messaging.prototype.sendEachForMulticast = async function (msg) {
 beforeEach(async () => {
   sent = [];
   beforeSend = async () => {};
-  for (const c of ["users", "broadcasts", "announcements"]) {
+  for (const c of ["users", "broadcasts", "announcements", "audit_logs"]) {
     const snap = await db.collection(c).get();
     await Promise.all(snap.docs.map((d) => d.ref.delete()));
   }
@@ -76,6 +76,57 @@ test("no recipients still records a delivery of zero", async () => {
     { title: "t", body: "b", scope: "municipality", municipality: "Kayapa" });
   assert.equal(sent.length, 0);
   assert.deepEqual([d.attempted, d.delivered, d.failed], [0, 0, 0]);
+});
+
+test("a phone signed in to two accounts gets ONE copy and counts as one phone (D4.2)", async () => {
+  // The same phone used for an admin and a citizen login: both profiles hold its token.
+  await db.doc("users/admin").set({ role: "super_admin", municipality: "Bambang", fcmToken: "good-a" });
+  const d = await fire(fns.onNewBroadcast, "broadcasts/b4",
+    { title: "Flood watch", body: "Avoid the river.", scope: "municipality", municipality: "Bambang" });
+  assert.equal(sent.length, 1);
+  assert.deepEqual(sent[0].tokens.sort(), ["busy-c", "dead-b", "good-a"], "each token once");
+  assert.equal(d.attempted, 3, "phones, not profiles");
+  // Any copy that still slips through replaces the first in the tray.
+  assert.equal(sent[0].android.notification.tag, "b4");
+  assert.equal(sent[0].apns.headers["apns-collapse-id"], "b4");
+});
+
+test("a dead token shared by two profiles is removed from both", async () => {
+  await db.doc("users/admin").set({ role: "super_admin", municipality: "Bambang", fcmToken: "dead-b" });
+  const d = await fire(fns.onNewBroadcast, "broadcasts/b5",
+    { title: "t", body: "b", scope: "municipality", municipality: "Bambang" });
+  assert.equal(d.invalidTokensRemoved, 1, "one phone");
+  assert.equal((await db.doc("users/b").get()).data().fcmToken, undefined);
+  assert.equal((await db.doc("users/admin").get()).data().fcmToken, undefined);
+});
+
+test("an urgent broadcast goes out high priority with sound on Android and iOS", async () => {
+  await fire(fns.onNewBroadcast, "broadcasts/b6",
+    { title: "Evacuate", body: "River rising.", scope: "Bambang", urgent: true });
+  const m = sent[0];
+  assert.equal(m.android.priority, "high");
+  assert.equal(m.android.notification.channelId, "one_vizcaya_urgent");
+  assert.equal(m.android.notification.defaultSound, true);
+  assert.equal(m.apns.headers["apns-priority"], "10");
+  assert.equal(m.apns.payload.aps.sound, "default");
+});
+
+test("each send is in the Audit Log with its sender and delivery counts", async () => {
+  await db.doc("users/sender").set({ role: "municipal_admin", municipality: "Bambang", name: "Bambang MDRRMO" });
+  await fire(fns.onNewBroadcast, "broadcasts/b7",
+    { title: "Flood watch", body: "Avoid the river.", scope: "municipality", municipality: "Bambang", sentBy: "sender" });
+  const log = (await db.collection("audit_logs").get()).docs.map((d) => d.data());
+  assert.equal(log.length, 1);
+  const [a] = log;
+  assert.equal(a.action, "broadcast_sent");
+  assert.equal(a.targetType, "broadcast");
+  assert.equal(a.targetId, "b7");
+  assert.equal(a.actorUid, "sender");
+  assert.equal(a.actorName, "Bambang MDRRMO");
+  assert.equal(a.municipality, "Bambang");
+  assert.deepEqual(a.delivery, { attempted: 3, delivered: 1, failed: 2, invalidTokensRemoved: 1 });
+  assert.ok(a.at instanceof admin.firestore.Timestamp);
+  assert.match(a.summary, /Accepted for 1 of 3 phones/);
 });
 
 test("announcements are accounted for the same way", async () => {

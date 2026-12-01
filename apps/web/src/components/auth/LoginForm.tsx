@@ -4,7 +4,8 @@
 import { useState, useRef, useEffect } from "react";
 import { RecaptchaVerifier, signInWithPhoneNumber, type ConfirmationResult } from "firebase/auth";
 import { doc, getDoc } from "firebase/firestore";
-import { auth, db, ADMIN_ROLES } from "@/lib/firebase";
+import { httpsCallable } from "firebase/functions";
+import { auth, db, functions, ADMIN_ROLES } from "@/lib/firebase";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -66,6 +67,8 @@ export function LoginForm() {
       if (!userDoc.exists()) throw new Error("Account not registered. Contact your system administrator.");
       const role = userDoc.data().role as string;
       if (!ADMIN_ROLES.includes(role as never)) throw new Error("Access denied. This portal is for authorized administrators only.");
+      // Recorded in the audit log, once per sign-in (D7.1). Never blocks it.
+      httpsCallable(functions, "recordAdminSignIn")().catch((err) => console.error("recordAdminSignIn:", err));
       // Auth state change triggers redirect via useAuth in root layout
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Invalid code. Please try again.");

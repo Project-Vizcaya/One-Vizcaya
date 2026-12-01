@@ -98,7 +98,8 @@ alter):
 | **Residency certified / rejected** | `onResidencyDecision` | targetUid, barangay, **decidedBy**, time |
 | **Role granted** (nominate → approve, or direct) | `onRoleRequestDecision` / `setAdminRole` | targetUid, role, municipality/barangay, **decidedBy**, time |
 | **SOS marked as abuse** | `onSosAlertUpdated` | targetUid, alertId, **decidedBy**, abuse count, time |
-| **Account deleted** (reports retained) | `onUserDeleted` | targetUid, municipality, reporter name, time |
+| **Account deleted** (reports retained; number blocked 24 months) | `deleteMyAccount` (resident) / `deleteUsers` (Super Admin); `onUserDeleted` for any other deletion | who, whose account, role and municipality, reason, time |
+| **Account deactivated / reactivated, marked as test, number unblocked** | `setUserDeactivated` / `markTestAccount` / `unblockDeletedNumber` | who, whose account, before/after, time |
 
 ---
 

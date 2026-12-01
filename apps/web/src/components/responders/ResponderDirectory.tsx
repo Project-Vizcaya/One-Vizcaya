@@ -2,7 +2,7 @@
 // One Vizcaya. Use is governed by the LICENSE file at the repository root.
 
 import { useState } from "react";
-import { Search, Phone, MessageSquare, Plus, Edit, Trash2, Loader2, Shield, Siren, BadgeCheck, Flame, Hospital, Stethoscope, HardHat, Building2, type LucideIcon } from "lucide-react";
+import { Search, Phone, MessageSquare, Plus, Edit, Trash2, Loader2, Shield, Siren, BadgeCheck, Flame, Stethoscope, HardHat, Building2, HeartHandshake, TriangleAlert, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -14,30 +14,43 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { saveResponder, deleteResponder } from "@/hooks/useResponders";
 import { toast } from "@/hooks/useToast";
 import { cn } from "@/lib/utils";
+import { errorMessage } from "@/lib/callableError";
+import { LEGACY_TYPE, OFFICE_LABEL, officeTypeOf, sameOffice } from "@/lib/offices";
 import { MUNICIPALITIES } from "@/data/municipalities";
-import type { Responder, ResponderType } from "@/types";
+import { REFERRAL_OFFICE_TYPES, type ReferralOfficeType, type Responder } from "@/types";
 
-const TYPE_FILTERS = ["all", "mdrrmo", "police", "fire", "hospital", "health", "dpwh"] as const;
+// D2: the same fixed office types as Refer to office. Older records' free-text
+// tags are mapped by officeTypeOf().
+const TYPE_FILTERS = ["all", ...REFERRAL_OFFICE_TYPES] as const;
+const SHORT = (t: ReferralOfficeType) => (t === "MHO" ? "MHO/RHU" : t);
 
-const TYPE_COLORS: Record<ResponderType, string> = {
-  mdrrmo: "bg-orange-100 text-orange-800",
-  police: "bg-blue-100 text-blue-800",
-  fire: "bg-red-100 text-red-800",
-  hospital: "bg-green-100 text-green-800",
-  health: "bg-teal-100 text-teal-800",
-  dpwh: "bg-yellow-100 text-yellow-800",
+const TYPE_COLORS: Record<ReferralOfficeType, string> = {
+  MDRRMO: "bg-orange-100 text-orange-800",
+  BDRRMC: "bg-orange-100 text-orange-800",
+  PDRRMO: "bg-orange-100 text-orange-800",
+  BFP: "bg-red-100 text-red-800",
+  PNP: "bg-blue-100 text-blue-800",
+  MHO: "bg-green-100 text-green-800",
+  MSWDO: "bg-purple-100 text-purple-800",
+  MEO: "bg-yellow-100 text-yellow-800",
+  DPWH: "bg-yellow-100 text-yellow-800",
+  Other: "bg-slate-100 text-slate-700",
 };
 
 // Vector icons (not emoji): emoji render differently on every OS and cannot
 // follow the theme. Each type also gets a distinct tint so the directory can be
 // scanned by type at a glance — the label beside it still carries the meaning.
-const TYPE_ICONS: Record<ResponderType, { icon: LucideIcon; tint: string }> = {
-  mdrrmo: { icon: Siren, tint: "bg-red-50 text-red-700" },
-  police: { icon: BadgeCheck, tint: "bg-blue-50 text-blue-700" },
-  fire: { icon: Flame, tint: "bg-orange-50 text-orange-700" },
-  hospital: { icon: Hospital, tint: "bg-rose-50 text-rose-700" },
-  health: { icon: Stethoscope, tint: "bg-emerald-50 text-emerald-700" },
-  dpwh: { icon: HardHat, tint: "bg-amber-50 text-amber-800" },
+const TYPE_ICONS: Record<ReferralOfficeType, { icon: LucideIcon; tint: string }> = {
+  MDRRMO: { icon: Siren, tint: "bg-red-50 text-red-700" },
+  BDRRMC: { icon: Siren, tint: "bg-red-50 text-red-700" },
+  PDRRMO: { icon: Siren, tint: "bg-red-50 text-red-700" },
+  BFP: { icon: Flame, tint: "bg-orange-50 text-orange-700" },
+  PNP: { icon: BadgeCheck, tint: "bg-blue-50 text-blue-700" },
+  MHO: { icon: Stethoscope, tint: "bg-emerald-50 text-emerald-700" },
+  MSWDO: { icon: HeartHandshake, tint: "bg-purple-50 text-purple-700" },
+  MEO: { icon: HardHat, tint: "bg-amber-50 text-amber-800" },
+  DPWH: { icon: HardHat, tint: "bg-amber-50 text-amber-800" },
+  Other: { icon: Building2, tint: "bg-slate-100 text-slate-700" },
 };
 
 interface ResponderDirectoryProps {
@@ -46,7 +59,7 @@ interface ResponderDirectoryProps {
 }
 
 const EMPTY_RESPONDER: Omit<Responder, "id"> = {
-  name: "", type: "mdrrmo", municipality: "", phone: "", email: "", address: "", verified: false,
+  name: "", officeType: "MDRRMO", type: "mdrrmo", municipality: "", phone: "", email: "", address: "", verified: false,
 };
 
 export function ResponderDirectory({ responders, loading }: ResponderDirectoryProps) {
@@ -61,7 +74,7 @@ export function ResponderDirectory({ responders, loading }: ResponderDirectoryPr
   const [deleteName, setDeleteName] = useState("");
 
   const filtered = responders.filter((r) => {
-    if (typeFilter !== "all" && r.type !== typeFilter) return false;
+    if (typeFilter !== "all" && officeTypeOf(r) !== typeFilter) return false;
     if (muniFilter !== "all" && r.municipality !== muniFilter) return false;
     if (search) {
       const q = search.toLowerCase();
@@ -82,18 +95,29 @@ export function ResponderDirectory({ responders, loading }: ResponderDirectoryPr
     setEditOpen(true);
   };
 
+  // D2: the same town + office type + name (any case) is blocked; another
+  // office of the same type in the town is only pointed out.
+  const editOffice = { ...editData, name: editData.name ?? "", officeType: officeTypeOf({ ...editData, name: editData.name ?? "" }) };
+  const others = responders.filter((r) => r.id !== editId);
+  const exactDuplicate = editOffice.name.trim() ? others.find((r) => sameOffice(r, editOffice)) : undefined;
+  const sameTypeInTown = editData.municipality
+    ? others.filter((r) => r.municipality === editData.municipality && officeTypeOf(r) === editOffice.officeType && r !== exactDuplicate)
+    : [];
+
   const handleSave = async () => {
     if (!editData.name?.trim() || !editData.municipality || !editData.phone?.trim()) {
       toast({ title: "Fill in required fields", variant: "destructive" });
       return;
     }
+    if (exactDuplicate) return; // explained in the dialog; Save is disabled
     setSaving(true);
     try {
-      await saveResponder(editData as Omit<Responder, "id">, editId);
+      const officeType = editOffice.officeType;
+      await saveResponder({ ...editData, officeType, type: editData.type ?? LEGACY_TYPE[officeType] } as Omit<Responder, "id">, editId);
       toast({ title: editId ? "Responder updated" : "Responder added", variant: "success" as never });
       setEditOpen(false);
-    } catch {
-      toast({ title: "Failed to save", variant: "destructive" });
+    } catch (e) {
+      toast({ title: "Failed to save", description: errorMessage(e), variant: "destructive" });
     } finally {
       setSaving(false);
     }
@@ -145,13 +169,13 @@ export function ResponderDirectory({ responders, loading }: ResponderDirectoryPr
             key={t}
             onClick={() => setTypeFilter(t)}
             className={cn(
-              "px-3 py-1 rounded-full text-xs font-medium transition-colors border capitalize",
+              "px-3 py-1 rounded-full text-xs font-medium transition-colors border",
               typeFilter === t
                 ? "bg-primary text-primary-foreground border-primary"
                 : "bg-background border-border hover:bg-accent"
             )}
           >
-            {t === "all" ? "All" : t.toUpperCase()}
+            {t === "all" ? "All" : SHORT(t)}
           </button>
         ))}
       </div>
@@ -175,7 +199,7 @@ export function ResponderDirectory({ responders, loading }: ResponderDirectoryPr
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-center gap-2.5 min-w-0">
                   {(() => {
-                    const t = TYPE_ICONS[r.type] ?? { icon: Building2, tint: "bg-slate-100 text-slate-700" };
+                    const t = TYPE_ICONS[officeTypeOf(r)];
                     const Icon = t.icon;
                     return (
                       <span className={`h-9 w-9 rounded-lg flex items-center justify-center shrink-0 ${t.tint}`} aria-hidden>
@@ -205,8 +229,8 @@ export function ResponderDirectory({ responders, loading }: ResponderDirectoryPr
                 </div>
               </div>
               <div className="flex items-center justify-between mt-3">
-                <span className={cn("text-xs px-2 py-0.5 rounded-full font-medium uppercase", TYPE_COLORS[r.type])}>
-                  {r.type}
+                <span className={cn("text-xs px-2 py-0.5 rounded-full font-medium", TYPE_COLORS[officeTypeOf(r)])}>
+                  {SHORT(officeTypeOf(r))}
                 </span>
                 <div className="flex gap-1">
                   {r.phone && (
@@ -240,12 +264,13 @@ export function ResponderDirectory({ responders, loading }: ResponderDirectoryPr
               <Input value={editData.name ?? ""} onChange={(e) => setEditData((p) => ({ ...p, name: e.target.value }))} placeholder="Organization name" />
             </Field>
             <div className="grid grid-cols-2 gap-3">
-              <Field label="Type *">
-                <Select value={editData.type ?? "mdrrmo"} onValueChange={(v) => setEditData((p) => ({ ...p, type: v as ResponderType }))}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
+              <Field label="Office type *">
+                <Select value={editOffice.officeType}
+                  onValueChange={(v) => setEditData((p) => ({ ...p, officeType: v as ReferralOfficeType, type: LEGACY_TYPE[v as ReferralOfficeType] as Responder["type"] }))}>
+                  <SelectTrigger aria-label="Office type"><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    {(["mdrrmo", "police", "fire", "hospital", "health", "dpwh"] as ResponderType[]).map((t) => (
-                      <SelectItem key={t} value={t}>{t.toUpperCase()}</SelectItem>
+                    {REFERRAL_OFFICE_TYPES.map((t) => (
+                      <SelectItem key={t} value={t}>{OFFICE_LABEL[t]}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
@@ -268,10 +293,21 @@ export function ResponderDirectory({ responders, loading }: ResponderDirectoryPr
             <Field label="Address">
               <Input value={editData.address ?? ""} onChange={(e) => setEditData((p) => ({ ...p, address: e.target.value }))} />
             </Field>
+            {(exactDuplicate || sameTypeInTown.length > 0) && (
+              <div role="status" className={cn("flex gap-2 rounded-md border p-2.5 text-xs",
+                exactDuplicate ? "border-red-300 bg-red-50 text-red-800" : "border-amber-300 bg-amber-50 text-amber-900")}>
+                <TriangleAlert aria-hidden className="h-4 w-4 shrink-0 mt-px" />
+                <p>
+                  {exactDuplicate
+                    ? <>This office is already in the directory: <strong>{exactDuplicate.name}</strong>. Edit that entry instead of adding it again.</>
+                    : <>{editData.municipality} already has {sameTypeInTown.length === 1 ? "a" : sameTypeInTown.length} {SHORT(editOffice.officeType)} {sameTypeInTown.length === 1 ? "entry" : "entries"}: <strong>{sameTypeInTown.map((r) => r.name).join(", ")}</strong>. Add this only if it is a different office.</>}
+                </p>
+              </div>
+            )}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setEditOpen(false)}>Cancel</Button>
-            <Button onClick={handleSave} disabled={saving}>
+            <Button onClick={handleSave} disabled={saving || !!exactDuplicate}>
               {saving ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
               {editId ? "Update" : "Add"}
             </Button>

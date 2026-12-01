@@ -12,6 +12,7 @@ import '../../core/l10n/app_strings.dart';
 import '../state/municipality_state.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/utils/toast_utils.dart';
+import '../../core/utils/callable.dart';
 
 class AppSettingsScreen extends StatefulWidget {
   const AppSettingsScreen({super.key});
@@ -64,7 +65,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
       if (uid == null) return;
       final role = (await FirebaseFirestore.instance.collection('users').doc(uid).get())
               .data()?['role'] as String? ?? 'citizen';
-      if (mounted) setState(() => _isAdmin = role != 'citizen' && role.isNotEmpty);
+      if (mounted) setState(() => _isAdmin = role != 'citizen' && role != 'auditor' && role.isNotEmpty);
     } catch (_) {/* offline: keep it hidden */}
   }
 
@@ -550,6 +551,36 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
                 ],
               ),
             ),
+            const SizedBox(height: 8),
+            // The number can't make a new account for 24 months (test
+            // finding 6.3: create, file false reports, delete, repeat).
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: Theme.of(ctx).colorScheme.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(Icons.phone_locked_outlined, size: 18),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(AppStrings.get('deleteBlockedTitle'),
+                            style:
+                                const TextStyle(fontWeight: FontWeight.w600)),
+                        const SizedBox(height: 2),
+                        Text(AppStrings.get('deleteBlockedBody'),
+                            style: const TextStyle(fontSize: 13)),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
             const SizedBox(height: 12),
             Text(AppStrings.get('deleteCannotUndo'),
                 style: TextStyle(
@@ -665,12 +696,10 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
   }
 
   Future<void> _deleteAccount(BuildContext context) async {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null) {
+    if (FirebaseAuth.instance.currentUser == null) {
       ToastUtils.showError('No account is currently signed in.');
       return;
     }
-    final uid = user.uid;
 
     // Show progress dialog
     showDialog(
@@ -680,62 +709,21 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
     );
 
     try {
-      final firestore = FirebaseFirestore.instance;
-
-      // Step 1 is shown by the dialog
-      await Future.delayed(const Duration(milliseconds: 400));
-
-      // PPDO requirement: when a citizen deletes their account, their REPORTS
-      // are retained as official LGU records (readable by authorised admins),
-      // not erased. We denormalise the reporter's name onto each report so it
-      // stays readable after the personal profile is removed. Lawful basis:
-      // the LGU's public-authority function to maintain incident records
-      // (RA 10173 erasure exemptions) — disclosed in the Privacy Policy.
-      final profileSnap =
-          await firestore.collection('users').doc(uid).get();
-      final reporterName =
-          (profileSnap.data()?['name'] as String?)?.trim().isNotEmpty == true
-              ? profileSnap.data()!['name'] as String
-              : 'Former resident';
-
-      final reportsSnap = await firestore
-          .collection('users')
-          .doc(uid)
-          .collection('reports')
-          .get();
-
-      // Archive (retain) every report — keep content, location, phone, photo.
-      final batch = firestore.batch();
-      for (final doc in reportsSnap.docs) {
-        batch.update(doc.reference, {
-          'archived': true,
-          'archivedReason': 'account_deleted',
-          'archivedAt': FieldValue.serverTimestamp(),
-          'status': 'archived',
-          'reporterName': reporterName,
-        });
-      }
-      await batch.commit();
-
-      // Step 2
-      await Future.delayed(const Duration(milliseconds: 300));
-
-      // Remove the personal profile (the login identity). The reports remain
-      // as LGU records; a server-side trigger writes the deletion to audit_logs.
-      await firestore.collection('users').doc(uid).delete();
-
-      // Step 3
-      await Future.delayed(const Duration(milliseconds: 300));
-
-      // Delete Firebase Auth account
-      await user.delete();
+      // The server does the whole deletion (deleteMyAccount, users/account.js):
+      // it archives the reports as LGU records (PPDO requirement), deletes the
+      // profile, and disables the sign-in so this number can't make a new
+      // account for 24 months. The audit entry is written there too.
+      await callFunction('deleteMyAccount', {},
+          timeout: const Duration(seconds: 60));
+      // The sign-in is disabled on the server; end it on this phone as well.
+      await FirebaseAuth.instance.signOut();
 
       if (context.mounted) {
         Navigator.of(context).pop(); // close progress dialog
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(AppStrings.get('accountDeleted')),
-            duration: Duration(seconds: 4),
+            duration: Duration(seconds: 6),
             behavior: SnackBarBehavior.floating,
           ),
         );
@@ -744,18 +732,13 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> {
           Navigator.of(context).pushNamedAndRemoveUntil('/login', (route) => false);
         }
       }
-    } on FirebaseAuthException catch (e) {
+    } on CallableException catch (e) {
       if (context.mounted) Navigator.of(context).pop();
-      if (e.code == 'requires-recent-login') {
-        ToastUtils.showError(
-          'For security, please log out and log back in before deleting your account.',
-        );
-      } else {
-        ToastUtils.showError('Failed to delete account: ${e.message}');
-      }
+      ToastUtils.showError('Your account was not deleted: ${e.message}');
     } catch (e) {
       if (context.mounted) Navigator.of(context).pop();
-      ToastUtils.showError('An error occurred while deleting your account.');
+      ToastUtils.showError(
+          'Your account was not deleted. Check your connection and try again.');
     }
   }
 
