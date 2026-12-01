@@ -87,11 +87,11 @@ export function MapScreen() {
         <div className="relative mt-2 rounded-xl bg-[var(--site-paper)] p-2">
           <MunicipalityMap className="h-[240px] w-full" />
           {[
-            ["38%", "45%", "bg-[#F59E0B]"],
-            ["52%", "30%", "bg-[#F97316]"],
-            ["30%", "62%", "bg-[#DC2626]"],
-            ["60%", "55%", "bg-[#F59E0B]"],
-            ["45%", "75%", "bg-[#F97316]"],
+            ["37%", "35%", "bg-[#F59E0B]"],
+            ["61%", "26%", "bg-[#F97316]"],
+            ["34%", "50%", "bg-[#DC2626]"],
+            ["71%", "41%", "bg-[#F59E0B]"],
+            ["52%", "67%", "bg-[#F97316]"],
           ].map(([l, t, c], i) => (
             <span key={i} className={`absolute h-3 w-3 rounded-full border-2 border-white ${c}`} style={{ left: l, top: t }} />
           ))}
