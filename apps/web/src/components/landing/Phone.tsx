@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Project Vizcaya Team. All rights reserved.
 // One Vizcaya. Use is governed by the LICENSE file at the repository root.
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import {
   Camera, MapPin, ChevronRight, Bell, Phone as PhoneIcon, CloudRain, Check, Wind, Inbox, Image as ImageIcon, Pause, Play,
 } from "lucide-react";
@@ -186,9 +186,22 @@ export function ReportScreen({ frame = FINAL }: { frame?: number }) {
   );
 }
 
-export function MapScreen() {
+/** A Features screen's entrance (alerts sliding in, pins dropping, the SOS
+ *  pulse) plays the first time it is on screen, and again each time its tab
+ *  is opened. The CSS in index.css runs only when motion is allowed. */
+function usePlay(active: boolean) {
+  const ref = useRef<HTMLDivElement>(null);
+  const onScreen = useOnScreen(ref);
+  const [seen, setSeen] = useState(false);
+  useEffect(() => { if (onScreen) setSeen(true); }, [onScreen]);
+  return [ref, active && seen] as const;
+}
+const order = (i: number) => ({ "--i": i }) as CSSProperties;
+
+export function MapScreen({ active = true }: { active?: boolean }) {
+  const [ref, play] = usePlay(active);
   return (
-    <>
+    <div ref={ref} data-play={play}>
       <AppBar title="Reports map · LGU staff" />
       <div className="p-3">
         <div className="flex gap-1.5 text-[10px] font-semibold">
@@ -206,7 +219,7 @@ export function MapScreen() {
             ["60%", "55%", "bg-[#F59E0B]"],
             ["45%", "75%", "bg-[#F97316]"],
           ].map(([l, t, c], i) => (
-            <span key={i} className={`absolute h-3 w-3 rounded-full border-2 border-white ${c}`} style={{ left: l, top: t }} />
+            <span key={i} className={`ov-pin absolute h-3 w-3 rounded-full border-2 border-white ${c}`} style={{ left: l, top: t, ...order(i) }} />
           ))}
         </div>
         <div className="mt-2 rounded-xl border p-2 text-[11px]">
@@ -214,11 +227,12 @@ export function MapScreen() {
           <p className="text-slate-500">1 critical · 2 high · 2 medium</p>
         </div>
       </div>
-    </>
+    </div>
   );
 }
 
-export function AlertsScreen() {
+export function AlertsScreen({ active = true }: { active?: boolean }) {
+  const [ref, play] = usePlay(active);
   const items = [
     { icon: Wind, t: "Typhoon Signal No. 1 raised", s: "Provincial advisory · Just now", tone: "bg-amber-50 border-amber-200" },
     { icon: CloudRain, t: "Heavy rainfall advisory", s: "Provincial advisory · Kasibu", tone: "bg-amber-50 border-amber-200" },
@@ -227,11 +241,11 @@ export function AlertsScreen() {
     { icon: Inbox, t: "Report received", s: "Bayombong LGU · Yesterday", tone: "bg-white" },
   ];
   return (
-    <>
+    <div ref={ref} data-play={play}>
       <AppBar title="Alerts" />
       <div className="space-y-2 p-3 text-[11px]">
-        {items.map((it) => (
-          <div key={it.t} className={`flex gap-2.5 rounded-xl border px-3 py-2.5 ${it.tone}`}>
+        {items.map((it, i) => (
+          <div key={it.t} className={`ov-card flex gap-2.5 rounded-xl border px-3 py-2.5 ${it.tone}`} style={order(i)}>
             <it.icon className="mt-0.5 h-4 w-4 shrink-0 text-[var(--site-green)]" />
             <div>
               <p className="font-semibold text-slate-900">{it.t}</p>
@@ -240,19 +254,23 @@ export function AlertsScreen() {
           </div>
         ))}
       </div>
-    </>
+    </div>
   );
 }
 
-export function SosScreen() {
+export function SosScreen({ active = true }: { active?: boolean }) {
+  const [ref, play] = usePlay(active);
   return (
-    <>
+    <div ref={ref} data-play={play}>
       <AppBar title="Emergency active" />
       <div className="flex flex-col items-center p-5 text-center text-[12px]">
-        <div className="mt-6 flex h-36 w-36 items-center justify-center rounded-full bg-red-700 text-white ring-8 ring-red-100">
-          <div>
-            <PhoneIcon className="mx-auto h-8 w-8" />
-            <p className="mt-1 text-base font-extrabold">SOS</p>
+        <div className="relative mt-6">
+          <span className="ov-pulse absolute inset-0 rounded-full bg-red-500" />
+          <div className="relative flex h-36 w-36 items-center justify-center rounded-full bg-red-700 text-white ring-8 ring-red-100">
+            <div>
+              <PhoneIcon className="mx-auto h-8 w-8" />
+              <p className="mt-1 text-base font-extrabold">SOS</p>
+            </div>
           </div>
         </div>
         <p className="mt-5 font-semibold text-slate-900">Help is on the way</p>
@@ -262,6 +280,6 @@ export function SosScreen() {
           <div className="rounded-xl border px-3 py-2 text-center">I'm safe now — end emergency</div>
         </div>
       </div>
-    </>
+    </div>
   );
 }

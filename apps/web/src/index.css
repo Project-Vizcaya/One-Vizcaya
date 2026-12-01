@@ -205,11 +205,31 @@ html:has(.site) { scroll-padding-top: 81px; }
 @keyframes ov-fade-in { from { opacity: 0; } }
 @keyframes ov-flash { from { opacity: 0.85; } to { opacity: 0; } }
 @keyframes ov-blink { 50% { opacity: 0; } }
-.site .ov-flash { opacity: 0; }
+@keyframes ov-slide-in { from { opacity: 0; transform: translateX(16px); } }
+@keyframes ov-pin-drop { from { opacity: 0; transform: translateY(-16px); } }
+@keyframes ov-pulse { from { opacity: 0.45; transform: scale(1); } to { opacity: 0; transform: scale(1.4); } }
+.site .ov-flash, .site .ov-pulse { opacity: 0; }
+/* Features tabs: inactive panels and phone screens stay in the layout (2.5) but hidden. */
+.site .tab-panel[data-state="inactive"], .site .screen-fade[data-on="false"] { visibility: hidden; }
+@media (prefers-reduced-motion: reduce) {
+  /* The global near-zero transitions would still animate the inherited visibility for a frame or more. */
+  .site :is(.tab-panel, .screen-fade), .site :is(.tab-panel, .screen-fade) * { transition-property: none; }
+}
 @media (prefers-reduced-motion: no-preference) {
   .site .ov-fade-in { animation: ov-fade-in 400ms ease-out; }
   .site .ov-flash { animation: ov-flash 500ms ease-out both; }
   .site .ov-caret { animation: ov-blink 1s steps(1) infinite; }
+  /* Tab switch: the old text fades out fast, the new text slides in; the phone screens crossfade. */
+  .site .tab-panel[data-state="inactive"] { opacity: 0; transition: opacity 150ms ease-in, visibility 0s linear 150ms; }
+  .site .tab-panel[data-state="active"] { animation: ov-slide-in 420ms cubic-bezier(0.16, 1, 0.3, 1) 90ms both; }
+  .site .screen-fade { transition: opacity 300ms ease-out; }
+  .site .screen-fade[data-on="false"] { opacity: 0; transition: opacity 300ms ease-out, visibility 0s linear 300ms; }
+  /* Screen entrances (Phone.tsx usePlay): hidden until the screen is on view, then in one by one. */
+  .site [data-play="false"] :is(.ov-card, .ov-pin) { opacity: 0; }
+  .site [data-play="true"] .ov-card { animation: ov-slide-in 500ms cubic-bezier(0.16, 1, 0.3, 1) both; animation-delay: calc(var(--i, 0) * 260ms + 150ms); }
+  .site [data-play="true"] .ov-pin { animation: ov-pin-drop 450ms cubic-bezier(0.16, 1, 0.3, 1) both; animation-delay: calc(var(--i, 0) * 160ms + 250ms); }
+  /* Two soft rings around the SOS button (4 s in all, under the 5 s limit for unpausable motion). */
+  .site [data-play="true"] .ov-pulse { animation: ov-pulse 2s ease-out 300ms 2; }
 }
 
 @layer components {

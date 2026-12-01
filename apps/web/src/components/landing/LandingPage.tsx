@@ -51,20 +51,20 @@ const FEATURES = [
     id: "alerts", label: "Alerts", title: "Advisories for your town, pushed to you",
     body: "Official advisories from your municipality or the Province, like rainfall warnings and road closures, arrive as notifications for the towns they affect.",
     points: ["Only for the towns an advisory covers", "Urgent and province-wide alerts need a second official's approval", "Status updates on your own reports"],
-    screen: <AlertsScreen />,
+    Screen: AlertsScreen,
   },
   {
     id: "sos", label: "Emergency SOS", title: "SOS: share your location, then call PDRRMO",
     body: `Press the red SOS button on the app's home screen and confirm. The app sends your location to responders, then shows a large button to call the PDRRMO hotline (${PDRRMO_HOTLINE}). Tap "I'm safe now" to stop sharing.`,
     points: ["The call is a normal phone call, so you need signal and load", "Your location keeps updating while the SOS screen is open and you have mobile data. During the call, responders see the last location sent", "Other emergency hotlines are listed in the app"],
     note: "One Vizcaya does not replace 911, the PDRRMO hotline, radio, or your barangay officials. In a real emergency, still call them.",
-    screen: <SosScreen />,
+    Screen: SosScreen,
   },
   {
     id: "map", label: "For LGU staff", title: "One map of reports for LGU staff",
     body: "Municipal and provincial staff see the reports in their area on one map, coloured by priority, so urgent problems stand out and nothing waits unseen.",
     points: ["Each report has one accountable office", "Filter the map by municipality, barangay and date, and the report list by status", "Records for after-action reports"],
-    screen: <MapScreen />,
+    Screen: MapScreen,
   },
 ];
 
@@ -185,7 +185,7 @@ export function LandingPage() {
                     height (switching tabs never moves the page), and they share one text width. */}
                 <div className="mt-7 grid">
                 {FEATURES.map((f) => (
-                  <TabsContent key={f.id} value={f.id} forceMount className="col-start-1 row-start-1 mt-0 min-w-0 max-w-xl data-[state=inactive]:invisible">
+                  <TabsContent key={f.id} value={f.id} forceMount className="tab-panel col-start-1 row-start-1 mt-0 min-w-0 max-w-xl">
                     <h3 className="text-balance text-2xl font-extrabold">{f.title}</h3>
                     <p className="mt-3 max-w-xl text-[17px] leading-relaxed text-[var(--site-muted)]">{f.body}</p>
                     <ul className="mt-5 space-y-2.5">
@@ -196,13 +196,22 @@ export function LandingPage() {
                       ))}
                     </ul>
                     {f.note && <p className="mt-5 max-w-xl border-l-4 border-red-700 pl-3 text-[15px] text-[var(--site-ink)]">{f.note}</p>}
-                    <div className="mt-8 md:hidden"><Phone label={`One Vizcaya app: ${f.label} screen`}>{f.screen}</Phone></div>
+                    <div className="mt-8 md:hidden"><Phone label={`One Vizcaya app: ${f.label} screen`}><f.Screen active={f.id === tab} /></Phone></div>
                   </TabsContent>
                 ))}
                 </div>
               </div>
               <div className="hidden md:block">
-                <Phone label={`One Vizcaya app: ${current.label} screen`}>{current.screen}</Phone>
+                <Phone label={`One Vizcaya app: ${current.label} screen`}>
+                  {/* The three screens share one cell and crossfade (1.1). */}
+                  <div className="grid">
+                    {FEATURES.map((f) => (
+                      <div key={f.id} data-on={f.id === tab} className="screen-fade col-start-1 row-start-1 bg-white">
+                        <f.Screen active={f.id === tab} />
+                      </div>
+                    ))}
+                  </div>
+                </Phone>
               </div>
             </div>
           </Tabs>
