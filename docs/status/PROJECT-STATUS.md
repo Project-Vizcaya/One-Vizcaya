@@ -3,8 +3,9 @@
 **Last updated:** 1 December 2026, 10:30 UTC (6:30 PM Philippine time). Merged so far: Audit Log, SOS + responders, Broadcasts, Users + 6.3, App report flow (all tests pass: 187 functions, 204 rules/emulator, 335 app, web build).
 finishes. If it stops being updated, the newest state is whatever is on the branch below.
 
-**Where the work is:** branch `claude/one-vizcaya-general-updates-QhJAr`. `main` holds everything up to the
-Friday/Sunday test build (PR #137 and the UI/UX redesign, PR #138). Nothing in this file has been deployed.
+**Where the work is:** `main`. At the project lead's request (1 Dec), every finished part is merged into
+`main` as soon as it's done (through the work branch `claude/one-vizcaya-general-updates-QhJAr`). Nothing in
+this file has been deployed; see §5 before deploying.
 
 **How the remaining work is organised:** nine "parts", each built on its own local branch `fix/<part>`, then
 checked by an independent reviewer, then corrected, then merged into the branch above. The task file for each
@@ -121,9 +122,16 @@ The review tool's brief is [`plan/review-brief.md`](plan/review-brief.md). Phase
 merge because running them alongside the fixes hit the usage limit twice, and reviewing the fixed code avoids
 re-reporting what's already fixed.
 
-## 5. Before anything goes live (when the parts are merged)
+## 5. Before anything goes live (read before deploying `main`)
 
-1. Paste the new Firestore rules (I'll list them in the PR) and deploy indexes, then functions, then hosting.
+> ⚠️ **`main` now contains changes that are NOT deployed** (merged on 1 Dec at the project lead's request so
+> nothing is lost). The rules, indexes, functions and website in `main` go together: **don't deploy only the
+> website (hosting) from `main`**: the new console calls new functions and relies on the new rules. Deploy in
+> this order, from `main`, in normal PowerShell: `firebase deploy --only firestore:indexes` (wait until the
+> indexes say Enabled), `firebase deploy --only functions`, then `firebase deploy --only firestore:rules,storage`,
+> then build and `firebase deploy --only hosting`. Then build the new APK.
+
+1. Rules: deploying `firestore.rules` from `main` is the same as pasting it; the PRs list the changed blocks.
 2. If a console button still says a bare "internal": Google Cloud console → Cloud Run → the function
    (`getwindyforecast`, `proposeadminalert`) → Security → "Allow unauthenticated invocations". The functions
    still check sign-in and roles themselves.
