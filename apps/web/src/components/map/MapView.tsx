@@ -7,7 +7,7 @@ import {
 } from "@vis.gl/react-google-maps";
 import { BoundaryLayer, FitToBorders, BorderDataSelect } from "@/components/map/BoundaryLayer";
 import { boundarySet, useBorderSource } from "@/lib/boundaries";
-import { clusterByGrid, useMapZoom, zoomToCluster, type Cluster } from "@/lib/mapCluster";
+import { clusterMarkers, useMapZoom, zoomToCluster, type Cluster } from "@/lib/mapCluster";
 import { MAPS_API_KEY, NV_CENTER, NV_ZOOM } from "@/lib/firebase";
 import { MUNICIPALITIES } from "@/data/municipalities";
 import { Button } from "@/components/ui/button";
@@ -101,7 +101,7 @@ function FacilityPills({ responders, onSelect, onList }: {
   const map = useMap();
   const zoom = useMapZoom();
   const clusters = useMemo(
-    () => (zoom === null ? [] : clusterByGrid(responders, (r) => ({ lat: r.lat!, lng: r.lng! }), zoom, 64)),
+    () => (zoom === null ? [] : clusterMarkers(responders, (r) => ({ lat: r.lat!, lng: r.lng! }), zoom, 76)),
     [responders, zoom],
   );
   return (

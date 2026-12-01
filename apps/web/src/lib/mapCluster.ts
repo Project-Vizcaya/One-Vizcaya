@@ -5,10 +5,11 @@ import { useEffect, useState } from "react";
 import { useMap } from "@vis.gl/react-google-maps";
 import type { Bounds, LatLng } from "@/lib/boundaries";
 
-// Small grid clustering for the console maps (DPWH structures on Hazard Watch,
-// facility pills on the Incident Map): markers that fall in the same screen
-// cell at the current zoom are drawn as one bubble with a count, and split
-// apart as the map zooms in. A few dozen markers do not need a library.
+// Small marker clustering for the console maps (DPWH structures on Hazard
+// Watch, facility pills on the Incident Map): markers that would be drawn
+// within a few pixels of each other at the current zoom are drawn as one
+// bubble with a count, and split apart as the map zooms in. A hundred markers
+// do not need a library.
 
 /** Web Mercator pixel position at a zoom (256-px tiles), as Google Maps uses. */
 export function worldPixel(p: LatLng, zoom: number): { x: number; y: number } {
@@ -28,20 +29,33 @@ export interface Cluster<T> {
 }
 
 /**
- * Groups items whose markers share a `cellPx` square at `zoom`. Zoomed in,
- * only markers that would sit on top of each other stay grouped.
+ * Groups items so that no two markers are drawn closer than `minPx` on either
+ * axis at `zoom`: the closest pair is merged (at their average position) until
+ * none is too close. Zoomed in, only markers that would overlap stay grouped.
  */
-export function clusterByGrid<T>(items: T[], positionOf: (t: T) => LatLng, zoom: number, cellPx = 56): Cluster<T>[] {
-  const cells = new Map<string, T[]>();
-  for (const t of items) {
-    const { x, y } = worldPixel(positionOf(t), zoom);
-    const key = `${Math.floor(x / cellPx)}:${Math.floor(y / cellPx)}`;
-    cells.set(key, [...(cells.get(key) ?? []), t]);
+export function clusterMarkers<T>(items: T[], positionOf: (t: T) => LatLng, zoom: number, minPx = 56): Cluster<T>[] {
+  const groups = items.map((t) => ({ items: [t], ...worldPixel(positionOf(t), zoom) }));
+  for (;;) {
+    let pair: [number, number] | null = null, best = minPx;
+    for (let i = 0; i < groups.length; i++) for (let j = i + 1; j < groups.length; j++) {
+      const d = Math.max(Math.abs(groups[i].x - groups[j].x), Math.abs(groups[i].y - groups[j].y));
+      if (d < best) { best = d; pair = [i, j]; }
+    }
+    if (!pair) break;
+    const [a, b] = [groups[pair[0]], groups[pair[1]]];
+    const n = a.items.length + b.items.length;
+    groups[pair[0]] = {
+      items: [...a.items, ...b.items],
+      x: (a.x * a.items.length + b.x * b.items.length) / n,
+      y: (a.y * a.items.length + b.y * b.items.length) / n,
+    };
+    groups.splice(pair[1], 1);
   }
-  return [...cells].map(([key, group]) => {
+  return groups.map(({ items: group }) => {
     const ps = group.map(positionOf);
     return {
-      key,
+      // Unique: an item is in one group, and items on one spot always share it.
+      key: `${ps[0].lat},${ps[0].lng}:${group.length}`,
       items: group,
       position: {
         lat: ps.reduce((s, p) => s + p.lat, 0) / ps.length,

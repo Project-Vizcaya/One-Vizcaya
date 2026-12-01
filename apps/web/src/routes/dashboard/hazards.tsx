@@ -22,7 +22,7 @@ import { buildHazardItems, hazardCounts, SOURCE_LABEL, type HazardItem, type Haz
 import { pagasaFreshness } from "@/lib/pagasa";
 import { boundarySet, townAt, townLabel, useBorderSource, type BoundarySet } from "@/lib/boundaries";
 import { barangayAt } from "@/lib/barangayGeo";
-import { clusterByGrid, useMapZoom, zoomToCluster, type Cluster } from "@/lib/mapCluster";
+import { clusterMarkers, useMapZoom, zoomToCluster, type Cluster } from "@/lib/mapCluster";
 import { BoundaryLayer, FitToBorders, BorderDataSelect } from "@/components/map/BoundaryLayer";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -86,7 +86,7 @@ function StructureMarkers({ structures, selected, onSelect, onList }: {
   const map = useMap();
   const zoom = useMapZoom();
   const clusters = useMemo(
-    () => (zoom === null ? [] : clusterByGrid(structures, (p) => ({ lat: p.lat, lng: p.lng }), zoom, 36)),
+    () => (zoom === null ? [] : clusterMarkers(structures, (p) => ({ lat: p.lat, lng: p.lng }), zoom, 36)),
     [structures, zoom],
   );
   return (
