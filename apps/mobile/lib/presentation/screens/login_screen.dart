@@ -18,6 +18,7 @@ import '../../features/auth/presentation/screens/privacy_policy_screen.dart';
 import '../../core/widgets/sms_cooldown_button.dart';
 import '../widgets/inline_error_banner.dart';
 import '../widgets/otp_code_field.dart';
+import '../widgets/sign_in_help_sheet.dart';
 
 /// The sign-in error [code] as a banner that stays under the field.
 Widget _authErrorBanner(String code) => InlineErrorBanner(
@@ -307,33 +308,41 @@ class _LoginScreenState extends State<LoginScreen>
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF333333),
+                    Material(
+                      color: const Color(0xFF333333),
+                      borderRadius: BorderRadius.circular(20),
+                      child: InkWell(
+                        onTap: () => showSignInHelp(context),
                         borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.help_outline,
-                            color: Colors.white,
-                            size: 16,
-                          ),
-                          SizedBox(width: 6),
-                          Text(
-                            'Help',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w500,
+                        child: ConstrainedBox(
+                          // 48 dp touch target
+                          constraints: const BoxConstraints(minHeight: 48),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 8,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.help_outline,
+                                  color: Colors.white,
+                                  size: 16,
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  AppStrings.get('loginHelp'),
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                        ],
+                        ),
                       ),
                     ),
                   ],
@@ -513,11 +522,9 @@ class _LoginScreenState extends State<LoginScreen>
                           ),
                           Center(
                             child: TextButton(
-                              onPressed: () => ToastUtils.showInfo(
-                                'Contact support for help',
-                              ),
-                              child: const Text(
-                                'Need help signing in?',
+                              onPressed: () => showSignInHelp(context),
+                              child: Text(
+                                AppStrings.get('loginNeedHelp'),
                                 style: TextStyle(
                                   color: Color(0xFF4CAF50),
                                   fontSize: 14,
